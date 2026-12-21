@@ -1,6 +1,6 @@
 const { reservations } = require('../services/orderBookService');
 const tradingTransaction = require('../services/tradingTransaction');
-const { tradingDay } = require('../services/marketRules');
+const { tradingDay, isTradable, priceBounds } = require('../services/marketRules');
 const { User, Stock, Holding, Transaction, PriceHistory, Wallet, sequelize } = require('../models');
 const stockPriceService = require('../services/stockPriceService');
 const { getIO } = require('../config/socket');
@@ -36,7 +36,7 @@ exports.getStocks = async (req, res) => {
 
     const where = direction === 'rising' ? { priceChangePercent: { [Op.gt]: 0 } } : direction === 'falling' ? { priceChangePercent: { [Op.lt]: 0 } } : {};
     const stocks = await Stock.findAll({
-      where,
+      where: {...where,status:'active'},
       include: [{
         model: User,
         as: 'issuer',
@@ -198,7 +198,7 @@ exports.subscribeStock = async (req, res) => {
     }
 
     // 자기 주식 매수 방지
-    if (stock.status !== 'active') {
+    if (!isTradable(stock)) {
       await t.rollback();
       return res.status(400).json({ error: '현재 거래할 수 없는 종목입니다' });
     }
@@ -207,6 +207,10 @@ exports.subscribeStock = async (req, res) => {
       return res.status(400).json({ error: '자신의 주식은 매수할 수 없습니다' });
     }
 
+    if (req.body.expectedPrice != null && req.body.expectedPrice !== stock.sharePrice) {
+      await t.rollback();
+      return res.status(409).json({ error: '가격이 바뀌었어요. 현재가를 다시 확인해 주세요.' });
+    }
     // 구매자 정보
     const buyer = await User.findByPk(buyerId, { transaction: t, lock: t.LOCK.UPDATE });
     const reserved = await reservations(buyerId, stockId, t);
@@ -304,7 +308,7 @@ exports.subscribeStock = async (req, res) => {
     }
 
     // 거래 내역 저장
-    await Transaction.create({
+    const receipt = await Transaction.create({
       buyerId,
       stockId,
       shares,
@@ -313,6 +317,10 @@ exports.subscribeStock = async (req, res) => {
       transactionType: 'buy'
     }, { transaction: t });
 
+    await sequelize.models.CoinTransaction.bulkCreate([
+      {userId: buyer.id, coinType:'PO', transactionType:'SPEND', source:'STOCK_PURCHASE', amount:-totalCost, balanceAfter:buyer.poBalance, relatedId:receipt.id, description:shares+'주 신규 발행 매수'},
+      {userId: creator.id, coinType:'PO', transactionType:'EARN', source:'STOCK_SELL', amount:totalCost, balanceAfter:creator.poBalance, relatedId:receipt.id, description:shares+'주 신규 발행'}
+    ], {transaction:t});
     // 주식 발행량 증가
     await stock.update(
       { issuedShares: stock.issuedShares + shares },
@@ -636,9 +644,9 @@ exports.getUserStock = async (req, res) => {
  */
 exports.getRecommendedStocks = async (req, res) => {
   try {
-    // 급상승 주식 (가격 변동률 기준)
+    // 급상승 주식
     const trending = await Stock.findAll({
-      where: {
+      where: {status:'active',
         priceChangePercent: {
           [Op.gt]: 0
         }
@@ -654,6 +662,7 @@ exports.getRecommendedStocks = async (req, res) => {
 
     // 인기 주식 (발행량 기준)
     const popular = await Stock.findAll({
+      where: {status:'active'},
       include: [{
         model: User,
         as: 'issuer',
@@ -665,6 +674,7 @@ exports.getRecommendedStocks = async (req, res) => {
 
     // 신규 상장 주식
     const newest = await Stock.findAll({
+      where: {status:'active'},
       include: [{
         model: User,
         as: 'issuer',
@@ -826,7 +836,13 @@ exports.issueStock = async (req, res) => {
   const t = await tradingTransaction();
 
   try {
-    const { initialPrice, totalShares, initialOffering, dividendRate } = req.body;
+    const { initialPrice, totalShares, initialOffering, dividendRate, category='other', publicConsent } = req.body;
+    if (publicConsent!==true || !['creator','sports','business','entertainment','influencer','other'].includes(category)
+      || ![initialPrice,totalShares,initialOffering].every(Number.isSafeInteger)
+      || initialPrice>2147483647 || !Number.isFinite(dividendRate)) {
+      await t.rollback();
+      return res.status(400).json({error:'공개 발행 동의와 발행 조건을 확인해 주세요.'});
+    }
     const userId = req.user.id;
 
     // 입력 검증
@@ -876,7 +892,7 @@ exports.issueStock = async (req, res) => {
 
     if (existingStock) {
       // 이미 주식이 있고 availableShares > 0이면 중복 발행 불가
-      if (existingStock.availableShares > 0) {
+      if (existingStock.availableShares > 0 || existingStock.issuedShares > 0 || existingStock.status !== 'active') {
         await t.rollback();
         return res.status(400).json({ error: '이미 주식을 발행했습니다. 1인당 1개의 주식만 발행할 수 있습니다.' });
       }
@@ -886,6 +902,7 @@ exports.issueStock = async (req, res) => {
         totalShares,
         issuedShares: 0,
         availableShares: initialOffering,
+        category,
         sharePrice: initialPrice,
         dividendRate,
         marketCapTotal: 0,
@@ -900,6 +917,7 @@ exports.issueStock = async (req, res) => {
         totalShares,
         issuedShares: 0, // 초기에는 0주 발행
         availableShares: initialOffering, // 초기 공모 수량만큼 매수 가능
+        category,
         sharePrice: initialPrice,
         dividendRate,
         marketCapTotal: 0, // beforeSave 훅에서 자동 계산됨
@@ -911,8 +929,7 @@ exports.issueStock = async (req, res) => {
 
     await t.commit();
 
-    // 주가 계산 서비스 호출 (비동기)
-    stockPriceService.calculateStockPrice(userId).catch(console.error);
+    // Preserve the confirmed offering price until market activity.
 
     // 실시간 알림 브로드캐스트
     try {
@@ -1029,27 +1046,12 @@ exports.getStockStats = async (req, res) => {
     let openPrice = stock.sharePrice;
     let highPrice = stock.sharePrice;
     let lowPrice = stock.sharePrice;
-    let previousClose = stock.sharePrice;
+    const { referencePrice: previousClose } = await priceBounds(stock);
 
     if (todayHistory.length > 0) {
       openPrice = parseFloat(todayHistory[0].open);
       highPrice = Math.max(...todayHistory.map(h => parseFloat(h.high)));
       lowPrice = Math.min(...todayHistory.map(h => parseFloat(h.low)));
-    }
-
-    // 전일 종가 조회
-    const yesterday = new Date(todayStart);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayHistory = await PriceHistory.findOne({
-      where: {
-        stockId,
-        timestamp: { [Op.lt]: todayStart, [Op.gte]: yesterday }
-      },
-      order: [['timestamp', 'DESC']]
-    });
-
-    if (yesterdayHistory) {
-      previousClose = parseFloat(yesterdayHistory.close);
     }
 
     // 52주 고가/저가

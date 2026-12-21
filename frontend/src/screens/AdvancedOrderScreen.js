@@ -27,13 +27,16 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
   const [editing, setEditing] = useState(null);
   const [editQuantity, setEditQuantity] = useState('');
   const [editPrice, setEditPrice] = useState('');
-  const [activeTab, setActiveTab] = useState('new'); // new, pending, history
+  const [activeTab, setActiveTab] = useState(route.params?.tab || 'new'); // new, pending, history
 
   // Order form states
-  const [orderType, setOrderType] = useState('BUY'); // BUY, SELL
+  const [orderType, setOrderType] = useState(route.params?.side || 'BUY'); // BUY, SELL
   const [orderMode, setOrderMode] = useState('limit'); // limit, stop_loss, take_profit, stop_limit
   const [quantity, setQuantity] = useState('');
-  const [limitPrice, setLimitPrice] = useState(currentPrice?.toString() || '');
+  const [limitPrice, setLimitPrice] = useState((route.params?.price ?? currentPrice)?.toString() || '');
+  const [expiresIn,setExpiry] = useState(24);
+  const submitting = React.useRef(false);
+  const conditionalMarket = ['take_profit','stop_loss'].includes(orderMode);
   const [stopPrice, setStopPrice] = useState('');
   const [triggerCondition, setTriggerCondition] = useState('gte'); // gte, lte
 
@@ -44,19 +47,23 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
     fetchOrders();
     const timer = setInterval(fetchOrders, 5000);
     return () => clearInterval(timer);
-  }, [orderPage]);
+  }, [orderPage, activeTab]);
 
+  const requestId = React.useRef(0);
   const fetchOrders = async () => {
+    const id = ++requestId.current;
     try {
       const [response, accountResponse] = await Promise.all([
-        stockOrderAPI.getMyOrders({ limit: 100, page: orderPage }),
+        stockOrderAPI.getMyOrders({ limit: 30, page: orderPage, status: activeTab==='pending'?'open':'closed' }),
         stockId ? stockOrderAPI.getAccount(stockId) : Promise.resolve(null),
       ]);
+      if (id !== requestId.current) return;
       setOrders(response.data.orders || []);
       setOrderPages(Math.max(1, response.data.pagination?.pages || 1));
       if (accountResponse) setAccount(accountResponse.data);
       setOrderError('');
     } catch (error) {
+      if (id !== requestId.current) return;
       setOrderError('주문 내역을 불러오지 못했습니다. 잠시 후 다시 시도합니다.');
       console.error('Error fetching orders:', error);
     }
@@ -94,7 +101,7 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
       name: '손절',
       icon: 'trending-down',
       color: '#F04452',
-      description: '손실을 제한합니다. 가격이 설정한 손절가에 도달하면 자동으로 매도하여 추가 손실을 방지합니다.',
+      description: '손절가에 도달하면 시장가 매도를 시도해요. 상대 주문이 부족하면 일부만 체결되거나 체결되지 않을 수 있어요.',
     },
     {
       id: 'take_profit',
@@ -122,21 +129,33 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
   };
 
   const handleSubmitOrder = async () => {
+    if(submitting.current) return;
+    if(!account || orderError) return showAlert('계좌 확인', '주문 가능 금액을 다시 조회해 주세요.');
     if (!stockId || !Number.isSafeInteger(Number(quantity)) || Number(quantity) <= 0) {
       showAlert('오류', '주문 수량을 입력해주세요');
       return;
     }
 
-    if (!Number.isSafeInteger(Number(limitPrice)) || Number(limitPrice) <= 0) {
+    if (!conditionalMarket && (!Number.isSafeInteger(Number(limitPrice)) || Number(limitPrice) <= 0)) {
       showAlert('오류', '주문 가격을 입력해주세요');
       return;
     }
 
-    if ((orderMode === 'stop_loss' || orderMode === 'take_profit' || orderMode === 'stop_limit') && !stopPrice) {
+    if ((orderMode === 'stop_loss' || orderMode === 'take_profit' || orderMode === 'stop_limit') && (!Number.isSafeInteger(Number(stopPrice)) || Number(stopPrice)<=0)) {
       showAlert('오류', '트리거 가격을 입력해주세요');
       return;
     }
 
+    const side = orderType === 'BUY' ? '매수' : '매도';
+    const trigger = ['market','limit'].includes(orderMode)?'':' · 발동가 '+stopPrice+' PO'+(orderMode==='stop_limit'?(triggerCondition==='gte'?' 이상':' 이하'):'');
+    const summary = [stockName+' · '+orderModes.find(m=>m.id===orderMode).name+' '+side,
+      quantity+'주'+trigger, conditionalMarket?'발동 후 시장가 · 체결 가격 미정':
+        (orderMode==='market'?'보호가격 ':'주당 ')+limitPrice+' PO · '+formatNumber(Number(quantity)*Number(limitPrice))+' PO 기준',
+      orderMode==='market'?'즉시 체결되지 않은 수량은 취소돼요.':expiresIn+'시간 유효 · 체결이 보장되지 않아요.'].join('\n');
+    submitting.current = true;
+    const confirmed = Platform.OS==='web' ? window.confirm(summary) : await new Promise(resolve=>
+      Alert.alert('모의 주문 확인',summary,[{text:'취소',style:'cancel',onPress:()=>resolve(false)},{text:side+' 확정',onPress:()=>resolve(true)}],{cancelable:false}));
+    if (!confirmed) {submitting.current=false;return;}
     setLoading(true);
 
     try {
@@ -145,7 +164,8 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
         orderType,
         orderMode,
         quantity: Number(quantity),
-        limitPrice: Number(limitPrice),
+        expiresIn,
+        ...(conditionalMarket?{}:{limitPrice:Number(limitPrice)}),
       };
 
       // 스탑 주문인 경우 stopPrice 추가
@@ -162,11 +182,13 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
         setLimitPrice(currentPrice?.toString() || '');
         setStopPrice('');
         fetchOrders();
-        setActiveTab('pending');
+        setOrderPage(1);
+        setActiveTab(['PENDING','PARTIAL'].includes(result.status)?'pending':'history');
       });
     } catch (error) {
       showAlert('오류', error.response?.data?.error || error.response?.data?.message || '주문 등록에 실패했습니다');
     } finally {
+      submitting.current=false;
       setLoading(false);
     }
   };
@@ -275,13 +297,16 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
           </View>
         </View>
 
+        <Text style={{color:'#445370',marginVertical:8}}>체결 {item.filledQuantity} / {item.quantity}주{Number(item.filledQuantity)>0?' · 평균 '+Number(item.averageFilledPrice).toLocaleString('ko-KR')+' PO':''}</Text>
+        {['PENDING','PARTIAL'].includes(item.status)&&item.expiresAt&&<Text>만료 예정 {formatDate(item.expiresAt)}</Text>}
+        {!!item.cancelReason&&<Text>{item.cancelReason}</Text>}
         <View style={styles.orderFooter}>
           {['PENDING', 'PARTIAL'].includes(item.status) && item.orderMode === 'limit' && <TouchableOpacity
             onPress={() => { setEditing(item); setEditQuantity(String(item.quantity - item.filledQuantity)); setEditPrice(String(item.limitPrice)); }}>
             <Text style={{ color: '#3182F6' }}>정정</Text>
           </TouchableOpacity>}
           <Text style={styles.orderDate}>{formatDate(item.createdAt)}</Text>
-          {item.status === 'PENDING' && (
+          {['PENDING','PARTIAL'].includes(item.status) && (
             <TouchableOpacity
               style={styles.cancelOrderButton}
               onPress={() => handleCancelOrder(item.id)}
@@ -295,13 +320,13 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container,Platform.OS==='web'&&{maxHeight:'100vh',minHeight:0}]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color="#000" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>고급 주문</Text>
-        <TouchableOpacity onPress={() => showOrderModeInfo(orderModes[0])}>
+        <Text style={styles.headerTitle}>{stockName || "내 주문"}</Text>
+        <TouchableOpacity onPress={() => showOrderModeInfo(orderModes.find(m=>m.id===orderMode))}>
           <Ionicons name="help-circle-outline" size={24} color="#666" />
         </TouchableOpacity>
       </View>
@@ -314,7 +339,7 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
       <View style={styles.tabContainer}>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'new' && styles.activeTab]}
-          onPress={() => setActiveTab('new')}
+          onPress={()=>{setOrderPage(1);setActiveTab('new');}}
         >
           <Text style={[styles.tabText, activeTab === 'new' && styles.activeTabText]}>
             새 주문
@@ -322,7 +347,7 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'pending' && styles.activeTab]}
-          onPress={() => setActiveTab('pending')}
+          onPress={()=>{setOrderPage(1);setActiveTab('pending');}}
         >
           <Text style={[styles.tabText, activeTab === 'pending' && styles.activeTabText]}>
             대기중
@@ -330,36 +355,29 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'history' && styles.activeTab]}
-          onPress={() => setActiveTab('history')}
+          onPress={()=>{setOrderPage(1);setActiveTab('history');}}
         >
           <Text style={[styles.tabText, activeTab === 'history' && styles.activeTabText]}>
-            체결내역
+            체결·취소
           </Text>
         </TouchableOpacity>
       </View>
 
       {activeTab === 'new' ? (
-        <ScrollView contentContainerStyle={styles.content}>
-          {/* 종목 정보 */}
-          {stockName && (
-            <View style={styles.stockInfo}>
-              <Text style={styles.stockName}>{stockName}</Text>
-              <Text style={styles.currentPriceLabel}>
-                현재가: <Text style={styles.currentPriceValue}>{formatNumber(currentPrice)} PO</Text>
-              </Text>
-            </View>
-          )}
-
+        <>
+        <ScrollView style={{flex:1,minHeight:0}} contentContainerStyle={styles.content}>
+          {!!orderError && <Text onPress={fetchOrders}>{orderError} · 재시도</Text>}
+          {stockName && <Text style={{color:'#51637e',marginBottom:10}}>선택 시점 현재가 {formatNumber(currentPrice)} PO · 모의 주문</Text>}
           {/* 매수/매도 선택 */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>주문 유형</Text>
+
             <View style={styles.orderTypeButtons}>
               <TouchableOpacity
                 style={[
                   styles.orderTypeButton,
                   orderType === 'BUY' && styles.buyButton,
                 ]}
-                onPress={() => setOrderType('BUY')}
+                onPress={() => {setOrderType('BUY');if(conditionalMarket)setOrderMode('limit');}}
               >
                 <Text style={[
                   styles.orderTypeButtonText,
@@ -385,32 +403,12 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
             </View>
           </View>
 
-          {/* 주문 방식 선택 */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>주문 방식</Text>
-            <View style={styles.modeGrid}>
-              {orderModes.map((mode) => (
-                <TouchableOpacity
-                  key={mode.id}
-                  style={[
-                    styles.modeCard,
-                    orderMode === mode.id && { borderColor: mode.color },
-                  ]}
-                  onPress={() => { setOrderMode(mode.id); if (['stop_loss', 'take_profit'].includes(mode.id)) { setOrderType('SELL'); setTriggerCondition(mode.id === 'stop_loss' ? 'lte' : 'gte'); } }}
-                  onLongPress={() => showOrderModeInfo(mode)}
-                >
-                  <View style={[styles.modeIcon, { backgroundColor: mode.color + '20' }]}>
-                    <Ionicons name={mode.icon} size={24} color={mode.color} />
-                  </View>
-                  <Text style={styles.modeName}>{mode.name}</Text>
-                  {orderMode === mode.id && (
-                    <Ionicons name="checkmark-circle" size={20} color={mode.color} style={styles.modeCheck} />
-                  )}
-                </TouchableOpacity>
-              ))}
-            </View>
+          <View style={{flexDirection:'row',gap:4,marginBottom:12,flexWrap:'wrap'}}>
+            {orderModes.map(m=><TouchableOpacity key={m.id} style={{borderRadius:10,paddingVertical:13,paddingHorizontal:8,flexGrow:1,backgroundColor:m.id===orderMode?'#233654':'#fff'}}
+              onPress={()=>{setOrderMode(m.id);if(['stop_loss','take_profit'].includes(m.id)){setOrderType('SELL');setTriggerCondition(m.id==='stop_loss'?'lte':'gte');}}}>
+              <Text style={{color:m.id===orderMode?'white':'#54627a',textAlign:'center',fontWeight:'700'}}>{m.name}</Text>
+            </TouchableOpacity>)}
           </View>
-
           {/* 주문 수량 */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>주문 수량</Text>
@@ -418,7 +416,7 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
               <TextInput
                 style={styles.input}
                 value={quantity}
-                onChangeText={setQuantity}
+                maxLength={10} onChangeText={value=>setQuantity(value.replace(/[^0-9]/g,''))}
                 placeholder="수량 입력"
                 keyboardType="number-pad"
               />
@@ -426,7 +424,17 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
             </View>
           </View>
 
-          {/* 지정 가격 */}
+          <View style={styles.priceButtons}>
+            {[25,50,75,100].map(p=><TouchableOpacity key={p} style={styles.priceButton} disabled={!account} onPress={()=>{
+              const max=orderType==='SELL'?account.availableShares:Number(limitPrice)>0?Math.floor(account.availableBalance/Number(limitPrice)):0;
+              setQuantity(String(Math.floor(max*p/100)));
+            }}><Text style={styles.priceButtonText}>{p===100?'최대':p+'%'}</Text></TouchableOpacity>)}
+          </View>
+          {orderMode!=='market' && <View style={styles.section}><Text style={styles.sectionTitle}>주문 유효기간</Text>
+            <View style={styles.priceButtons}>{[1,24,168,720].map(h=><TouchableOpacity key={h} onPress={()=>setExpiry(h)} style={[styles.priceButton,expiresIn===h&&{backgroundColor:'#dceaff'}]}>
+              <Text style={styles.priceButtonText}>{h<24?h+'시간':h/24+'일'}</Text></TouchableOpacity>)}</View>
+          </View>}
+          {!conditionalMarket && <>
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>
               {orderMode === 'market' ? '체결 보호가격' : orderMode === 'limit' ? '지정가' : '체결 가격'}
@@ -435,7 +443,7 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
               <TextInput
                 style={styles.input}
                 value={limitPrice}
-                onChangeText={setLimitPrice}
+                maxLength={10} onChangeText={value=>setLimitPrice(value.replace(/[^0-9]/g,''))}
                 placeholder="가격 입력"
                 keyboardType="number-pad"
               />
@@ -459,6 +467,7 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
             </View>
           </View>
 
+          </>}
           {/* 트리거 가격 (손절/익절/스탑리밋) */}
           {(orderMode === 'stop_loss' || orderMode === 'take_profit' || orderMode === 'stop_limit') && (
             <View style={styles.section}>
@@ -467,7 +476,7 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
                 <TextInput
                   style={styles.input}
                   value={stopPrice}
-                  onChangeText={setStopPrice}
+                  maxLength={10} onChangeText={value=>setStopPrice(value.replace(/[^0-9]/g,''))}
                   placeholder="트리거 가격 입력"
                   keyboardType="number-pad"
                 />
@@ -520,7 +529,7 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
           )}
 
           {/* 주문 요약 */}
-          {quantity && limitPrice && (
+          {!conditionalMarket && !!quantity && !!limitPrice && (
             <View style={styles.summaryCard}>
               <Text style={styles.summaryTitle}>주문 요약</Text>
               <View style={styles.summaryRow}>
@@ -532,15 +541,15 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
             </View>
           )}
 
-          {/* 주문 버튼 */}
+        </ScrollView>
           <TouchableOpacity
             style={[
-              styles.submitButton,
+              styles.submitButton, {marginHorizontal:16,marginBottom:20,marginTop:8},
               orderType === 'BUY' ? styles.buySubmitButton : styles.sellSubmitButton,
-              loading && styles.disabledButton,
+              (loading || !account) && styles.disabledButton,
             ]}
             onPress={handleSubmitOrder}
-            disabled={loading}
+            disabled={loading || !account}
           >
             {loading ? (
               <ActivityIndicator color="#fff" />
@@ -550,7 +559,7 @@ const AdvancedOrderScreen = ({ navigation, route }) => {
               </Text>
             )}
           </TouchableOpacity>
-        </ScrollView>
+        </>
       ) : (
         <FlatList
           ListHeaderComponent={<Text style={{ padding: 16, color: '#666' }}>{orderError || `주문 ${orderPage} / ${orderPages} 페이지 · 5초마다 갱신`}</Text>}
@@ -629,7 +638,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 50,
+    paddingTop: Platform.OS==='web' ? 14 : 50,
     paddingBottom: 16,
     backgroundColor: '#fff',
   },
@@ -688,8 +697,8 @@ const styles = StyleSheet.create({
   section: {
     backgroundColor: '#fff',
     borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
+    padding: 12,
+    marginBottom: 8,
   },
   sectionTitle: {
     fontSize: 15,

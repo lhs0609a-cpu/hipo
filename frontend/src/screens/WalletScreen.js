@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, FlatList, Modal, Platform, Pressable, Refresh
 import { Ionicons } from '@expo/vector-icons';
 import { walletAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { REAL_MONEY_ENABLED } from '../config';
 
 const notify = (title, message) => Platform.OS === 'web' ? window.alert(`${title}\n${message}`) : Alert.alert(title, message);
 const number = value => Number(value || 0).toLocaleString('ko-KR');
@@ -75,18 +76,23 @@ export default function WalletScreen({ navigation }) {
     <View style={styles.header}><Pressable testID="wallet-back" style={styles.headerButton} onPress={() => navigation.goBack()}><Ionicons name="arrow-back" size={22} color="#273447" /></Pressable><Text style={styles.headerTitle}>내 지갑</Text><Pressable style={styles.headerButton} onPress={() => navigation.navigate('TransactionHistory')}><Ionicons name="receipt-outline" size={21} color="#273447" /></Pressable></View>
     <FlatList data={transactions} renderItem={renderTransaction} keyExtractor={(item, index) => String(item.id || index)} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#2F6BFF" />} contentContainerStyle={styles.page}
       ListHeaderComponent={<>
-        <View style={styles.balanceCard}><View style={styles.cardGlow} /><Text style={styles.balanceLabel}>전체 PO</Text><Text style={styles.balanceValue}>{number(balance)} <Text style={styles.balanceUnit}>PO</Text></Text><View style={styles.balanceLine} /><View style={styles.breakdown}><View><Text style={styles.breakLabel}>사용 가능</Text><Text style={styles.breakValue}>{number(available)} PO</Text></View><View><Text style={styles.breakLabel}>주문 예약</Text><Text style={styles.breakValue}>{number(reserved)} PO</Text></View><View><Text style={styles.breakLabel}>충전 대기 현금</Text><Text style={styles.breakValue}>{number(cash)}원</Text></View></View></View>
-        <View style={styles.actions}>{[
+        <View style={styles.balanceCard}><View style={styles.cardGlow} /><Text style={styles.balanceLabel}>{REAL_MONEY_ENABLED ? '전체 PO' : '내 가상 PO'}</Text><Text style={styles.balanceValue}>{number(balance)} <Text style={styles.balanceUnit}>PO</Text></Text><View style={styles.balanceLine} /><View style={styles.breakdown}><View><Text style={styles.breakLabel}>사용 가능</Text><Text style={styles.breakValue}>{number(available)} PO</Text></View><View><Text style={styles.breakLabel}>주문 예약</Text><Text style={styles.breakValue}>{number(reserved)} PO</Text></View>{REAL_MONEY_ENABLED && <View><Text style={styles.breakLabel}>충전 대기 현금</Text><Text style={styles.breakValue}>{number(cash)}원</Text></View>}</View></View>
+        <View style={styles.actions}>{(REAL_MONEY_ENABLED ? [
           ['add-circle', '현금 충전', () => navigation.navigate('Charge')],
           ['repeat', 'PO 전환', () => setModalType('deposit')],
           ['paper-plane', '송금', () => navigation.navigate('Transfer')],
           ['cash', '환전', () => setModalType('withdraw')],
-        ].map(([icon, label, action]) => <Pressable key={label} style={styles.action} onPress={action}><View style={styles.actionIcon}><Ionicons name={icon} size={21} color="#2F6BFF" /></View><Text style={styles.actionText}>{label}</Text></Pressable>)}</View>
+        ] : [
+          ['calendar', 'PO 받기', () => navigation.navigate('Attendance')],
+          ['paper-plane', 'PO 보내기', () => navigation.navigate('Transfer')],
+          ['trophy', '대회', () => navigation.navigate('Competition')],
+          ['help-circle', '이용 안내', () => navigation.navigate('POCharge')],
+        ]).map(([icon, label, action]) => <Pressable key={label} style={styles.action} onPress={action}><View style={styles.actionIcon}><Ionicons name={icon} size={21} color="#2F6BFF" /></View><Text style={styles.actionText}>{label}</Text></Pressable>)}</View>
         {!!error && <Pressable style={styles.error} onPress={load}><Ionicons name="cloud-offline-outline" size={18} color="#F06D55" /><Text style={styles.errorText}>{error}</Text><Text style={styles.retry}>다시 시도</Text></Pressable>}
         <View style={styles.sectionHead}><Text style={styles.sectionTitle}>최근 흐름</Text><Pressable onPress={() => navigation.navigate('TransactionHistory')}><Text style={styles.more}>전체보기</Text></Pressable></View>
       </>}
-      ListEmptyComponent={<View style={styles.empty}><Ionicons name="receipt-outline" size={34} color="#B7C0CC" /><Text style={styles.emptyTitle}>아직 PO 흐름이 없어요</Text><Text style={styles.emptyText}>첫 번째 사람을 발견하거나 PO를 충전해보세요.</Text></View>}
-      ListFooterComponent={<Text style={styles.notice}>환전 신청에는 표시된 정책에 따라 수수료가 적용될 수 있어요.</Text>}
+      ListEmptyComponent={<View style={styles.empty}><Ionicons name="receipt-outline" size={34} color="#B7C0CC" /><Text style={styles.emptyTitle}>아직 PO 흐름이 없어요</Text><Text style={styles.emptyText}>첫 번째 사람을 발견하거나 출석하고 PO를 받아보세요.</Text></View>}
+      ListFooterComponent={<Text style={styles.notice}>{REAL_MONEY_ENABLED ? '환전 신청에는 표시된 정책에 따라 수수료가 적용될 수 있어요.' : 'PO는 가상 거래용 포인트이며 현금·실물 자산으로 교환되지 않습니다.'}</Text>}
     />
 
     <Modal visible={!!modalType} transparent animationType="slide" onRequestClose={() => setModalType(null)}><Pressable style={styles.overlay} onPress={() => setModalType(null)}><Pressable style={styles.sheet} onPress={() => {}}><View style={styles.handle} /><View style={styles.sheetIcon}><Ionicons name={modalType === 'deposit' ? 'repeat' : 'cash'} size={23} color="#2F6BFF" /></View><Text style={styles.sheetTitle}>{modalType === 'deposit' ? '현금을 PO로 바꿀까요?' : 'PO를 현금으로 바꿀까요?'}</Text><Text style={styles.sheetSub}>{modalType === 'deposit' ? `결제 완료 현금 ${number(cash)}원 안에서 전환할 수 있어요.` : `사용 가능 ${number(available)} PO · 환전 정책이 적용돼요.`}</Text>

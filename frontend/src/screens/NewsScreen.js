@@ -18,6 +18,7 @@ import api from '../api/client';
 export default function NewsScreen({ navigation }) {
   const [combinedNews, setCombinedNews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [newsError, setNewsError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [selectedTab, setSelectedTab] = useState('all'); // all, following, popular, invested
 
@@ -28,31 +29,17 @@ export default function NewsScreen({ navigation }) {
   const loadNews = async () => {
     try {
       setLoading(true);
+      setNewsError('');
       let userPosts = [];
       let realNews = [];
 
       // 1. 사용자 게시물 가져오기
-      let postEndpoint = '/posts/feed';
-      let postParams = {};
-
-      switch (selectedTab) {
-        case 'following':
-          postEndpoint = '/posts/following';
-          break;
-        case 'popular':
-          postEndpoint = '/posts/popular';
-          postParams = { minTrustLevel: 5 };
-          break;
-        case 'invested':
-          postEndpoint = '/posts/invested';
-          break;
-        default:
-          postEndpoint = '/posts/feed';
-      }
+      const postEndpoint = '/posts';
+      const postParams = { feedType: selectedTab };
 
       try {
         const postResponse = await api.get(postEndpoint, { params: postParams });
-        if (postResponse.data.success) {
+        if (Array.isArray(postResponse.data.posts)) {
           userPosts = (postResponse.data.posts || []).map(post => ({
             ...post,
             type: 'post', // 게시물임을 표시
@@ -77,7 +64,7 @@ export default function NewsScreen({ navigation }) {
         }
       } catch (error) {
         console.error('실제 뉴스 조회 오류:', error);
-        // 뉴스 API가 설정되지 않았을 수 있으므로 오류는 무시
+        setNewsError(error.response?.data?.error || '뉴스를 불러오지 못했습니다. 새로고침으로 다시 시도해주세요.');
       }
 
       // 3. 게시물과 뉴스를 섞어서 표시 (최신순)
@@ -285,7 +272,7 @@ export default function NewsScreen({ navigation }) {
             <Text style={styles.actionIcon}>{item.isLiked ? '❤️' : '🤍'}</Text>
             <Text style={styles.actionText}>{item.likesCount || 0}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionButton} disabled={isLocked}>
+          <TouchableOpacity style={styles.actionButton} disabled={isLocked} onPress={() => navigation.navigate('PostDetail', { postId: item.id })}>
             <Text style={styles.actionIcon}>💬</Text>
             <Text style={styles.actionText}>{item.commentsCount || 0}</Text>
           </TouchableOpacity>
@@ -319,6 +306,7 @@ export default function NewsScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
+      {!!newsError && <Text accessibilityRole="alert" style={{ padding: 16, color: '#9A6700' }}>{newsError}</Text>}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>{getTabTitle()}</Text>
         <Text style={styles.headerSubtitle}>{getTabSubtitle()}</Text>

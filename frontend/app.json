@@ -44,14 +44,13 @@
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#4caf50",
-          "sounds": ["./assets/notification.wav"]
+          "color": "#4caf50"
         }
       ]
     ],
     "extra": {
       "eas": {
-        "projectId": "your-project-id-here"
+        "projectId": ""
       }
     }
   }

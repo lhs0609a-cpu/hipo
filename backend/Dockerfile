@@ -25,4 +25,4 @@ ENV PORT=3000
 ENV DB_STORAGE=/data/database.sqlite
 
 # 서버 시작
-CMD ["node", "server.js"]
+CMD ["sh", "-c", "node scripts/migrate-integrations.js && exec node server.js"]

@@ -9,6 +9,9 @@
     "migrate": "node src/config/migrate.js",
     "seed": "node src/scripts/seedData.js",
     "seed:data": "node src/scripts/seedData.js",
+    "check:integrations": "node scripts/check-integrations.js",
+    "migrate:integrations": "node scripts/migrate-integrations.js",
+    "jobs:integrations": "node scripts/run-integration-jobs.js",
     "test": "jest --detectOpenHandles --forceExit",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage"

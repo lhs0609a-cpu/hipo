@@ -29,6 +29,7 @@ const CURRENT_ENV =
 const overrideOrigin = process.env.EXPO_PUBLIC_API_ORIGIN?.replace(/\/$/, '');
 export const API_URL = overrideOrigin ? `${overrideOrigin}/api` : ENV[CURRENT_ENV].API_URL;
 export const SOCKET_URL = overrideOrigin || ENV[CURRENT_ENV].SOCKET_URL;
+export const REAL_MONEY_ENABLED = process.env.EXPO_PUBLIC_REAL_MONEY_ENABLED === 'true';
 
 export default {
   API_URL,

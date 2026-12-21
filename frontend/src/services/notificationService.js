@@ -5,9 +5,10 @@ import { Platform } from 'react-native';
 import api from '../api/client';
 
 // Configure notification handling
-Notifications.setNotificationHandler({
+if (Platform.OS !== 'web') Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
   }),
@@ -18,16 +19,22 @@ class NotificationService {
     this.notificationListener = null;
     this.responseListener = null;
     this.expoPushToken = null;
+    this.registrationError = null;
   }
 
   // Register for push notifications
   async registerForPushNotifications() {
+    this.registrationError = null;
     try {
+      if (Platform.OS === 'web') return null;
       if (!Device.isDevice) {
-        console.log('Must use physical device for Push Notifications');
+        this.registrationError = '푸시 알림은 실제 기기에 설치한 앱에서 사용할 수 있습니다.';
         return null;
       }
 
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('default', { name: 'HIPO', importance: Notifications.AndroidImportance.MAX });
+      }
       // Request permission
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
       let finalStatus = existingStatus;
@@ -38,15 +45,16 @@ class NotificationService {
       }
 
       if (finalStatus !== 'granted') {
-        console.log('Failed to get push token for push notification!');
+        this.registrationError = '알림 권한이 허용되지 않았습니다. 기기 설정에서 알림을 허용해주세요.';
         return null;
       }
 
       // Get push token
       const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
 
-      if (!projectId) {
-        console.log('Project ID not found');
+      if (!projectId || projectId === 'your-project-id-here') {
+        this.registrationError = '현재 앱에 푸시 서비스가 설정되지 않았습니다.';
+        return null;
       }
 
       const token = await Notifications.getExpoPushTokenAsync({
@@ -68,6 +76,7 @@ class NotificationService {
       return token.data;
     } catch (error) {
       console.error('Error registering for push notifications:', error);
+      this.registrationError = '푸시 알림을 등록하지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.';
       return null;
     }
   }
@@ -86,13 +95,21 @@ class NotificationService {
         },
       });
       console.log('Push token sent to backend');
+      return true;
     } catch (error) {
       console.error('Error sending token to backend:', error);
+      this.registrationError = '서버에 알림 기기를 등록하지 못했습니다. 다시 시도해주세요.';
+      throw error;
     }
   }
 
   // Setup notification listeners
   setupNotificationListeners(onNotificationReceived, onNotificationTapped) {
+    if (Platform.OS === 'web') return;
+    this.removeNotificationListeners();
+    Notifications.getLastNotificationResponseAsync().then(response => {
+      if (response) { onNotificationTapped?.(response); Notifications.clearLastNotificationResponseAsync(); }
+    }).catch(() => {});
     // Listener for notifications received while app is foregrounded
     this.notificationListener = Notifications.addNotificationReceivedListener(notification => {
       console.log('Notification received:', notification);
@@ -113,10 +130,12 @@ class NotificationService {
   // Remove listeners
   removeNotificationListeners() {
     if (this.notificationListener) {
-      Notifications.removeNotificationSubscription(this.notificationListener);
+      this.notificationListener.remove();
+      this.notificationListener = null;
     }
     if (this.responseListener) {
-      Notifications.removeNotificationSubscription(this.responseListener);
+      this.responseListener.remove();
+      this.responseListener = null;
     }
   }
 
@@ -130,7 +149,7 @@ class NotificationService {
           data,
           sound: true,
         },
-        trigger: triggerSeconds > 0 ? { seconds: triggerSeconds } : null,
+        trigger: triggerSeconds > 0 ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: triggerSeconds } : null,
       });
       return id;
     } catch (error) {
@@ -159,6 +178,7 @@ class NotificationService {
 
   // Get badge count
   async getBadgeCount() {
+    if (Platform.OS === 'web') return 0;
     try {
       return await Notifications.getBadgeCountAsync();
     } catch (error) {
@@ -169,6 +189,7 @@ class NotificationService {
 
   // Set badge count
   async setBadgeCount(count) {
+    if (Platform.OS === 'web') return;
     try {
       await Notifications.setBadgeCountAsync(count);
     } catch (error) {
@@ -178,6 +199,7 @@ class NotificationService {
 
   // Clear badge
   async clearBadge() {
+    if (Platform.OS === 'web') return;
     try {
       await Notifications.setBadgeCountAsync(0);
     } catch (error) {
@@ -187,6 +209,7 @@ class NotificationService {
 
   // Get notification permissions status
   async getPermissionStatus() {
+    if (Platform.OS === 'web') return 'undetermined';
     try {
       const { status } = await Notifications.getPermissionsAsync();
       return status;
@@ -198,7 +221,9 @@ class NotificationService {
 
   // Request permissions
   async requestPermissions() {
+    if (Platform.OS === 'web') return false;
     try {
+      if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('default', { name: 'HIPO', importance: Notifications.AndroidImportance.MAX });
       const { status } = await Notifications.requestPermissionsAsync();
       return status === 'granted';
     } catch (error) {
@@ -211,6 +236,7 @@ class NotificationService {
   getPushToken() {
     return this.expoPushToken;
   }
+  getRegistrationError() { return this.registrationError; }
 }
 
 export default new NotificationService();

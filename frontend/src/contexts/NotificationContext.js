@@ -2,6 +2,8 @@ import React, { createContext, useState, useEffect, useContext, useRef } from 'r
 import { Alert, AppState } from 'react-native';
 import notificationService from '../services/notificationService';
 import { t } from '../i18n';
+import { useAuth } from './AuthContext';
+import { openNotification } from '../navigation/navigationRef';
 
 const NotificationContext = createContext();
 
@@ -14,13 +16,16 @@ export const useNotifications = () => {
 };
 
 export const NotificationProvider = ({ children }) => {
+  const { isAuthenticated, user } = useAuth();
   const [pushToken, setPushToken] = useState(null);
   const [permissionGranted, setPermissionGranted] = useState(false);
   const [badgeCount, setBadgeCount] = useState(0);
   const [lastNotification, setLastNotification] = useState(null);
+  const [registrationError, setRegistrationError] = useState('');
   const appState = useRef(AppState.currentState);
 
   useEffect(() => {
+    if (!isAuthenticated) { setPushToken(null); return; }
     initializeNotifications();
 
     // App state listener
@@ -30,7 +35,7 @@ export const NotificationProvider = ({ children }) => {
       subscription.remove();
       notificationService.removeNotificationListeners();
     };
-  }, []);
+  }, [isAuthenticated, user?.id]);
 
   const handleAppStateChange = async (nextAppState) => {
     if (appState.current.match(/inactive|background/) && nextAppState === 'active') {
@@ -51,10 +56,12 @@ export const NotificationProvider = ({ children }) => {
         // Register for push notifications
         const token = await notificationService.registerForPushNotifications();
         if (token) {
-          setPushToken(token);
           // Send token to backend
           await notificationService.sendTokenToBackend(token);
+          setPushToken(token);
+          setRegistrationError('');
         }
+        else setRegistrationError(notificationService.getRegistrationError() || '');
       }
 
       // Setup listeners
@@ -68,6 +75,7 @@ export const NotificationProvider = ({ children }) => {
       setBadgeCount(count);
     } catch (error) {
       console.error('Error initializing notifications:', error);
+      setRegistrationError(notificationService.getRegistrationError() || '알림 등록을 완료하지 못했습니다.');
     }
   };
 
@@ -94,22 +102,22 @@ export const NotificationProvider = ({ children }) => {
     // Handle different notification types
     console.log('Handling notification action:', data);
 
-    // This will be connected to navigation
-    // Example: navigation.navigate(data.screen, data.params);
+    openNotification(data);
   };
 
   const requestPermission = async () => {
-    const granted = await notificationService.requestPermissions();
-    setPermissionGranted(granted);
-
-    if (granted) {
+    try {
       const token = await notificationService.registerForPushNotifications();
+      setPermissionGranted((await notificationService.getPermissionStatus()) === 'granted');
       if (token) {
-        setPushToken(token);
         await notificationService.sendTokenToBackend(token);
+        setPushToken(token);
+        setRegistrationError('');
+        return true;
       }
-      return true;
-    }
+    } catch (_) { /* Show registration failure separately from OS permission. */ }
+    setPushToken(null);
+    setRegistrationError(notificationService.getRegistrationError() || '알림 등록을 완료하지 못했습니다.');
     return false;
   };
 
@@ -144,6 +152,7 @@ export const NotificationProvider = ({ children }) => {
     permissionGranted,
     badgeCount,
     lastNotification,
+    registrationError,
     requestPermission,
     scheduleNotification,
     clearBadge,

@@ -3,6 +3,7 @@ import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } fr
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { walletAPI } from '../services/api';
+import { REAL_MONEY_ENABLED } from '../config';
 
 const growth = require('../../assets/brand/growth-steps.png');
 
@@ -48,7 +49,7 @@ export default function MenuScreen({ navigation }) {
           </Pressable>
 
           <View style={styles.quickRow}>
-            {[['add-circle-outline', '충전', 'POCharge'], ['paper-plane-outline', '송금', 'Transfer'], ['receipt-outline', '거래내역', 'TransactionHistory'], ['star-outline', '관심목록', 'Watchlist']].map(([icon, label, route]) => <Pressable key={label} style={styles.quick} onPress={() => navigation.navigate(route)}><View style={styles.quickIcon}><Ionicons name={icon} size={21} color="#2F6BFF" /></View><Text style={styles.quickText}>{label}</Text></Pressable>)}
+            {[[REAL_MONEY_ENABLED ? 'add-circle-outline' : 'calendar-outline', REAL_MONEY_ENABLED ? '충전' : 'PO 받기', REAL_MONEY_ENABLED ? 'POCharge' : 'Attendance'], ['paper-plane-outline', '송금', 'Transfer'], ['receipt-outline', '거래내역', 'TransactionHistory'], ['star-outline', '관심목록', 'Watchlist']].map(([icon, label, route]) => <Pressable key={label} style={styles.quick} onPress={() => navigation.navigate(route)}><View style={styles.quickIcon}><Ionicons name={icon} size={21} color="#2F6BFF" /></View><Text style={styles.quickText}>{label}</Text></Pressable>)}
           </View>
 
           <Text style={styles.sectionTitle}>투자와 성장</Text>

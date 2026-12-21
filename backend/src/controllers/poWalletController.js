@@ -18,6 +18,7 @@ exports.getWalletBalance = async (req, res) => {
 
 // Verified payment completion credits User.balance. Exchange that cash exactly once.
 exports.chargePO = async (req, res) => {
+  if (!require('../services/economyMode').enabled()) return res.status(403).json({ code: 'VIRTUAL_ECONOMY_ONLY', error: require('../services/economyMode').message });
   const t = await tradingTransaction();
   try {
     const { amount } = req.body;
@@ -35,6 +36,7 @@ exports.chargePO = async (req, res) => {
 exports.depositCoins = exports.chargePO;
 
 exports.convertPOToCash = async (req, res) => {
+  if (!require('../services/economyMode').enabled()) return res.status(403).json({ code: 'VIRTUAL_ECONOMY_ONLY', error: require('../services/economyMode').message });
   const t = await tradingTransaction();
   try {
     const { amount, bankName, accountNumber, accountHolder } = req.body;
@@ -56,24 +58,28 @@ exports.convertPOToCash = async (req, res) => {
 exports.requestWithdrawal = exports.convertPOToCash;
 
 exports.processWithdrawal = async (req, res) => {
+  if (!require('../services/economyMode').enabled()) return res.status(403).json({ code: 'VIRTUAL_ECONOMY_ONLY', error: require('../services/economyMode').message });
   const admin = await User.findByPk(req.user.id);
   if (admin?.role !== 'admin') return res.status(403).json({ error: '관리자 권한이 필요합니다' });
   const t = await tradingTransaction();
   try {
-    const { status, rejectionReason } = req.body;
-    if (!['APPROVED', 'REJECTED'].includes(status)) throw invalid('유효하지 않은 상태입니다');
+    const { status, rejectionReason, payoutReference } = req.body;
+    if (!['APPROVED', 'REJECTED', 'COMPLETED'].includes(status)) throw invalid('유효하지 않은 상태입니다');
     const withdrawal = await Withdrawal.findByPk(req.params.withdrawalId, { transaction: t, lock: t.LOCK.UPDATE });
-    if (!withdrawal || withdrawal.status !== 'PENDING') throw invalid('대기 중인 환전 신청을 찾을 수 없습니다');
+    if (!withdrawal || (status === 'COMPLETED' ? withdrawal.status !== 'APPROVED' : withdrawal.status !== 'PENDING')) throw invalid('처리 가능한 환전 신청을 찾을 수 없습니다');
     if (withdrawal.bankInfo?.asset !== 'PO') throw invalid('기존 환전 신청은 원장 확인 후 처리해야 합니다');
+    if (status === 'COMPLETED' && (typeof payoutReference !== 'string' || !payoutReference.trim() || payoutReference.length > 200)) throw invalid('실제 은행 이체 확인 번호를 입력해주세요');
     if (status === 'REJECTED') {
       const { balance } = await changeBalance(withdrawal.userId, Number(withdrawal.amount), t, { record: false });
       await CoinTransaction.create({ userId: withdrawal.userId, coinType: 'PO', transactionType: 'REFUND', source: 'WITHDRAWAL',
         amount: Number(withdrawal.amount), balanceAfter: balance, relatedId: withdrawal.id, description: '환전 거절 환불' }, { transaction: t });
-    } else {
+    } else if (status === 'COMPLETED') {
       await Wallet.increment('totalPOWithdrawn', { by: Number(withdrawal.amount), where: { userId: withdrawal.userId }, transaction: t });
     }
-    await withdrawal.update({ status, rejectionReason: status === 'REJECTED' ? rejectionReason || '관리자 거절' : null, processedAt: new Date() }, { transaction: t });
+    await withdrawal.update({ status, rejectionReason: status === 'REJECTED' ? rejectionReason || '관리자 거절' : null,
+      bankInfo: { ...withdrawal.bankInfo, processedBy: admin.id, ...(status === 'COMPLETED' ? { payoutReference: payoutReference.trim(), paidAt: new Date().toISOString() } : {}) },
+      processedAt: status === 'APPROVED' ? null : new Date() }, { transaction: t });
     await t.commit();
-    res.json({ message: status === 'APPROVED' ? '환전이 승인되었습니다' : '환전 신청이 거절되고 PO가 반환되었습니다', withdrawal });
+    res.json({ message: status === 'COMPLETED' ? '은행 지급 확인이 기록되었습니다' : status === 'APPROVED' ? '환전이 승인되었습니다. 은행 지급은 아직 완료되지 않았습니다' : '환전 신청이 거절되고 PO가 반환되었습니다', withdrawal });
   } catch (error) { if (!t.finished) await t.rollback(); failure(res, error); }
 };

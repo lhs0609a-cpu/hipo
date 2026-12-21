@@ -1,4 +1,6 @@
-const { User, Stock, Holding, Post, Comment, StockTransaction, StockTrade, Wallet } = require('../models');
+const { tradingDay, isTradable, priceBounds } = require('./marketRules');
+const tradingTransaction = require('./tradingTransaction');
+const { User, Stock, Follow, Post, Transaction, StockTrade, Dividend } = require('../models');
 const { Op } = require('sequelize');
 const { sendStockPriceUpdate } = require('../config/socket');
 
@@ -9,8 +11,8 @@ class StockPriceService {
    * 기본가: 100 PO
    *
    * 요소:
-   * 1. 팔로워 증가율 (30%) - 최근 30일 주주 증가
-   * 2. 콘텐츠 참여도 (30%) - 좋아요, 댓글, 공유 수
+   * 1. 팔로워 증가율 (30%) - 최근 30일 팔로워 증가
+   * 2. 콘텐츠 참여도 (30%) - 좋아요, 댓글
    * 3. 거래량 (20%) - 매수/매도 활동
    * 4. 배당 수익률 (10%) - 실제 지급된 배당
    * 5. 외부 명성 (10%) - 신뢰도 등급
@@ -31,7 +33,7 @@ class StockPriceService {
       const basePrice = 100;
 
       // 1. 팔로워 증가율 (30%)
-      const followerGrowth = await this.getFollowerGrowthRate(stock.id);
+      const followerGrowth = await this.getFollowerGrowthRate(userId);
       const followerFactor = 1 + (followerGrowth * 0.3);
 
       // 2. 콘텐츠 참여도 (30%)
@@ -51,7 +53,7 @@ class StockPriceService {
       const reputationFactor = 1 + (reputation * 0.1);
 
       // 최종 주가 계산
-      const newPrice = Math.floor(
+      const targetPrice = Math.floor(
         basePrice *
         followerFactor *
         engagementFactor *
@@ -61,12 +63,28 @@ class StockPriceService {
       );
 
       // 주가 업데이트
-      const oldPrice = stock.sharePrice || 100;
-      await stock.update({
-        sharePrice: newPrice,
-        previousClose: oldPrice,
-        priceChangePercent: oldPrice > 0 ? ((newPrice - oldPrice) / oldPrice * 100) : 0
-      });
+      // Recheck under the same lock used by the order engine before writing.
+      const transaction = await tradingTransaction();
+      let oldPrice, newPrice;
+      try {
+        await stock.reload({ transaction });
+        if (!isTradable(stock) || await StockTrade.count({ where: { targetUserId: userId }, transaction })) {
+          await transaction.commit();
+          return stock.sharePrice;
+        }
+        oldPrice = stock.sharePrice;
+        const { lowerLimit, upperLimit, referencePrice } = await priceBounds(stock, transaction);
+        newPrice = Math.max(lowerLimit, Math.min(upperLimit, targetPrice));
+        await stock.update({
+          sharePrice: newPrice, previousClose: referencePrice,
+          marketCapTotal: newPrice * stock.issuedShares,
+          priceChangePercent: (newPrice / referencePrice - 1) * 100
+        }, { transaction });
+        await transaction.commit();
+      } catch (error) {
+        if (!transaction.finished) await transaction.rollback();
+        throw error;
+      }
 
       console.log(`📊 주가 업데이트: ${user.username} - ${oldPrice} → ${newPrice} PO`);
 
@@ -104,25 +122,25 @@ class StockPriceService {
 
   /**
    * 1. 팔로워 증가율 계산
-   * 최근 30일 주주 증가율
+   * 최근 30일 팔로워 증가율
    */
-  async getFollowerGrowthRate(stockId) {
+  async getFollowerGrowthRate(followingId) {
     try {
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
       // 30일 이전 주주 수
-      const oldCount = await Holding.count({
+      const oldCount = await Follow.count({
         where: {
-          stockId,
+          followingId,
           createdAt: { [Op.lt]: thirtyDaysAgo }
         }
       });
 
       // 최근 30일 신규 주주 수
-      const newCount = await Holding.count({
+      const newCount = await Follow.count({
         where: {
-          stockId,
+          followingId,
           createdAt: { [Op.gte]: thirtyDaysAgo }
         }
       });
@@ -139,7 +157,7 @@ class StockPriceService {
 
   /**
    * 2. 콘텐츠 참여도 계산
-   * 최근 7일 평균 참여도 (좋아요, 댓글, 공유)
+   * 최근 7일 평균 참여도 (좋아요, 댓글)
    */
   async getEngagementRate(userId) {
     try {
@@ -152,17 +170,16 @@ class StockPriceService {
           userId,
           createdAt: { [Op.gte]: sevenDaysAgo }
         },
-        attributes: ['id', 'likesCount', 'commentsCount', 'sharesCount']
+        attributes: ['id', 'likesCount', 'commentsCount']
       });
 
       if (posts.length === 0) return 0;
 
-      // 총 참여도 계산 (좋아요 1점, 댓글 2점, 공유 3점)
+      // 총 참여도 계산 (좋아요 1점, 댓글 2점)
       const totalEngagement = posts.reduce((sum, post) => {
         return sum +
           (post.likesCount || 0) +
-          (post.commentsCount || 0) * 2 +
-          (post.sharesCount || 0) * 3;
+          (post.commentsCount || 0) * 2;
       }, 0);
 
       // 게시물당 평균 참여도
@@ -185,15 +202,9 @@ class StockPriceService {
       const sevenDaysAgo = new Date();
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
-      const transactions = await StockTransaction.findAll({
-        where: {
-          stockId,
-          createdAt: { [Op.gte]: sevenDaysAgo }
-        },
-        attributes: ['quantity']
-      });
-
-      const totalVolume = transactions.reduce((sum, tx) => sum + tx.quantity, 0);
+      const totalVolume = await Transaction.sum('shares', {
+        where: { stockId, createdAt: { [Op.gte]: sevenDaysAgo } }
+      }) || 0;
 
       // 정규화 (1000주를 1로)
       return Math.min(totalVolume / 1000, 2);
@@ -209,16 +220,12 @@ class StockPriceService {
    */
   async getDividendYield(userId) {
     try {
-      const wallet = await Wallet.findOne({ where: { userId } });
-
-      if (!wallet) return 0;
-
-      // 오늘 지급한 배당
-      const todayDividend = parseFloat(wallet.todayDividendReceived || 0);
-
-      // 시가총액
       const stock = await Stock.findOne({ where: { userId } });
-      const marketCap = (stock.sharePrice || 100) * stock.totalShares;
+      if (!stock) return 0;
+      const todayDividend = await Dividend.sum('amount', {
+        where: { stockId: stock.id, paidAt: { [Op.gte]: tradingDay() } }
+      }) || 0;
+      const marketCap = stock.sharePrice * stock.issuedShares;
 
       if (marketCap === 0) return 0;
 
@@ -257,7 +264,7 @@ class StockPriceService {
       console.log('📊 전체 주식 주가 재계산 시작...');
 
       const stocks = await Stock.findAll({
-        include: [{ model: User, as: 'creator' }]
+        attributes: ['userId'], where: { status: 'active' }
       });
 
       let updated = 0;

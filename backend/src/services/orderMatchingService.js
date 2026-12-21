@@ -469,6 +469,10 @@ class OrderMatchingService {
    * 실시간 알림: 체결
    */
   emitTradeExecuted(trade, buyer, seller, stock, quantity, price) {
+    const push = require('./pushNotificationService');
+    const name = stock.issuer?.username || '보유 주식';
+    push.notifyTrade(buyer.id, 'buy', name, quantity, price).catch(() => {});
+    push.notifyTrade(seller.id, 'sell', name, quantity, price).catch(() => {});
     try {
       const io = getIO();
 

@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Linking } from 'react-native';
+import api from '../api/client';
+import { API_URL } from '../config';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
@@ -11,6 +14,13 @@ export default function LoginScreen({ navigation }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  useEffect(() => { api.get('/auth/providers').then(r => setGoogleEnabled(r.data.google)).catch(() => {}); }, []);
+  const googleLogin = async () => {
+    const url = `${API_URL}/auth/google?platform=${Platform.OS === 'web' ? 'web' : 'native'}`;
+    try { if (Platform.OS === 'web') window.location.assign(url); else await Linking.openURL(url); }
+    catch (_) { notify('로그인', '브라우저를 열지 못했습니다. 다시 시도해주세요.'); }
+  };
 
   const submit = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim()) || !password) {
@@ -49,7 +59,8 @@ export default function LoginScreen({ navigation }) {
               <Pressable style={({ pressed }) => [styles.primary, (!email || !password) && styles.disabled, pressed && styles.pressed]} disabled={loading || !email || !password} onPress={submit}>
                 {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>로그인</Text>}
               </Pressable>
-              <View style={styles.helpRow}><Pressable><Text style={styles.help}>비밀번호를 잊었어요</Text></Pressable><View style={styles.helpDot} /><Pressable onPress={() => navigation.navigate('Register')}><Text style={styles.helpStrong}>새 계정 만들기</Text></Pressable></View>
+              {googleEnabled && <Pressable style={styles.primary} onPress={googleLogin}><Text style={styles.primaryText}>Google로 로그인</Text></Pressable>}
+              <View style={styles.helpRow}><Pressable onPress={() => navigation.navigate('Register')}><Text style={styles.helpStrong}>새 계정 만들기</Text></Pressable></View>
             </View>
 
             <View style={styles.security}><Ionicons name="shield-checkmark" size={18} color="#20A66A" /><View><Text style={styles.securityTitle}>안전하게 보호하고 있어요</Text><Text style={styles.securityText}>개인정보와 거래 정보는 암호화되어 전송돼요.</Text></View></View>

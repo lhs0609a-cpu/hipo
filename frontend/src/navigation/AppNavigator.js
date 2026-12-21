@@ -1,14 +1,20 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
+import { navigationRef, flushNotification } from './navigationRef';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
+import WithdrawalAdminScreen from '../screens/WithdrawalAdminScreen';
+import VirtualEconomyScreen from '../screens/VirtualEconomyScreen';
+import { REAL_MONEY_ENABLED } from '../config';
 
 // Auth Screens
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
+import CreatorStartScreen from '../screens/CreatorStartScreen';
+import PracticeScreen from '../screens/PracticeScreen';
 import WelcomeScreen from '../screens/WelcomeScreen';
 
 // Main Tab Screens
@@ -181,7 +187,10 @@ function MainStack({ initialRouteName }) {
         cardStyle: { backgroundColor: '#F6F8FB' },
       }}
     >
+      <Stack.Screen name="CreatorStart" component={CreatorStartScreen} options={{title:'크리에이터'}} />
+      <Stack.Screen name="Practice" component={PracticeScreen} options={{title:'5일 모의투자'}} />
       <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="WithdrawalAdmin" component={REAL_MONEY_ENABLED ? WithdrawalAdminScreen : VirtualEconomyScreen} options={{ title: REAL_MONEY_ENABLED ? '환전 지급 관리' : 'PO 이용 안내' }} />
       <Stack.Screen
         name="MainTabs"
         component={MainTabs}
@@ -296,7 +305,7 @@ function MainStack({ initialRouteName }) {
       />
       <Stack.Screen
         name="Charge"
-        component={ChargeScreen}
+        component={REAL_MONEY_ENABLED ? ChargeScreen : VirtualEconomyScreen}
         options={{ title: '충전하기' }}
       />
       <Stack.Screen
@@ -306,7 +315,7 @@ function MainStack({ initialRouteName }) {
       />
       <Stack.Screen
         name="PaymentHistory"
-        component={PaymentHistoryScreen}
+        component={REAL_MONEY_ENABLED ? PaymentHistoryScreen : VirtualEconomyScreen}
         options={{ title: '결제 내역' }}
       />
 
@@ -445,7 +454,7 @@ function MainStack({ initialRouteName }) {
       />
       <Stack.Screen
         name="POCharge"
-        component={POChargeScreen}
+        component={REAL_MONEY_ENABLED ? POChargeScreen : VirtualEconomyScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
@@ -533,8 +542,8 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer>
-      <MainStack initialRouteName={isAuthenticated ? 'MainTabs' : 'Welcome'} />
+    <NavigationContainer ref={navigationRef} onReady={flushNotification}>
+      <MainStack key={isAuthenticated ? 'authenticated' : 'guest'} initialRouteName={isAuthenticated ? 'MainTabs' : 'Welcome'} />
     </NavigationContainer>
   );
 }

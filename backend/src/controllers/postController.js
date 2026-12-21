@@ -1,4 +1,5 @@
-const { Post, User, Comment, Like, Bookmark, Hashtag, Follow, sequelize } = require('../models');
+const { Post, User, Stock, Holding, Comment, Like, Bookmark, Hashtag, Follow, sequelize } = require('../models');
+const postAccess = require('../services/postAccess');
 const { Op } = require('sequelize');
 const { createNotification } = require('./notificationController');
 const { extractHashtags, addHashtagsToPost, removeHashtagsFromPost } = require('../utils/hashtagHelper');
@@ -70,6 +71,7 @@ exports.getPostById = async (req, res) => {
     if (!post) {
       return res.status(404).json({ error: '포스트를 찾을 수 없습니다' });
     }
+    if (!await postAccess(post, req.user?.id)) return res.status(403).json({ error: '이 콘텐츠를 열람할 권한이 없습니다' });
 
     // 좋아요/북마크 여부 확인 (로그인한 경우)
     let isLiked = false;
@@ -125,6 +127,10 @@ exports.getPosts = async (req, res) => {
       }
 
       whereClause.userId = { [Op.in]: followingIds };
+    } else if (activeFeedType === 'invested') {
+      if (!req.user) return res.status(401).json({ error: '로그인이 필요합니다' });
+      const holdings = await Holding.findAll({ where: { holderId: req.user.id, shares: { [Op.gt]: 0 } }, include: [{ model: Stock, as: 'stock' }] });
+      whereClause.userId = { [Op.in]: holdings.map(h => h.stock?.userId).filter(Boolean) };
     } else if (activeFeedType === 'investment') {
       // 투자 피드: 주식 관련 해시태그가 포함된 게시물
       // 주식, 투자, 거래, 매수, 매도 등의 키워드를 포함한 게시물
@@ -161,102 +167,21 @@ exports.getPosts = async (req, res) => {
           }]
         }
       ],
-      order: [['created_at', 'DESC']],
+      order: activeFeedType === 'popular' ? [['likesCount', 'DESC'], ['createdAt', 'DESC']] : [['createdAt', 'DESC']],
       limit: parseInt(limit),
       offset: parseInt(offset)
     });
 
     // 현재 사용자가 좋아요한 포스트인지 확인 및 접근 권한 체크
-    if (req.user) {
-      const { Stock, Holding } = require('../models');
-
-      for (let post of posts) {
-        const liked = await Like.findOne({
-          where: {
-            postId: post.id,
-            userId: req.user.id
-          }
-        });
-        post.dataValues.isLiked = !!liked;
-
-        // 북마크 여부 확인
-        const bookmarked = await Bookmark.findOne({
-          where: {
-            postId: post.id,
-            userId: req.user.id
-          }
-        });
-        post.dataValues.isBookmarked = !!bookmarked;
-
-        // 공개 범위 접근 권한 확인
-        let hasAccess = true;
-        let lockMessage = '';
-
-        // 본인 게시물은 항상 접근 가능
-        if (post.userId !== req.user.id) {
-          if (post.visibilityType === 'PUBLIC') {
-            hasAccess = true;
-          } else if (post.visibilityType === 'FOLLOWERS_ONLY') {
-            // 팔로워 전용: 팔로우 관계 확인
-            const isFollowing = await Follow.findOne({
-              where: {
-                followerId: req.user.id,
-                followingId: post.userId
-              }
-            });
-
-            hasAccess = !!isFollowing;
-            if (!hasAccess) {
-              lockMessage = '🔒 팔로워 전용 콘텐츠입니다. 팔로우하여 내용을 확인하세요.';
-            }
-          } else {
-            // 주주 전용 콘텐츠 (SHAREHOLDERS_ONLY, MINIMUM_SHARES)
-            // 작성자의 주식 조회
-            const authorStock = await Stock.findOne({
-              where: { issuerId: post.userId }
-            });
-
-            if (authorStock) {
-              // 사용자가 작성자의 주식을 보유하고 있는지 확인
-              const holding = await Holding.findOne({
-                where: {
-                  userId: req.user.id,
-                  stockId: authorStock.id
-                }
-              });
-
-              if (!holding || holding.shares === 0) {
-                hasAccess = false;
-                lockMessage = '🔒 주주 전용 콘텐츠입니다. 주식을 보유해야 볼 수 있습니다.';
-              } else if (post.visibilityType === 'SHAREHOLDERS_ONLY') {
-                hasAccess = holding.shares > 0;
-                if (!hasAccess) {
-                  lockMessage = '🔒 주주 전용 콘텐츠입니다.';
-                }
-              } else if (post.visibilityType === 'MINIMUM_SHARES') {
-                hasAccess = holding.shares >= post.minimumShares;
-                if (!hasAccess) {
-                  lockMessage = `🔒 ${post.minimumShares}주 이상 보유한 주주 전용 콘텐츠입니다. (현재 보유: ${holding.shares}주)`;
-                }
-              }
-            } else {
-              hasAccess = false;
-              lockMessage = '🔒 주주 전용 콘텐츠입니다. 주식을 보유해야 볼 수 있습니다.';
-            }
-          }
-        }
-
-        post.dataValues.hasAccess = hasAccess;
-
-        // 접근 불가능한 경우 콘텐츠 숨기기
-        if (!hasAccess) {
-          post.dataValues.contentLocked = true;
-          post.dataValues.visibilityType = post.visibilityType;
-          post.dataValues.minimumShares = post.minimumShares;
-          post.content = lockMessage;
-          post.imageUrl = null; // 이미지도 숨김
-        }
+    for (const post of posts) {
+      if (req.user) {
+        post.dataValues.isLiked = Boolean(await Like.findOne({ where: { postId: post.id, userId: req.user.id } }));
+        post.dataValues.isBookmarked = Boolean(await Bookmark.findOne({ where: { postId: post.id, userId: req.user.id } }));
       }
+      const hasAccess = await postAccess(post, req.user?.id);
+      post.dataValues.hasAccess = hasAccess;
+      post.dataValues.contentLocked = !hasAccess;
+      if (!hasAccess) { post.content = ''; post.imageUrl = null; post.dataValues.comments = []; }
     }
 
     res.json({ posts });
@@ -790,139 +715,11 @@ exports.getTrendingPosts = async (req, res) => {
  * 내 투자 뉴스 조회 (내가 주식을 보유한 사람들의 소식)
  */
 exports.getMyInvestmentNews = async (req, res) => {
-  try {
-    const userId = req.user.id;
-    const { page = 1, limit = 20 } = req.query;
-    const offset = (page - 1) * limit;
-
-    const { Stock, Holding } = require('../models');
-
-    // 내가 보유한 주식 목록 조회
-    const myHoldings = await Holding.findAll({
-      where: {
-        userId: userId,
-        shares: { [Op.gt]: 0 }
-      },
-      include: [{
-        model: Stock,
-        as: 'stock',
-        attributes: ['id', 'issuerId']
-      }]
-    });
-
-    // 발행자 ID 추출
-    const issuerIds = myHoldings.map(h => h.stock.issuerId).filter(id => id !== userId);
-
-    // 투자한 사람이 없으면 빈 배열 반환
-    if (issuerIds.length === 0) {
-      return res.json({ news: [] });
-    }
-
-    // 해당 발행자들의 게시글 조회
-    const posts = await Post.findAll({
-      where: {
-        userId: { [Op.in]: issuerIds }
-      },
-      include: [
-        {
-          model: User,
-          as: 'author',
-          attributes: ['id', 'username', 'profileImage', 'trustLevel']
-        },
-        {
-          model: Comment,
-          as: 'comments',
-          limit: 3,
-          order: [['created_at', 'DESC']],
-          include: [{
-            model: User,
-            as: 'author',
-            attributes: ['id', 'username']
-          }]
-        }
-      ],
-      order: [['created_at', 'DESC']],
-      limit: parseInt(limit),
-      offset: parseInt(offset)
-    });
-
-    // 좋아요 및 북마크 여부 확인
-    for (let post of posts) {
-      const liked = await Like.findOne({
-        where: {
-          postId: post.id,
-          userId: userId
-        }
-      });
-      post.dataValues.isLiked = !!liked;
-
-      const bookmarked = await Bookmark.findOne({
-        where: {
-          postId: post.id,
-          userId: userId
-        }
-      });
-      post.dataValues.isBookmarked = !!bookmarked;
-
-      // 공개 범위 접근 권한 확인
-      let hasAccess = true;
-      let lockMessage = '';
-
-      if (post.visibilityType === 'PUBLIC') {
-        hasAccess = true;
-      } else {
-        // 작성자의 주식 조회
-        const authorStock = await Stock.findOne({
-          where: { issuerId: post.userId }
-        });
-
-        if (authorStock) {
-          // 사용자가 작성자의 주식을 보유하고 있는지 확인
-          const holding = await Holding.findOne({
-            where: {
-              userId: userId,
-              stockId: authorStock.id
-            }
-          });
-
-          if (!holding) {
-            hasAccess = false;
-            lockMessage = '🔒 주주 전용 콘텐츠입니다. 주식을 보유해야 볼 수 있습니다.';
-          } else if (post.visibilityType === 'SHAREHOLDERS_ONLY') {
-            hasAccess = holding.shares > 0;
-            if (!hasAccess) {
-              lockMessage = '🔒 주주 전용 콘텐츠입니다.';
-            }
-          } else if (post.visibilityType === 'MINIMUM_SHARES') {
-            hasAccess = holding.shares >= post.minimumShares;
-            if (!hasAccess) {
-              lockMessage = `🔒 ${post.minimumShares}주 이상 보유한 주주 전용 콘텐츠입니다. (현재 보유: ${holding.shares}주)`;
-            }
-          }
-        }
-      }
-
-      post.dataValues.hasAccess = hasAccess;
-
-      // 접근 불가능한 경우 콘텐츠 숨기기
-      if (!hasAccess) {
-        post.dataValues.contentLocked = true;
-        post.dataValues.visibilityType = post.visibilityType;
-        post.dataValues.minimumShares = post.minimumShares;
-        post.content = lockMessage;
-        post.imageUrl = null;
-      }
-
-      // 보유 주식 정보 추가
-      const myHolding = myHoldings.find(h => h.stock.issuerId === post.userId);
-      if (myHolding) {
-        post.dataValues.myShareholding = myHolding.shares;
-      }
-    }
-
-    res.json({ news: posts });
-  } catch (error) {
-    console.error('투자 뉴스 조회 오류:', error);
-    res.status(500).json({ error: '투자 뉴스 조회 중 오류가 발생했습니다' });
-  }
+  const scopedRequest = Object.create(req);
+  scopedRequest.query = { ...req.query, feedType: 'invested' };
+  const response = {
+    status(code) { res.status(code); return this; },
+    json(data) { return res.json(data.posts ? { ...data, news: data.posts } : data); }
+  };
+  return exports.getPosts(scopedRequest, response);
 };

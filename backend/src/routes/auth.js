@@ -33,66 +33,21 @@ const requireGoogleOAuth = (req, res, next) => {
   next();
 };
 
-/**
- * GET /api/auth/google
- * Google OAuth 인증 시작
- */
-router.get(
-  '/google',
-  requireGoogleOAuth,
-  passport.authenticate('google', { scope: ['profile', 'email'] })
-);
-
-/**
- * GET /api/auth/google/callback
- * Google OAuth 콜백
- */
-router.get(
-  '/google/callback',
-  requireGoogleOAuth,
-  passport.authenticate('google', { session: false, failureRedirect: 'http://localhost:8081?error=auth_failed' }),
-  (req, res) => {
+const state = require('../services/oauthState');
+router.get('/providers', (req, res) => res.json({ google: Boolean(passport._strategy('google')) }));
+router.get('/google', requireGoogleOAuth, state.start, (req, res, next) => {
+  passport.authenticate('google', { scope: ['profile', 'email'], session: false, state: req.oauthState })(req, res, next);
+});
+router.get('/google/callback', requireGoogleOAuth, state.verify, (req, res, next) => {
+  const target = req.oauthMobile ? 'hipo://auth' : (process.env.FRONTEND_URL || 'http://localhost:8081');
+  passport.authenticate('google', { session: false }, async (error, user) => {
+    if (error || !user) return res.redirect(`${target}#auth_error=google_failed`);
     try {
-      // JWT 토큰 생성
-      const token = jwt.sign(
-        { id: req.user.id, email: req.user.email },
-        process.env.JWT_SECRET,
-        { expiresIn: process.env.JWT_EXPIRES_IN }
-      );
-
-      // 웹 환경과 모바일 환경 구분
-      const userAgent = req.headers['user-agent'] || '';
-      const isMobile = /mobile/i.test(userAgent) && !/web/i.test(userAgent);
-
-      if (isMobile) {
-        // React Native 앱의 경우 딥링크 사용
-        res.redirect(`myapp://auth?token=${token}`);
-      } else {
-        // 웹의 경우 토큰을 localStorage에 저장하고 홈으로 리다이렉트
-        res.send(`
-          <!DOCTYPE html>
-          <html>
-          <head>
-            <title>로그인 성공</title>
-          </head>
-          <body>
-            <script>
-              // 토큰을 localStorage에 저장
-              localStorage.setItem('token', '${token}');
-              localStorage.setItem('user', JSON.stringify(${JSON.stringify(req.user)}));
-              // 홈 페이지로 리다이렉트
-              window.location.href = 'http://localhost:8081';
-            </script>
-            <p>로그인 중...</p>
-          </body>
-          </html>
-        `);
-      }
-    } catch (error) {
-      console.error('Google OAuth 콜백 오류:', error);
-      res.redirect('http://localhost:8081?error=auth_failed');
-    }
-  }
-);
-
+      await require('../models').LoginHistory.create({ userId: user.id, ipAddress: req.ip, userAgent: req.get('user-agent'), successful: true });
+      const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+      res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      res.redirect(`${target}#auth_token=${encodeURIComponent(token)}`);
+    } catch (_) { res.redirect(`${target}#auth_error=google_failed`); }
+  })(req, res, next);
+});
 module.exports = router;

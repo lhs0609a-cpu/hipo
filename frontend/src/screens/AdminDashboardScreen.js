@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { adminAPI } from '../services/api';
+import { REAL_MONEY_ENABLED } from '../config';
 
 const AdminDashboardScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
@@ -233,7 +234,7 @@ const AdminDashboardScreen = ({ navigation }) => {
         <TouchableOpacity onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color="#000" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>관리자 대시보드</Text>
+        <View><Text style={styles.headerTitle}>관리자 대시보드</Text>{REAL_MONEY_ENABLED && <TouchableOpacity onPress={() => navigation.navigate('WithdrawalAdmin')}><Text style={{ color: '#3182F6', marginTop: 4 }}>환전 지급 관리 →</Text></TouchableOpacity>}</View>
         <TouchableOpacity onPress={() => setAnnouncementModalVisible(true)}>
           <Ionicons name="megaphone-outline" size={24} color="#3182F6" />
         </TouchableOpacity>

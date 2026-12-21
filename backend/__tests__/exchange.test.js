@@ -21,7 +21,7 @@ beforeAll(async () => {
   await sequelize.sync({ force: true });
 });
 beforeEach(async () => {
-  for (const name of ['Notification', 'CoinTransaction', 'Withdrawal', 'Dividend', 'StockTransaction', 'IPOSubscription', 'IPOOffering', 'PreIPOInvestment', 'PreIPORound', 'WalletTransaction', 'Payment']) {
+  for (const name of ['UserBadge','DailyLimit','Notification', 'CoinTransaction', 'Withdrawal', 'Dividend', 'StockTransaction', 'IPOSubscription', 'IPOOffering', 'PreIPOInvestment', 'PreIPORound', 'WalletTransaction', 'Payment']) {
     await sequelize.models[name].destroy({ where: {} });
   }
   await StockTrade.destroy({ where: {} });
@@ -202,7 +202,7 @@ test('cash payment confirmation credits once and PO conversion consumes that cas
   app.use(express.json());
   app.use('/api/payment', require('../src/routes/payment'));
   const paymentService = require('../src/services/tossPaymentService');
-  const confirmation = jest.spyOn(paymentService, 'confirmPayment').mockResolvedValue({ success: true, data: { method: '카드', status: 'DONE' } });
+  const confirmation = jest.spyOn(paymentService, 'confirmPayment').mockImplementation(async (paymentKey, orderId, amount) => ({ success: true, data: { method: '카드', status: 'DONE', paymentKey, orderId, totalAmount: amount, currency: 'KRW' } }));
   const token = jwt.sign({ userId: buyer.id }, process.env.JWT_SECRET);
   try {
     const created = await request(app).post('/api/payment/charge/request').set('Authorization', `Bearer ${token}`).send({ amount: 1000 });
@@ -212,7 +212,7 @@ test('cash payment confirmation credits once and PO conversion consumes that cas
     expect(paid.status).toBe(200);
     expect((await buyer.reload()).balance).toBe(created.body.totalAmount);
     const duplicate = await request(app).post('/api/payment/charge/confirm').set('Authorization', `Bearer ${token}`).send(payload);
-    expect(duplicate.status).toBe(400);
+    expect(duplicate.status).toBe(200);
     expect(confirmation).toHaveBeenCalledTimes(1);
     const wallet = require('../src/controllers/poWalletController');
     expect((await call(wallet.chargePO, buyer, { amount: created.body.totalAmount })).statusCode).toBe(200);
@@ -430,4 +430,55 @@ test('watchlist alert creates an active monitored rule and preserves the referen
   expect(rule.targetPrice).toBe(110);
   const items = await call(watchlist.getWatchlist, buyer);
   expect(items.body.watchlist[0].addedPrice).toBe(100);
+});
+
+test('discovery includes public posts only and preserves first buyer order after selling',async()=>{
+  const discovery=require('../src/controllers/discoveryController');
+  const {Post,Transaction}=sequelize.models;
+  await Post.create({userId:issuer.id,content:'open'});
+  await Post.create({userId:issuer.id,content:'private',visibilityType:'SHAREHOLDERS_ONLY'});
+  await Post.create({userId:issuer.id,content:'paid',isPremium:true});
+  try {
+    const result=await call(discovery.discover,buyer);
+    expect(result.body.stocks[0].post.content).toBe('open');
+    const row={stockId:stock.id,transactionType:'buy',shares:1,pricePerShare:100,totalAmount:100};
+    await Transaction.create({...row,buyerId:seller.id,createdAt:new Date('2026-01-01')});
+    await Transaction.create({...row,buyerId:buyer.id,createdAt:new Date('2026-01-02')});
+    await Transaction.create({...row,buyerId:buyer.id});
+    const history=await call(discovery.records,buyer);
+    expect(history.body.records).toMatchObject([{rank:2,id:stock.id}]);
+  }finally{await Post.destroy({where:{}});}
+});
+
+test('new issue checks consent, rejects stale quotes and writes both sides to the PO ledger',async()=>{
+  const stocks=require('../src/controllers/stockController');
+  const owner=await User.create({username:'music',email:'music@example.com',password:'test',poBalance:0});
+  const body={initialPrice:100,totalShares:5000,initialOffering:100,dividendRate:0,category:'creator'};
+  expect((await call(stocks.issueStock,owner,body)).statusCode).toBe(400);
+  const offered=await call(stocks.issueStock,owner,{...body,publicConsent:true});
+  expect(offered.statusCode).toBeLessThan(300);
+  const listed=await Stock.findOne({where:{userId:owner.id}});
+  const order={stockId:listed.id,shares:2,expectedPrice:99};
+  expect((await call(stocks.subscribeStock,buyer,order)).statusCode).toBe(409);
+  expect((await buyer.reload()).poBalance).toBe(10000);
+  const receipt=await call(stocks.subscribeStock,buyer,{...order,expectedPrice:100});
+  expect(receipt.body.transaction.totalCost).toBe(200);
+  const transaction=await sequelize.models.Transaction.findOne({where:{stockId:listed.id,buyerId:buyer.id}});
+  const entries=await sequelize.models.CoinTransaction.findAll({where:{relatedId:transaction.id}});
+  expect(entries.map(x=>Number(x.amount)).sort((a,b)=>a-b)).toEqual([-200,200]);
+  expect((await listed.reload()).issuedShares).toBe(2);
+});
+
+test('first trading day uses one reference price and order groups paginate separately',async()=>{
+  await submit(seller,'SELL',2,102);
+  await submit(buyer,'BUY',1,102);
+  await submit(buyer,'BUY',3,98);
+  const stats=await call(require('../src/controllers/stockController').getStockStats,buyer,{}, {stockId:stock.id});
+  expect(stats.body).toMatchObject({currentPrice:102,previousClose:100,priceChangePercent:2});
+  expect((await getOrderBook(stock.id)).referencePrice).toBe(stats.body.previousClose);
+  for(const [group,status] of [['open','PENDING'],['closed','FILLED']]){
+    const page=await call(controller.getMyOrders,buyer,{}, {},{status:group,limit:1});
+    expect(page.body.pagination.total).toBe(1);
+    expect(page.body.orders[0].status).toBe(status);
+  }
 });

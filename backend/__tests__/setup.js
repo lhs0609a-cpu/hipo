@@ -3,6 +3,12 @@
 
 // Set test environment variables
 process.env.NODE_ENV = 'test';
+// Payment integrations remain testable, but deployed default is virtual-only.
+process.env.REAL_MONEY_ENABLED = 'true';
+process.env.DB_STORAGE = ':memory:';
+process.env.POSTGRES_URL = '';
+process.env.TOSS_CLIENT_KEY = 'test_ck_local_fixture';
+process.env.TOSS_SECRET_KEY = 'test_sk_local_fixture';
 process.env.JWT_SECRET = 'test-secret-key';
 process.env.PORT = 5556;
 

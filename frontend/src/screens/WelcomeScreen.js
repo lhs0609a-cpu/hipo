@@ -17,8 +17,8 @@ export default function WelcomeScreen({ navigation }) {
 
           <View style={styles.copy}>
             <Text style={styles.eyebrow}>DISCOVER PEOPLE EARLY</Text>
-            <Text style={styles.title}>좋아하는 사람의{`\n`}다음을 먼저 만나요</Text>
-            <Text style={styles.body}>가능성을 발견하고 응원하고,{`\n`}함께 성장하는 가장 새로운 방법.</Text>
+            <Text style={styles.title}>내가 먼저 발견한{`\n`}사람의 성장에 투자해요</Text>
+            <Text style={styles.body}>가상 PO로 좋아하는 크리에이터의{`\n`}주식을 사고 성장 기록을 모아보세요.</Text>
           </View>
 
           <LinearGradient colors={['#EEF4FF', '#F7F8FF']} style={styles.visual}>
@@ -43,6 +43,9 @@ export default function WelcomeScreen({ navigation }) {
           </Pressable>
           <Pressable style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} onPress={() => navigation.navigate('Login')}>
             <Text style={styles.secondaryText}>이미 계정이 있어요</Text>
+          </Pressable>
+          <Pressable style={styles.guest} onPress={() => navigation.navigate('Practice')}>
+            <Text style={{fontSize:16,fontWeight:'700',color:'#2764ed'}}>가입 없이 10,000 PO로 연습하기</Text>
           </Pressable>
           <Pressable style={styles.guest} onPress={() => navigation.navigate('MainTabs')}>
             <Text style={styles.guestText}>먼저 둘러보기</Text><Ionicons name="chevron-forward" size={15} color="#6B7684" />

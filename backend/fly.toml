@@ -6,6 +6,7 @@ primary_region = 'nrt'
 [env]
   NODE_ENV = 'production'
   PORT = '3000'
+  REAL_MONEY_ENABLED = 'false'
   DB_STORAGE = '/data/database.sqlite'
   INITIAL_PO_BALANCE = '10000'
   INITIAL_MARKET_CAP = '5000'
@@ -20,7 +21,7 @@ primary_region = 'nrt'
   force_https = true
   auto_stop_machines = 'stop'
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
   processes = ['app']
 
 [[vm]]

@@ -1,11 +1,49 @@
 const { Expo } = require('expo-server-sdk');
-const { User } = require('../models');
+const { User, PushReceipt } = require('../models');
+const { Op } = require('sequelize');
 
 class PushNotificationService {
   constructor() {
     this.expo = new Expo({
       accessToken: process.env.EXPO_ACCESS_TOKEN,
     });
+  }
+
+  async saveTickets(messages, tickets) {
+    for (let i = 0; i < tickets.length; i++) {
+      const ticket = tickets[i];
+      const pushToken = messages[i]?.to;
+      if (!pushToken) continue;
+      if (ticket.details?.error === 'DeviceNotRegistered') {
+        await User.update({ pushToken: null }, { where: { pushToken } });
+      } else if (ticket.status === 'ok' && ticket.id) {
+        await PushReceipt.findOrCreate({ where: { id: ticket.id }, defaults: {
+          pushToken, nextCheckAt: new Date(Date.now() + 15 * 60000),
+        } });
+      }
+    }
+  }
+
+  async checkReceipts() {
+    const pending = await PushReceipt.findAll({ where: { status: 'PENDING', nextCheckAt: { [Op.lte]: new Date() } },
+      order: [['nextCheckAt', 'ASC']], limit: 300 });
+    for (const ids of this.expo.chunkPushNotificationReceiptIds(pending.map(row => row.id))) {
+      const receipts = await this.expo.getPushNotificationReceiptsAsync(ids);
+      for (const id of ids) {
+        const row = pending.find(item => item.id === id);
+        const receipt = receipts[id];
+        if (!receipt) {
+          const expired = Date.now() - new Date(row.createdAt).getTime() >= 24 * 3600000;
+          await row.update({ status: expired ? 'EXPIRED' : 'PENDING', errorCode: expired ? 'ReceiptUnavailable' : null,
+            nextCheckAt: new Date(Date.now() + 15 * 60000) });
+          continue;
+        }
+        if (receipt.details?.error === 'DeviceNotRegistered') await User.update({ pushToken: null }, { where: { pushToken: row.pushToken } });
+        await row.update({ status: receipt.status === 'ok' ? 'ACCEPTED' : 'ERROR', errorCode: receipt.details?.error || null });
+      }
+    }
+    await PushReceipt.destroy({ where: { status: { [Op.ne]: 'PENDING' }, updatedAt: { [Op.lt]: new Date(Date.now() - 7 * 86400000) } } });
+    return pending.length;
   }
 
   // Send push notification to a single user
@@ -80,9 +118,11 @@ class PushNotificationService {
         data,
         priority: 'high',
         badge: 1,
+        channelId: 'default',
       };
 
       const ticket = await this.expo.sendPushNotificationsAsync([message]);
+      await this.saveTickets([message], ticket);
       console.log('Push notification sent:', ticket);
       return ticket[0];
     } catch (error) {
@@ -102,6 +142,7 @@ class PushNotificationService {
         data,
         priority: 'high',
         badge: 1,
+        channelId: 'default',
       }));
 
       // Chunk messages for batch sending (Expo limit: 100 per batch)
@@ -111,6 +152,7 @@ class PushNotificationService {
       for (const chunk of chunks) {
         try {
           const chunkTickets = await this.expo.sendPushNotificationsAsync(chunk);
+          await this.saveTickets(chunk, chunkTickets);
           tickets.push(...chunkTickets);
         } catch (error) {
           console.error('Error sending chunk:', error);
@@ -128,7 +170,7 @@ class PushNotificationService {
   // Notification templates
   async notifyTrade(userId, tradeType, stockName, quantity, price) {
     const title = tradeType === 'buy' ? '매수 완료' : '매도 완료';
-    const body = `${stockName} ${quantity}주를 ${price.toLocaleString()}원에 ${tradeType === 'buy' ? '매수' : '매도'}했습니다`;
+    const body = `${stockName} ${quantity}주를 주당 ${price.toLocaleString()} PO에 ${tradeType === 'buy' ? '매수' : '매도'}했습니다`;
 
     return await this.sendToUser(userId, title, body, {
       type: 'trading',

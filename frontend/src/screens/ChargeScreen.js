@@ -8,9 +8,11 @@ import {
   Alert,
   ScrollView,
   ActivityIndicator,
-  Platform
+  Platform,
+  Linking,
+  AppState
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
 import api from '../api/client';
 
 const ChargeScreen = ({ navigation }) => {
@@ -29,8 +31,10 @@ const ChargeScreen = ({ navigation }) => {
     { amount: 50000, bonus: 20, label: '50,000원', badgeText: '+20%' }
   ];
 
+  useFocusEffect(React.useCallback(() => { fetchBalance(); }, []));
   useEffect(() => {
-    fetchBalance();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') fetchBalance(); });
+    return () => listener.remove();
   }, []);
 
   const fetchBalance = async () => {
@@ -96,80 +100,22 @@ const ChargeScreen = ({ navigation }) => {
       setLoading(true);
 
       // 1. 충전 요청 (주문 생성)
-      const requestResponse = await api.post('/payment/charge/request', { amount });
+      const requestResponse = await api.post('/payment/charge/request', { amount, platform: Platform.OS === 'web' ? 'web' : 'native' });
 
       if (!requestResponse.data.success) {
         Alert.alert('오류', requestResponse.data.error || '충전 요청 실패');
         return;
       }
 
-      const { orderId, totalAmount, bonusAmount } = requestResponse.data;
-
-      // 2. 토스페이먼츠 결제 창 열기
-      if (Platform.OS === 'web') {
-        // 웹에서는 토스페이먼츠 SDK 사용
-        await openTossPaymentWeb(orderId, amount, totalAmount, bonusAmount);
-      } else {
-        // 모바일에서는 WebView 또는 In-App Browser 사용
-        Alert.alert('안내', '모바일 결제는 현재 개발 중입니다. 웹 버전을 이용해주세요.');
-      }
+      const { checkoutUrl } = requestResponse.data;
+      if (Platform.OS === 'web') window.location.assign(checkoutUrl);
+      else await Linking.openURL(checkoutUrl);
     } catch (error) {
       console.error('충전 오류:', error);
-      Alert.alert('오류', '충전 요청 중 오류가 발생했습니다.');
+      const message = error.response?.data?.error || '충전 요청 중 오류가 발생했습니다.';
+      if (Platform.OS === 'web') window.alert(message); else Alert.alert('오류', message);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const openTossPaymentWeb = async (orderId, amount, totalAmount, bonusAmount) => {
-    try {
-      // 토스페이먼츠 클라이언트 키 가져오기
-      const keyResponse = await api.get('/payment/toss-client-key');
-      const clientKey = keyResponse.data.clientKey;
-
-      // 현재 사용자 정보
-      const user = JSON.parse(await AsyncStorage.getItem('user'));
-
-      // 토스페이먼츠 SDK 로드 (동적으로)
-      const loadTossPaymentsScript = () => {
-        return new Promise((resolve, reject) => {
-          if (window.TossPayments) {
-            resolve(window.TossPayments);
-            return;
-          }
-
-          const script = document.createElement('script');
-          script.src = 'https://js.tosspayments.com/v1/payment';
-          script.onload = () => resolve(window.TossPayments);
-          script.onerror = reject;
-          document.head.appendChild(script);
-        });
-      };
-
-      const TossPayments = await loadTossPaymentsScript();
-      const tossPayments = TossPayments(clientKey);
-
-      // 결제 요청
-      tossPayments.requestPayment('카드', {
-        amount,
-        orderId,
-        orderName: `포인트 충전 (${amount.toLocaleString()}원 + 보너스 ${bonusAmount.toLocaleString()}원)`,
-        customerName: user.username,
-        successUrl: `${window.location.origin}/payment/success?orderId=${orderId}`,
-        failUrl: `${window.location.origin}/payment/fail?orderId=${orderId}`,
-        flowMode: 'DEFAULT', // 기본 결제 플로우
-        easyPay: '토스페이,네이버페이,카카오페이' // 간편결제 옵션
-      }).catch(error => {
-        if (error.code === 'USER_CANCEL') {
-          Alert.alert('알림', '결제가 취소되었습니다.');
-        } else {
-          Alert.alert('오류', error.message || '결제 요청 실패');
-        }
-      });
-
-    } catch (error) {
-      console.error('토스페이먼츠 초기화 실패:', error);
-      Alert.alert('오류', '결제 시스템 초기화 실패');
     }
   };
 

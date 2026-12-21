@@ -7,7 +7,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "build:web": "expo export --platform web",
+    "build:web": "node scripts/export-web.cjs",
     "audit:source": "node scripts/audit-source.cjs"
   },
   "dependencies": {

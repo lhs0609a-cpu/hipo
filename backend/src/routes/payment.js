@@ -1,10 +1,12 @@
 const express = require('express');
 const router = express.Router();
+router.use(require('../services/economyMode').requireRealMoney);
 const { authenticateToken } = require('../middleware/auth');
 const { Payment, WalletTransaction, User } = require('../models');
 const tossPaymentService = require('../services/tossPaymentService');
 const { sequelize } = require('../config/database');
 const tradingTransaction = require('../services/tradingTransaction');
+const { checkoutUrl, installCheckout } = require('../services/paymentCheckout');
 
 // 토스페이먼츠 클라이언트 키 조회 (프론트엔드에서 사용)
 router.get('/toss-client-key', (req, res) => {
@@ -17,6 +19,7 @@ router.get('/toss-client-key', (req, res) => {
 // 충전 요청 (결제 전 주문 생성)
 router.post('/charge/request', authenticateToken, async (req, res) => {
   try {
+    if (!tossPaymentService.isConfigured()) return res.status(503).json({ success: false, error: '결제 서비스가 설정되지 않았습니다' });
     const userId = req.user.id;
     const { amount } = req.body;
 
@@ -56,6 +59,7 @@ router.post('/charge/request', authenticateToken, async (req, res) => {
     res.json({
       success: true,
       orderId,
+      checkoutUrl: checkoutUrl(payment, req.body.platform === 'native'),
       amount,
       bonusAmount: bonus.bonusAmount,
       totalAmount: bonus.totalAmount,
@@ -69,15 +73,15 @@ router.post('/charge/request', authenticateToken, async (req, res) => {
 });
 
 // 결제 승인 (토스페이먼츠 결제 완료 후)
-router.post('/charge/confirm', authenticateToken, async (req, res) => {
-  const transaction = await tradingTransaction();
-
+async function confirmCharge(req, res) {
+  let transaction;
   try {
+    transaction = await tradingTransaction();
     const userId = req.user.id;
     const { paymentKey, orderId, amount } = req.body;
 
     // 유효성 검사
-    if (!paymentKey || !orderId || !amount) {
+    if (typeof paymentKey !== 'string' || !paymentKey || typeof orderId !== 'string' || !Number.isSafeInteger(amount) || amount < 1000) {
       await transaction.rollback();
       return res.status(400).json({
         success: false,
@@ -98,6 +102,11 @@ router.post('/charge/confirm', authenticateToken, async (req, res) => {
       });
     }
 
+    if (payment.status === 'COMPLETED' && payment.paymentKey === paymentKey && payment.amount === amount) {
+      const user = await User.findByPk(userId, { transaction });
+      await transaction.commit();
+      return res.json({ success: true, message: '이미 충전이 완료된 결제입니다', payment, newBalance: user.balance });
+    }
     if (!['PENDING', 'FAILED'].includes(payment.status)) {
       await transaction.rollback();
       return res.status(400).json({
@@ -133,6 +142,12 @@ router.post('/charge/confirm', authenticateToken, async (req, res) => {
         error: '결제 승인에 실패했습니다',
         details: confirmResult.error
       });
+    }
+
+    const verified = confirmResult.data;
+    if (verified.status !== 'DONE' || verified.orderId !== orderId || verified.paymentKey !== paymentKey || verified.totalAmount !== amount || verified.currency !== 'KRW') {
+      await transaction.rollback();
+      return res.status(409).json({ success: false, error: '결제 제공자의 승인 상태·주문·금액이 일치하지 않습니다. 잔액은 변경되지 않았습니다' });
     }
 
     // 결제 방법 추출
@@ -192,15 +207,17 @@ router.post('/charge/confirm', authenticateToken, async (req, res) => {
     res.json({
       success: true,
       message: `${payment.totalAmount.toLocaleString()}원이 충전되었습니다!`,
-      payment: await payment.reload(),
+      payment,
       newBalance: balanceAfter
     });
   } catch (error) {
-    await transaction.rollback();
+    if (transaction && !transaction.finished) await transaction.rollback();
     console.error('결제 승인 오류:', error);
     res.status(500).json({ success: false, error: '서버 오류' });
   }
-});
+}
+router.post('/charge/confirm', authenticateToken, confirmCharge);
+installCheckout(router, confirmCharge);
 
 // 결제 실패 처리
 router.post('/charge/fail', authenticateToken, async (req, res) => {

@@ -220,6 +220,8 @@ exports.sendMessage = async (req, res) => {
       }]
     });
 
+    require('../config/socket').sendMessageToUser(otherUserId, messageWithSender.toJSON());
+
     res.status(201).json({
       message: '메시지가 전송되었습니다',
       data: messageWithSender

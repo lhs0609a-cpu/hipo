@@ -1,0 +1,11 @@
+backend/
+output/
+tmp/
+temp/
+**/node_modules/
+**/.env
+**/.env.local
+**/.env.production
+**/*.sqlite
+**/*.db
+.git/

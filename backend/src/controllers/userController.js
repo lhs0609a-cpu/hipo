@@ -397,7 +397,7 @@ exports.updatePushToken = async (req, res) => {
     const { pushToken, platform, deviceInfo } = req.body;
     const userId = req.user.id;
 
-    if (!pushToken) {
+      if (pushToken !== null && !require('expo-server-sdk').Expo.isExpoPushToken(pushToken)) {
       return res.status(400).json({ error: '푸시 토큰이 필요합니다' });
     }
 

@@ -5,17 +5,17 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
-  FlatList,
+  Pressable,
 } from 'react-native';
 import { getOrderBook } from '../../api/stocks';
 import { COLORS } from '../../constants/colors';
 
-const OrderBookRow = ({ item, type, maxPercentage }) => {
+const OrderBookRow = ({ item, type, maxPercentage, onSelect }) => {
   const isAsk = type === 'ask';
   const barWidth = `${(item.percentage / maxPercentage) * 100}%`;
 
   return (
-    <View style={styles.row}>
+    <Pressable accessibilityRole="button" accessibilityLabel={item.price+' PO '+(isAsk?'매수':'매도')+' 지정가 입력'} onPress={()=>onSelect?.(item.price,isAsk?'BUY':'SELL')} style={styles.row}>
       {/* 바 차트 배경 */}
       <View
         style={[
@@ -41,12 +41,12 @@ const OrderBookRow = ({ item, type, maxPercentage }) => {
       </View>
 
       {/* 빈 공간 (오른쪽) */}
-      <View style={styles.quantityCell} />
-    </View>
+      <View style={styles.quantityCell}><Text style={{fontWeight:'700',color:isAsk?'#e34452':'#2665e9'}}>{isAsk?'매수':'매도'}</Text></View>
+    </Pressable>
   );
 };
 
-export default function OrderBook({ stockId, currentPrice, priceChangePercent }) {
+export default function OrderBook({ stockId, currentPrice, onSelect, priceChangePercent }) {
   const [orderBook, setOrderBook] = useState({ asks: [], bids: [] });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -105,7 +105,7 @@ export default function OrderBook({ stockId, currentPrice, priceChangePercent })
       <View style={styles.header}>
         <Text style={styles.headerText}>잔량</Text>
         <Text style={styles.headerText}>호가</Text>
-        <Text style={styles.headerText}>잔량</Text>
+        <Text style={styles.headerText}>지정가</Text>
       </View>
 
       {/* 매도호가 (빨간색) */}
@@ -121,7 +121,7 @@ export default function OrderBook({ stockId, currentPrice, priceChangePercent })
             key={`ask-${index}`}
             item={item}
             type="ask"
-            maxPercentage={maxPercentage}
+            onSelect={error || !orderBook.tradable ? undefined : onSelect} maxPercentage={maxPercentage}
           />
         ))}
       </View>
@@ -152,7 +152,7 @@ export default function OrderBook({ stockId, currentPrice, priceChangePercent })
             key={`bid-${index}`}
             item={item}
             type="bid"
-            maxPercentage={maxPercentage}
+            onSelect={error || !orderBook.tradable ? undefined : onSelect} maxPercentage={maxPercentage}
           />
         ))}
       </View>

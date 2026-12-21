@@ -9,10 +9,11 @@ import {
   Alert,
   ActivityIndicator,
   Platform,
-  KeyboardAvoidingView,
+  KeyboardAvoidingView, useWindowDimensions,
 } from 'react-native';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { Ionicons } from '@expo/vector-icons';
-import { getStockDetail, getStockStats, buyStock, sellStock, subscribeStock } from '../api/stocks';
+import { getStockDetail, getStockStats, subscribeStock } from '../api/stocks';
 import { getSavedUser } from '../api/auth';
 import { COLORS } from '../constants/colors';
 import StockChart from '../components/ExchangeChart';
@@ -24,6 +25,8 @@ import { watchlistAPI, stockOrderAPI } from '../services/api';
 
 export default function StockDetailScreen({ route, navigation }) {
   const { stockId } = route.params;
+  const {height} = useWindowDimensions();
+  const headerHeight = useHeaderHeight();
 
   // 기본 상태
   const [stock, setStock] = useState(null);
@@ -40,8 +43,13 @@ export default function StockDetailScreen({ route, navigation }) {
   const [chartType, setChartType] = useState('candle');
 
   // 거래 상태
-  const [tradeType, setTradeType] = useState('buy');
-  const [shares, setShares] = useState('');
+  const [shares,setShares] = useState('1');
+  const [error,setError] = useState('');
+  const [issue,setIssue] = useState(false);
+  const openOrder = (price,side,tab='new') => {
+    if (!user) return navigation.navigate('Login');
+    navigation.navigate('AdvancedOrder',{stockId,stockName:stock.issuer?.displayName || stock.issuer?.username,currentPrice:stock.sharePrice,price,side,tab});
+  };
   const [isTrading, setIsTrading] = useState(false);
 
   // 데이터 로드
@@ -52,14 +60,16 @@ export default function StockDetailScreen({ route, navigation }) {
         getStockStats(stockId),
         getSavedUser(),
       ]);
+      setError('');
       setStock(stockData.stock);
       setStats(statsData);
       if (userData) {
         const account = await stockOrderAPI.getAccount(stockId);
-        setUser({ ...userData, poBalance: account.data.availableBalance });
+        setUser({ ...userData, poBalance: account.data.availableBalance, sellable: account.data.availableShares });
       } else { setUser(null); }
       setRecentTrades(stockData.recentTrades || []);
     } catch (error) {
+      setError('최신 정보를 가져오지 못했어요. 눌러서 다시 시도하세요.');
       console.error('주식 상세 조회 오류:', error);
     } finally {
       setLoading(false);
@@ -73,46 +83,26 @@ export default function StockDetailScreen({ route, navigation }) {
   }, [loadData]);
 
   // 거래 처리
-  const handleTrade = async (subscribe = false) => {
-    if (!Number.isSafeInteger(Number(shares)) || Number(shares) <= 0) {
-      const message = '수량을 입력해주세요';
-      Platform.OS === 'web' ? alert(message) : Alert.alert('알림', message);
-      return;
-    }
-
+  const buyIssue = async () => {
+    if (isTrading) return;
     setIsTrading(true);
     try {
-      const tradeShares = Number(shares);
-
-      if (subscribe === true) {
-        await subscribeStock(stockId, tradeShares);
-        const message = `신규 발행분 ${tradeShares}주를 매수했습니다.`;
-        Platform.OS === 'web' ? alert(message) : Alert.alert('신규 발행분 매수', message);
-      } else if (tradeType === 'buy') {
-        const result = await buyStock(stockId, tradeShares);
-        const message = `${result.transaction.shares}주 체결 / ${tradeShares}주 주문\n거래금액 ${result.transaction.totalCost.toLocaleString()} PO${result.order?.cancelReason ? '\n' + result.order.cancelReason : ''}`;
-        Platform.OS === 'web' ? alert(message) : Alert.alert('매수 완료', message);
-      } else {
-        const result = await sellStock(stockId, tradeShares);
-        const message = `${result.transaction.shares}주 체결 / ${tradeShares}주 주문\n거래금액 ${result.transaction.totalRevenue.toLocaleString()} PO${result.order?.cancelReason ? '\n' + result.order.cancelReason : ''}`;
-        Platform.OS === 'web' ? alert(message) : Alert.alert('매도 완료', message);
-      }
-
-      setShares('');
-      loadData();
-    } catch (error) {
-      const errorMsg =
-        error.response?.data?.error || error.message || '거래 중 오류가 발생했습니다';
-      Platform.OS === 'web' ? alert(errorMsg) : Alert.alert('오류', errorMsg);
-    } finally {
-      setIsTrading(false);
-    }
+      const {transaction} = await subscribeStock(stockId,Number(shares),stock.sharePrice);
+      const message = transaction.shares+'주 매수 완료 · '+transaction.totalCost.toLocaleString()+' PO';
+      setIssue(false);
+      setShares('1');
+      Platform.OS==='web' ? alert(message) : Alert.alert('신규 발행분',message);
+      await loadData();
+    } catch(e) {
+      const message = e.response?.data?.error || '결과를 확인할 수 없어요. 재주문 전에 내역을 확인하세요.';
+      Platform.OS==='web' ? alert(message) : Alert.alert('주문 확인',message);
+      await loadData();
+    } finally {setIsTrading(false);}
   };
-
-  const calculateTotalAmount = () => {
-    if (!stock || !shares) return 0;
-    return stock.sharePrice * parseInt(shares || 0);
-  };
+  const remaining = (stock?.availableShares || 0)-(stock?.issuedShares || 0);
+  const cost = Number(shares)*stock?.sharePrice;
+  const valid = Number.isSafeInteger(Number(shares)) && Number(shares)>0 && Number(shares)<=remaining && cost<=user?.poBalance;
+  if (error && !stock) return <TouchableOpacity style={styles.centerContainer} onPress={loadData}><Text>{error}</Text></TouchableOpacity>;
 
   // 기간 변경 처리
   const handlePeriodChange = (periodKey) => {
@@ -188,7 +178,7 @@ export default function StockDetailScreen({ route, navigation }) {
       case 'orderbook':
         return (
           <View style={styles.tabContent}>
-            <OrderBook
+            <OrderBook onSelect={openOrder}
               stockId={stockId}
               currentPrice={stock.sharePrice}
               priceChangePercent={priceChange}
@@ -270,7 +260,7 @@ export default function StockDetailScreen({ route, navigation }) {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container,Platform.OS==='web'&&{height:height-headerHeight,maxHeight:height-headerHeight,minHeight:0,overflow:'hidden'}]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
@@ -279,6 +269,7 @@ export default function StockDetailScreen({ route, navigation }) {
         contentContainerStyle={styles.scrollContent}
       >
         {/* 가격 표시 섹션 */}
+        {!!error && <Text style={{padding:16,color:'#ad4100'}} onPress={loadData}>{error}</Text>}
         <PriceDisplay stats={stats} stockName={stock.issuer?.username || '크리에이터'} />
         <View style={{ flexDirection: 'row', gap: 20, padding: 16 }}>
           <TouchableOpacity onPress={async () => {
@@ -288,6 +279,16 @@ export default function StockDetailScreen({ route, navigation }) {
           <TouchableOpacity onPress={() => navigation.navigate('StockAlert')}><Text style={{ color: COLORS.primary }}>가격 알림</Text></TouchableOpacity>
         </View>
 
+        {remaining>0 && stock.status==='active' && user?.id!==stock.userId && <View style={{padding:16,marginHorizontal:16,backgroundColor:'#eff5ff',borderRadius:16,gap:10}}>
+          <TouchableOpacity onPress={()=>user?setIssue(!issue):navigation.navigate('Login')}>
+            <Text style={{fontWeight:'800',color:'#235aca'}}>신규 발행분 {remaining.toLocaleString()}주 남음  ·  {issue?'닫기':'참여하기 ›'}</Text>
+          </TouchableOpacity>
+          {issue && <><Text>1주 {stock.sharePrice.toLocaleString()} PO · 발행자에게 직접 지급해요. 매도하려면 상대 매수 주문이 필요해요.</Text>
+            <TextInput accessibilityLabel="발행분 매수 수량" value={shares} onChangeText={v=>setShares(v.replace(/[^0-9]/g,''))} keyboardType="number-pad" maxLength={8} style={{backgroundColor:'white',padding:12,borderRadius:10,fontSize:18}}/>
+            <TouchableOpacity disabled={!valid||isTrading||!!error} onPress={buyIssue} style={{backgroundColor:valid?'#2967ed':'#788599',padding:13,borderRadius:12}}>
+              <Text style={{color:'white',textAlign:'center',fontWeight:'800'}}>{isTrading?'처리 중':valid?shares+'주 · '+cost.toLocaleString()+' PO 매수 확정':'잔액과 수량을 확인해 주세요'}</Text>
+            </TouchableOpacity></>}
+        </View>}
         {/* 탭 네비게이션 */}
         <StockTabNavigation activeTab={activeTab} onTabChange={setActiveTab} />
 
@@ -295,142 +296,16 @@ export default function StockDetailScreen({ route, navigation }) {
         {renderTabContent()}
       </ScrollView>
 
-      {/* 하단 거래 영역 */}
-      <View style={styles.tradeSection}>
-        {/* 매수/매도 탭 */}
-        <View style={styles.tradeTabs}>
-          <TouchableOpacity
-            style={[styles.tradeTab, tradeType === 'buy' && styles.tradeTabActiveBuy]}
-            onPress={() => setTradeType('buy')}
-          >
-            <Text
-              style={[
-                styles.tradeTabText,
-                tradeType === 'buy' && styles.tradeTabTextActiveBuy,
-              ]}
-            >
-              매수
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tradeTab, tradeType === 'sell' && styles.tradeTabActiveSell]}
-            onPress={() => setTradeType('sell')}
-          >
-            <Text
-              style={[
-                styles.tradeTabText,
-                tradeType === 'sell' && styles.tradeTabTextActiveSell,
-              ]}
-            >
-              매도
-            </Text>
-          </TouchableOpacity>
+      <View style={{flexShrink:0,padding:14,paddingBottom:24,borderTopWidth:1,borderColor:'#eef1f5',backgroundColor:'white',gap:12}}>
+        <View style={{flexDirection:'row',justifyContent:'space-between'}}>
+          <Text style={{color:'#566378'}}>{user?'주문 가능 '+user.poBalance?.toLocaleString()+' PO · '+user.sellable+'주':'로그인 후 모의 주문 가능'}</Text>
+          <Text onPress={()=>openOrder(null,'BUY','pending')} style={{color:'#2464e7',fontWeight:'700'}}>내 주문 ›</Text>
         </View>
-
-        {/* 수량 입력 */}
-        <View style={styles.inputSection}>
-          <View style={styles.inputRow}>
-            <Text style={styles.inputLabel}>수량</Text>
-            <TextInput
-              style={styles.input}
-              value={shares}
-              onChangeText={setShares}
-              placeholder="0"
-              keyboardType="numeric"
-              placeholderTextColor={COLORS.textTertiary}
-            />
-            <Text style={styles.inputUnit}>주</Text>
-          </View>
-
-          <View style={styles.quickButtons}>
-            {[10, 50, 100, 500].map((amount) => (
-              <TouchableOpacity
-                key={amount}
-                style={styles.quickButton}
-                onPress={() => setShares(String(amount))}
-              >
-                <Text style={styles.quickButtonText}>{amount}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>예상 금액 (시장가)</Text>
-            <Text style={styles.totalValue}>{calculateTotalAmount().toLocaleString()} PO</Text>
-          </View>
+        <View style={{flexDirection:'row',gap:10}}>
+          {['SELL','BUY'].map(side=><TouchableOpacity key={side} onPress={()=>openOrder(stock.sharePrice,side)} style={{flex:1,backgroundColor:side==='BUY'?'#ec4755':'#2875ee',padding:17,borderRadius:16}}>
+            <Text style={{textAlign:'center',fontWeight:'800',fontSize:17,color:'white'}}>{side==='BUY'?'구매하기':'판매하기'}</Text>
+          </TouchableOpacity>)}
         </View>
-
-        {/* 매수/매도 버튼 */}
-        <Text style={{ paddingHorizontal: 16, color: COLORS.textSecondary, fontSize: 12 }}>
-          상대 호가가 있는 수량만 가격제한폭 안에서 체결됩니다. 미체결 잔량은 취소됩니다.
-        </Text>
-        <View style={styles.tradeButtonRow}>
-          <TouchableOpacity
-            style={[
-              styles.tradeButton,
-              styles.tradeButtonMain,
-              { backgroundColor: tradeType === 'buy' ? COLORS.buttonBuy : COLORS.buttonSell },
-              isTrading && styles.tradeButtonDisabled,
-            ]}
-            onPress={() => handleTrade()}
-            disabled={isTrading}
-          >
-            {isTrading ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.tradeButtonText}>
-                {tradeType === 'buy' ? '매수하기' : '매도하기'}
-              </Text>
-            )}
-          </TouchableOpacity>
-
-          {/* 지정가 주문 버튼 */}
-          <TouchableOpacity
-            style={styles.advancedOrderButton}
-            onPress={() =>
-              navigation.navigate('AdvancedOrder', {
-                stockId,
-                stockName: stock.issuer?.displayName || stock.issuer?.username,
-                currentPrice: stock.sharePrice,
-              })
-            }
-          >
-            <Ionicons name="options-outline" size={20} color={COLORS.primary} />
-          </TouchableOpacity>
-        </View>
-
-        {/* 지정가 주문 안내 */}
-        {tradeType === 'buy' && stock.availableShares > stock.issuedShares && <TouchableOpacity
-          disabled={isTrading} style={styles.advancedOrderBanner} onPress={() => handleTrade(true)}>
-          <Text style={styles.advancedOrderBannerText}>신규 발행분 매수 · 잔여 {(stock.availableShares - stock.issuedShares).toLocaleString()}주 · 주당 {stock.sharePrice.toLocaleString()} PO</Text>
-        </TouchableOpacity>}
-        <TouchableOpacity
-          style={styles.advancedOrderBanner}
-          onPress={() =>
-            navigation.navigate('AdvancedOrder', {
-              stockId,
-              stockName: stock.issuer?.displayName || stock.issuer?.username,
-              currentPrice: stock.sharePrice,
-            })
-          }
-        >
-          <View style={styles.advancedOrderBannerContent}>
-            <Ionicons name="pricetag-outline" size={18} color={COLORS.primary} />
-            <Text style={styles.advancedOrderBannerText}>
-              지정가/손절/익절 주문하기
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={COLORS.textTertiary} />
-        </TouchableOpacity>
-
-        {/* 사용자 잔액 정보 */}
-        {user && (
-          <View style={styles.userBalance}>
-            <Text style={styles.balanceText}>
-              주문 가능 PO: <Text style={styles.balanceValue}>{user.poBalance?.toLocaleString()}</Text>
-            </Text>
-          </View>
-        )}
       </View>
     </KeyboardAvoidingView>
   );
@@ -448,7 +323,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   scrollView: {
-    flex: 1,
+    minHeight: 0, flex: 1,
   },
   scrollContent: {
     paddingBottom: 20,
@@ -563,164 +438,5 @@ const styles = StyleSheet.create({
   tradeAmount: {
     fontSize: 13,
     color: COLORS.textSecondary,
-  },
-  tradeSection: {
-    backgroundColor: COLORS.surface,
-    padding: 16,
-    paddingBottom: 30,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-  },
-  tradeTabs: {
-    flexDirection: 'row',
-    marginBottom: 16,
-    backgroundColor: COLORS.background,
-    borderRadius: 12,
-    padding: 4,
-  },
-  tradeTab: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 8,
-  },
-  tradeTabActiveBuy: {
-    backgroundColor: COLORS.buttonBuy,
-  },
-  tradeTabActiveSell: {
-    backgroundColor: COLORS.buttonSell,
-  },
-  tradeTabText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-  },
-  tradeTabTextActiveBuy: {
-    color: '#FFFFFF',
-  },
-  tradeTabTextActiveSell: {
-    color: '#FFFFFF',
-  },
-  inputSection: {
-    marginBottom: 12,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.background,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 8,
-  },
-  inputLabel: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    marginRight: 12,
-  },
-  input: {
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '600',
-    color: COLORS.text,
-    textAlign: 'right',
-  },
-  inputUnit: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    marginLeft: 8,
-  },
-  quickButtons: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 12,
-  },
-  quickButton: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    backgroundColor: COLORS.background,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  quickButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  totalLabel: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-  },
-  totalValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: COLORS.text,
-  },
-  tradeButtonRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 10,
-  },
-  tradeButton: {
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  tradeButtonMain: {
-    flex: 1,
-  },
-  tradeButtonDisabled: {
-    opacity: 0.6,
-  },
-  tradeButtonText: {
-    color: '#fff',
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  advancedOrderButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 12,
-    backgroundColor: COLORS.background,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  advancedOrderBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: COLORS.background,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 10,
-  },
-  advancedOrderBannerContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  advancedOrderBannerText: {
-    fontSize: 14,
-    color: COLORS.primary,
-    fontWeight: '600',
-  },
-  userBalance: {
-    alignItems: 'center',
-  },
-  balanceText: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
-  },
-  balanceValue: {
-    fontWeight: '600',
-    color: COLORS.text,
   },
 });

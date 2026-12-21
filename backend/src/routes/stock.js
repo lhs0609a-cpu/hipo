@@ -19,6 +19,9 @@ router.get('/search', stockController.searchStocks);
  * GET /api/stocks/recommended
  * 추천 주식 목록 조회
  */
+const discovery = require('../controllers/discoveryController');
+router.get('/discover', discovery.discover);
+router.get('/me/discoveries', authenticateToken, discovery.records);
 router.get('/recommended', stockController.getRecommendedStocks);
 
 /**

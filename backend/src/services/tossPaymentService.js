@@ -3,8 +3,8 @@ const axios = require('axios');
 class TossPaymentService {
   constructor() {
     // 토스페이먼츠 API 키 (테스트용)
-    this.secretKey = process.env.TOSS_SECRET_KEY || 'test_sk_zXLkKEypNArWmo50nX3lmeaxYG5R';
-    this.clientKey = process.env.TOSS_CLIENT_KEY || 'test_ck_D5GePWvyJnrK0W0k6q8gLzN97Eoq';
+    this.secretKey = process.env.TOSS_SECRET_KEY || '';
+    this.clientKey = process.env.TOSS_CLIENT_KEY || '';
     this.apiUrl = 'https://api.tosspayments.com/v1';
 
     // Base64 인코딩된 시크릿 키
@@ -19,6 +19,7 @@ class TossPaymentService {
    * @returns {Promise<object>} 결제 승인 결과
    */
   async confirmPayment(paymentKey, orderId, amount) {
+    if (!this.isConfigured()) return { success: false, error: { code: 'NOT_CONFIGURED', message: '결제 서비스가 설정되지 않았습니다' } };
     try {
       const response = await axios.post(
         `${this.apiUrl}/payments/confirm`,
@@ -28,7 +29,9 @@ class TossPaymentService {
           amount
         },
         {
+          timeout: 15000,
           headers: {
+            'Idempotency-Key': require('crypto').createHash('sha256').update(`confirm:${orderId}`).digest('hex'),
             'Authorization': `Basic ${this.encodedKey}`,
             'Content-Type': 'application/json'
           }
@@ -40,6 +43,10 @@ class TossPaymentService {
         data: response.data
       };
     } catch (error) {
+      if (!error.response || error.response.status >= 500 || error.response.data?.code === 'ALREADY_PROCESSED_PAYMENT') {
+        const existing = await this.getPaymentByOrderId(orderId);
+        if (existing.success && existing.data.status === 'DONE') return existing;
+      }
       console.error('토스페이먼츠 결제 승인 실패:', error.response?.data || error.message);
       return {
         success: false,
@@ -128,6 +135,7 @@ class TossPaymentService {
       const response = await axios.get(
         `${this.apiUrl}/payments/orders/${orderId}`,
         {
+          timeout: 10000,
           headers: {
             'Authorization': `Basic ${this.encodedKey}`
           }
@@ -230,6 +238,10 @@ class TossPaymentService {
    */
   getClientKey() {
     return this.clientKey;
+  }
+
+  isConfigured() {
+    return Boolean(this.secretKey && this.clientKey);
   }
 }
 

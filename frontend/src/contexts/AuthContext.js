@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authAPI } from '../services/api';
+import { Linking, Platform, Alert } from 'react-native';
+import { API_URL } from '../config';
 
 const AuthContext = createContext();
 
@@ -13,10 +15,35 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     checkAuth();
+    const subscription = Linking.addEventListener('url', ({ url }) => handleAuthReturn(url));
+    return () => subscription.remove();
   }, []);
+
+  const handleAuthReturn = async (url) => {
+    const fragment = (url || '').split('#')[1];
+    if (!fragment) return false;
+    const params = new URLSearchParams(fragment);
+    const token = params.get('auth_token');
+    if (!token && !params.has('auth_error')) return false;
+    if (Platform.OS === 'web') window.history.replaceState({}, '', window.location.pathname + window.location.search);
+    try {
+      if (!token) throw new Error('Google 로그인에 실패했습니다. 다시 시도해주세요.');
+      const response = await fetch(`${API_URL}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw new Error('로그인 정보를 확인하지 못했습니다.');
+      const { user: currentUser } = await response.json();
+      await AsyncStorage.multiSet([['token', token], ['user', JSON.stringify(currentUser)]]);
+      setUser(currentUser);
+      setIsAuthenticated(true);
+    } catch (error) {
+      if (Platform.OS === 'web') window.alert(error.message); else Alert.alert('로그인', error.message);
+    }
+    return true;
+  };
 
   const checkAuth = async () => {
     try {
+      const initialUrl = Platform.OS === 'web' ? window.location.href : await Linking.getInitialURL();
+      if (await handleAuthReturn(initialUrl)) return;
       const token = await AsyncStorage.getItem('token');
       const savedUser = await AsyncStorage.getItem('user');
 
@@ -103,6 +130,9 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
+    if (Platform.OS !== 'web') {
+      try { await (await import('../api/client')).default.post('/users/push-token', { pushToken: null }); } catch (_) {}
+    }
     await authAPI.logout();
     setUser(null);
     setIsAuthenticated(false);

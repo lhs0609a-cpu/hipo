@@ -279,6 +279,9 @@ function getIO() {
 
 // 특정 사용자에게 알림 전송
 function sendNotificationToUser(userId, notification) {
+  const rawType = String(notification.type || '').toLowerCase();
+  const type = /dividend/.test(rawType) ? 'dividend' : /alert/.test(rawType) ? 'priceAlert' : /stock|trade/.test(rawType) ? 'trading' : /like|comment|follow|mention|message/.test(rawType) ? 'social' : 'system';
+  require('../services/pushNotificationService').sendToUser(userId, notification.title || 'HIPO 알림', notification.message || '', { ...(notification.data || {}), type, notificationId: notification.id }).catch(() => {});
   if (io) {
     io.to(`user:${userId}`).emit('notification:new', notification);
   }
@@ -286,6 +289,7 @@ function sendNotificationToUser(userId, notification) {
 
 // 특정 사용자에게 메시지 전송
 function sendMessageToUser(userId, message) {
+  require('../services/pushNotificationService').sendToUser(userId, '새 메시지', '새 메시지가 도착했습니다', { type: 'social', screen: 'Messages' }).catch(() => {});
   if (io) {
     io.to(`user:${userId}`).emit('message:new', message);
   }
@@ -333,6 +337,7 @@ function sendStockPriceUpdate(stockUpdate) {
 
 // 배당 알림 전송
 function sendDividendNotification(userId, dividend) {
+  require('../services/pushNotificationService').notifyDividend(userId, Number(dividend.amount), dividend.creatorName || '보유 주식').catch(() => {});
   if (io) {
     const notification = {
       type: 'DIVIDEND',
@@ -351,6 +356,7 @@ function sendDividendNotification(userId, dividend) {
 
 // 레벨업 알림 전송
 function sendLevelUpNotification(userId, levelData) {
+  require('../services/pushNotificationService').notifySystem(userId, '레벨 업!', `${levelData.newLevel} 등급이 되었습니다`).catch(() => {});
   if (io) {
     const notification = {
       type: 'LEVEL_UP',
@@ -370,6 +376,7 @@ function sendLevelUpNotification(userId, levelData) {
 
 // 주식 알림 전송
 function sendStockAlert(userId, alertData) {
+  require('../services/pushNotificationService').sendToUser(userId, '주가 알림', alertData.message || '설정한 가격에 도달했습니다', { type: 'priceAlert', screen: 'StockDetail', userId: alertData.stock?.userId }).catch(() => {});
   if (io) {
     const notification = {
       type: 'STOCK_ALERT',

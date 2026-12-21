@@ -324,7 +324,8 @@ exports.getMyOrders = async (req, res) => {
 
     const whereClause = { userId };
     if (status) {
-      whereClause.status = status;
+      const groups = { open: ['PENDING','PARTIAL'], closed: ['FILLED','CANCELLED'] };
+      whereClause.status = Object.prototype.hasOwnProperty.call(groups,status) ? { [Op.in]:groups[status] } : status;
     }
 
     const orders = await StockOrder.findAll({

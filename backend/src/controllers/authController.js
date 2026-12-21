@@ -1,6 +1,6 @@
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { User, Stock, LoginHistory } = require('../models');
+const { User, LoginHistory } = require('../models');
 
 /**
  * 회원가입
@@ -51,14 +51,7 @@ exports.register = async (req, res) => {
       marketCap: parseInt(process.env.INITIAL_MARKET_CAP) || 5000
     });
 
-    // 주식 자동 생성
-    await Stock.create({
-      userId: user.id,
-      totalShares: 100000,
-      issuedShares: 0,
-      sharePrice: 100
-    });
-
+    // Create the stock only when the creator opts in to public issuance.
     // JWT 토큰 발급
     const token = jwt.sign(
       { userId: user.id },
@@ -71,6 +64,7 @@ exports.register = async (req, res) => {
       token,
       user: {
         id: user.id,
+        role: user.role,
         email: user.email,
         username: user.username,
         displayName: user.displayName,
@@ -131,6 +125,7 @@ exports.login = async (req, res) => {
       token,
       user: {
         id: user.id,
+        role: user.role,
         email: user.email,
         username: user.username,
         profileImage: user.profileImage,

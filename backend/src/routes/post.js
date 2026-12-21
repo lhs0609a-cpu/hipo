@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const postController = require('../controllers/postController');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, optionalAuth } = require('../middleware/auth');
 
 /**
  * GET /api/posts/news
@@ -19,7 +19,7 @@ router.get('/trending', postController.getTrendingPosts);
  * GET /api/posts
  * 포스트 목록 조회 (피드)
  */
-router.get('/', postController.getPosts);
+router.get('/', optionalAuth, postController.getPosts);
 
 /**
  * POST /api/posts
@@ -31,7 +31,7 @@ router.post('/', authenticateToken, postController.createPost);
  * GET /api/posts/:postId
  * 포스트 상세 조회
  */
-router.get('/:postId', postController.getPostById);
+router.get('/:postId', optionalAuth, postController.getPostById);
 
 /**
  * POST /api/posts/:postId/like
