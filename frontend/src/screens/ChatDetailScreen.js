@@ -324,11 +324,11 @@ const styles = StyleSheet.create({
     color: COLORS.text,
   },
   messageTime: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.textSecondary,
   },
   sendingText: {
-    fontSize: 10,
+    fontSize: 12,
     color: COLORS.textSecondary,
     fontStyle: 'italic',
   },
@@ -348,9 +348,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginRight: 8,
     maxHeight: 100,
-    fontSize: 15,
+    fontSize: 16,
   },
-  sendButton: {
+  sendButton: { minHeight: 44,
     backgroundColor: COLORS.primary,
     paddingHorizontal: 20,
     paddingVertical: 10,

@@ -21,7 +21,6 @@
     "send": "发送",
     "submit": "提交"
   },
-
   "auth": {
     "login": "登录",
     "logout": "退出登录",
@@ -39,7 +38,6 @@
     "invalidEmail": "无效的电子邮箱",
     "weakPassword": "密码太弱"
   },
-
   "navigation": {
     "home": "首页",
     "community": "社区",
@@ -48,7 +46,6 @@
     "settings": "设置",
     "notifications": "通知"
   },
-
   "home": {
     "title": "HIPO",
     "quickActions": "快捷操作",
@@ -67,7 +64,6 @@
     "profitRate": "收益率",
     "todayDividend": "今日分红"
   },
-
   "stock": {
     "buy": "买入",
     "sell": "卖出",
@@ -99,7 +95,6 @@
     "enterQuantity": "请输入数量",
     "enterPrice": "请输入价格"
   },
-
   "trading": {
     "myPortfolio": "我的投资组合",
     "transactions": "交易记录",
@@ -118,7 +113,6 @@
     "stopLoss": "止损",
     "takeProfit": "止盈"
   },
-
   "community": {
     "feed": "动态",
     "post": "帖子",
@@ -146,7 +140,6 @@
     "shareholdersOnly": "仅股东",
     "minShares": "最低股数要求"
   },
-
   "messages": {
     "messages": "消息",
     "newMessage": "新消息",
@@ -161,7 +154,6 @@
     "offline": "离线",
     "typing": "正在输入..."
   },
-
   "profile": {
     "myProfile": "我的个人资料",
     "editProfile": "编辑个人资料",
@@ -183,7 +175,6 @@
     "winRate": "胜率",
     "bestReturn": "最佳收益率"
   },
-
   "wallet": {
     "wallet": "钱包",
     "balance": "余额",
@@ -203,7 +194,6 @@
     "minimumCharge": "最低充值金额",
     "maximumCharge": "最高充值金额"
   },
-
   "notifications": {
     "notifications": "通知",
     "noNotifications": "没有通知",
@@ -223,7 +213,6 @@
     "dividendReceived": "收到分红",
     "tradeCompleted": "交易完成"
   },
-
   "settings": {
     "settings": "设置",
     "account": "账户",
@@ -247,9 +236,10 @@
     "help": "帮助",
     "contactUs": "联系我们",
     "about": "关于",
-    "version": "版本"
+    "version": "版本",
+    "selectLanguage": "选择语言",
+    "languageChangeNote": "所选语言将应用于本应用。"
   },
-
   "errors": {
     "networkError": "网络错误",
     "serverError": "服务器错误",
@@ -260,7 +250,6 @@
     "tryAgain": "请重试",
     "contactSupport": "联系客服"
   },
-
   "success": {
     "saved": "已保存",
     "updated": "已更新",
@@ -269,7 +258,6 @@
     "sent": "已发送",
     "completed": "已完成"
   },
-
   "empty": {
     "noData": "没有数据",
     "noResults": "没有搜索结果",

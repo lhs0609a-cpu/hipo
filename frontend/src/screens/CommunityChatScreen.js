@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
   },
   timestamp: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.textSecondary,
   },
   replyContainer: {
@@ -321,13 +321,13 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   aiWarning: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.danger,
     marginTop: 8,
     fontWeight: '600',
   },
   pinnedBadge: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.warning,
     marginTop: 4,
     fontWeight: '600',
@@ -361,9 +361,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginRight: 8,
     maxHeight: 100,
-    fontSize: 15,
+    fontSize: 16,
   },
-  sendButton: {
+  sendButton: { minHeight: 44,
     backgroundColor: COLORS.primary,
     paddingHorizontal: 20,
     paddingVertical: 10,

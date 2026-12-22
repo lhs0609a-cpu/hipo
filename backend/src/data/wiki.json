@@ -1,0 +1,277 @@
+{
+  "j-hope": {
+    "name": "제이홉",
+    "alias": "j-hope",
+    "checked": "2026-12-22",
+    "blocks": [
+      {
+        "id": "lead",
+        "type": "lead",
+        "title": "소개",
+        "text": "제이홉의 춤과 음악을 함께 접하고 싶다면 다큐멘터리 《HOPE ON THE STREET》와 여섯 곡을 담은 앨범 《HOPE ON THE STREET VOL.1》을 짝지어 보세요. 음악을 찾을 때는 제목 끝에 VOL.1을 붙이면 됩니다.",
+        "source": "https://weverse.io/bts/notice/89?hl=ko"
+      },
+      {
+        "id": "event0",
+        "type": "event",
+        "date": "2022-07-15",
+        "title": "Jack In The Box",
+        "text": "기존에 보여 준 모습을 넘어 새로운 시도를 하겠다는 의도를 앨범 제목에 담았습니다.",
+        "source": "https://weverse.io/bts/notice/89?hl=ko",
+        "category": "솔로 앨범"
+      },
+      {
+        "id": "event1",
+        "type": "event",
+        "date": "2024-03-29",
+        "title": "HOPE ON THE STREET VOL.1",
+        "text": "스트리트 댄스를 중심에 두고 만든 음반입니다. 공식 공지에서는 함께 기획된 다큐멘터리도 소개합니다.",
+        "source": "https://weverse.io/bts/notice/17657?hl=ko",
+        "category": "스페셜 앨범"
+      },
+      {
+        "id": "event2",
+        "type": "event",
+        "date": "2025-06-13",
+        "title": "Killin’ It Girl",
+        "text": "글로릴라가 참여한 힙합 곡입니다. 앞서 소개한 스페셜 앨범 이후의 협업을 찾을 때 들을 만합니다.",
+        "source": "https://weverse.io/bts/notice/27495?hl=ko",
+        "category": "디지털 싱글"
+      },
+      {
+        "id": "part0",
+        "type": "section",
+        "title": "음악에서 춤으로 넘어가는 감상 순서",
+        "text": "먼저 개코와 윤미래가 참여한 타이틀곡 〈NEURON〉에서 세 사람의 목소리가 바뀔 때마다 박자를 짚어 보세요. 이어 다큐멘터리에서 제이홉이 리듬을 동작으로 풀어내는 장면을 골라보세요. 마지막으로 정국과 함께한 〈i wonder...〉로 돌아오면 한 앨범에서 협업 상대가 바뀔 때 생기는 차이를 비교할 수 있습니다.",
+        "source": "https://ibighit.com/legacy/j-hope/hope-on-the-street-ko.html"
+      },
+      {
+        "id": "part1",
+        "type": "section",
+        "title": "2022년 7월 날짜가 두 개인 이유",
+        "text": "《Jack In The Box》 공식 공지는 7월 1일에 한 곡을 먼저 공개하고 7월 15일에 앨범을 발표하는 일정을 구분합니다. 두 날짜 사이의 간격은 14일입니다. 앨범 단위로 활동을 정리할 때는 15일을 쓰면 됩니다.",
+        "source": "https://weverse.io/bts/notice/89?hl=ko"
+      }
+    ]
+  },
+  "jimin": {
+    "name": "지민",
+    "alias": "Jimin",
+    "checked": "2026-12-22",
+    "blocks": [
+      {
+        "id": "lead",
+        "type": "lead",
+        "title": "소개",
+        "text": "지민의 첫 공식 솔로 앨범은 《FACE》, 두 번째는 《MUSE》입니다. 두 앨범 사이에 나온 〈Closer Than This〉는 2023년 12월에 먼저 공개한 팬송으로, 이듬해 《MUSE》에 다시 수록됐습니다.",
+        "source": "https://weverse.io/bts/notice/12631?hl=ko"
+      },
+      {
+        "id": "event0",
+        "type": "event",
+        "date": "2023-03-24",
+        "title": "FACE",
+        "text": "자신을 마주하는 과정을 담았습니다. 3월 17일 먼저 나온 〈Set Me Free Pt.2〉와 타이틀곡 〈Like Crazy〉를 구분해 보세요.",
+        "source": "https://weverse.io/bts/notice/12631?hl=ko",
+        "category": "첫 공식 솔로 앨범"
+      },
+      {
+        "id": "event1",
+        "type": "event",
+        "date": "2023-12-22",
+        "title": "Closer Than This",
+        "text": "팬들에게 전하는 마음과 약속을 노래한 곡입니다. 첫 발매 연도를 찾을 때는 싱글 공지를 기준으로 보면 됩니다.",
+        "source": "https://weverse.io/bts/notice/16757?hl=ko",
+        "category": "디지털 싱글"
+      },
+      {
+        "id": "event2",
+        "type": "event",
+        "date": "2024-07-19",
+        "title": "MUSE",
+        "text": "영감을 찾아가는 이야기를 일곱 곡으로 풀었습니다. 이 가운데 한 곡이 앞서 발표한 팬송입니다.",
+        "source": "https://weverse.io/bts/notice/20329?hl=ko",
+        "category": "두 번째 솔로 앨범"
+      },
+      {
+        "id": "part0",
+        "type": "section",
+        "title": "타이틀곡 두 곡으로 듣는 변화",
+        "text": "《FACE》의 〈Like Crazy〉에서는 신스와 드럼이 또렷하게 밀고 나갈 때 목소리에 어떤 감정이 남는지 귀 기울여 보세요. 이어 《MUSE》의 〈Who〉를 들으면 자신에게 쏠렸던 시선이 사랑을 찾는 질문으로 옮겨갑니다. 두 앨범의 주제를 짧게 비교하는 순서입니다.",
+        "source": "https://ibighit.com/legacy/jimin/face-ko.html"
+      },
+      {
+        "id": "part1",
+        "type": "section",
+        "title": "팬송을 먼저 들을까, 마지막에 들을까",
+        "text": "발매 순서가 궁금하다면 두 앨범 사이에 〈Closer Than This〉를 넣으세요. 앨범의 구성을 따라가려면 《MUSE》 1번 〈Rebirth (Intro)〉에서 출발해 6번 〈Who〉를 지나 마지막에 팬송을 들어보세요. 같은 노래가 활동의 중간 지점과 앨범의 끝이라는 두 자리에 놓입니다.",
+        "source": "https://ibighit.com/legacy/jimin/muse-en.html"
+      }
+    ]
+  },
+  "jin": {
+    "name": "진",
+    "alias": "Jin",
+    "checked": "2026-12-22",
+    "blocks": [
+      {
+        "id": "lead",
+        "type": "lead",
+        "title": "소개",
+        "text": "진의 첫 공식 솔로 싱글 〈The Astronaut〉는 2022년 10월 28일, 첫 솔로 앨범 《Happy》는 2024년 11월 15일에 나왔습니다. 《Echo》는 그다음 해에 나온 미니 2집입니다.",
+        "source": "https://weverse.io/bts/notice/9372?hl=ko"
+      },
+      {
+        "id": "event0",
+        "type": "event",
+        "date": "2022-10-28",
+        "title": "The Astronaut",
+        "text": "팬들을 향한 애정을 담은 곡입니다. 이때 발표한 작품의 형태는 싱글입니다.",
+        "source": "https://weverse.io/bts/notice/9372?hl=ko",
+        "category": "첫 공식 솔로 싱글"
+      },
+      {
+        "id": "event1",
+        "type": "event",
+        "date": "2024-11-15",
+        "title": "Happy",
+        "text": "여섯 곡을 수록했습니다. 먼저 나온 〈I’ll Be There〉와 타이틀곡 〈Running Wild〉를 함께 들을 수 있습니다.",
+        "source": "https://weverse.io/bts/notice/22954?hl=ko",
+        "category": "첫 솔로 앨범"
+      },
+      {
+        "id": "event2",
+        "type": "event",
+        "date": "2025-05-16",
+        "title": "Echo",
+        "text": "일상에서 겪는 감정을 밴드 사운드로 풀어낸 일곱 곡이 담겼습니다. 타이틀곡은 〈Don’t Say You Love Me〉입니다.",
+        "source": "https://weverse.io/bts/notice/26386?hl=ko",
+        "category": "미니 2집"
+      },
+      {
+        "id": "part0",
+        "type": "section",
+        "title": "첫 솔로 발매일을 적을 때 구분할 세 날짜",
+        "text": "활동의 출발점을 적는다면 2022년 싱글을, 첫 앨범의 기념일을 찾는다면 2024년 11월을 보면 됩니다. 《Happy》의 〈I’ll Be There〉는 앨범보다 21일 이른 10월 25일에 공개됐습니다. 10월과 11월이 모두 검색되는 이유예요.",
+        "source": "https://ibighit.com/legacy/jin/happy-ko.html"
+      },
+      {
+        "id": "part1",
+        "type": "section",
+        "title": "밴드 사운드 안에서 달라지는 목소리",
+        "text": "두 음반을 비교하기에 좋은 출발점은 《Happy》의 〈Running Wild〉입니다. 낮은 음역으로 부르는 부분과 후렴에서 가볍게 올라가는 소리를 따로 들어보세요. 그다음 《Echo》의 〈Don’t Say You Love Me〉를 틀고 같은 밴드 편성 안에서 목소리가 감정을 전달하는 방식에 집중해 보세요.",
+        "source": "https://ibighit.com/legacy/jin/echo-ko.html"
+      }
+    ]
+  },
+  "jung-kook": {
+    "name": "정국",
+    "alias": "Jung Kook",
+    "checked": "2026-12-22",
+    "blocks": [
+      {
+        "id": "lead",
+        "type": "lead",
+        "title": "소개",
+        "text": "정국의 2023년 솔로 활동은 7월 〈Seven〉, 9월 〈3D〉, 11월 《GOLDEN》 순서로 따라갈 수 있습니다. 먼저 나온 두 싱글이 모두 앨범에 들어 있어 한 번에 듣고 싶다면 《GOLDEN》에서 출발해도 돼요.",
+        "source": "https://weverse.io/bts/notice/14227?hl=ko"
+      },
+      {
+        "id": "event0",
+        "type": "event",
+        "date": "2023-07-14",
+        "title": "Seven",
+        "text": "빅히트 뮤직이 정국의 공식 솔로 활동 출발점으로 소개한 곡입니다. 공식 활동을 기준으로 연표를 시작했습니다.",
+        "source": "https://weverse.io/bts/notice/14227?hl=ko",
+        "category": "디지털 싱글"
+      },
+      {
+        "id": "event1",
+        "type": "event",
+        "date": "2023-09-29",
+        "title": "3D",
+        "text": "잭 할로가 참여한 R&B 팝입니다. 제목의 숫자는 멀리 있는 상대를 차원에 빗대 표현한 곡의 아이디어와 이어집니다.",
+        "source": "https://weverse.io/bts/notice/15383?hl=ko",
+        "category": "두 번째 싱글"
+      },
+      {
+        "id": "event2",
+        "type": "event",
+        "date": "2023-11-03",
+        "title": "GOLDEN",
+        "text": "앞선 두 싱글을 포함한 11곡이 하나의 앨범으로 묶였습니다. 위 두 날짜는 싱글을 처음 공개한 날입니다.",
+        "source": "https://weverse.io/bts/notice/15485?hl=ko",
+        "category": "솔로 앨범"
+      },
+      {
+        "id": "part0",
+        "type": "section",
+        "title": "두 싱글 사이 77일, 앨범까지 다시 35일",
+        "text": "첫 싱글부터 앨범까지 걸린 시간은 112일입니다. 이 간격을 두고 들으면 한여름의 〈Seven〉이 먼저 자리 잡고 가을에 〈3D〉가 뒤를 이은 순서가 분명해집니다. 앨범 발매일만 적힌 음악 앱에서는 두 노래가 모두 11월 신곡처럼 보일 수 있어요.",
+        "source": "https://weverse.io/bts/notice/14227?hl=ko"
+      },
+      {
+        "id": "part1",
+        "type": "section",
+        "title": "협업 상대가 기억날 때 곡 찾기",
+        "text": "래퍼 라토의 목소리를 기억한다면 〈Seven (feat. Latto)〉을, 잭 할로의 이름이 익숙하다면 〈3D (feat. Jack Harlow)〉를 고르세요. 두 곡을 먼저 들은 뒤에는 앨범의 나머지 트랙으로 넘어가면 됩니다. 수록곡 수를 셀 때는 두 싱글을 앨범의 11곡에 다시 더하지 마세요.",
+        "source": "https://weverse.io/bts/notice/14227?hl=ko"
+      }
+    ]
+  },
+  "v": {
+    "name": "뷔",
+    "alias": "V",
+    "checked": "2026-12-22",
+    "blocks": [
+      {
+        "id": "lead",
+        "type": "lead",
+        "title": "소개",
+        "text": "뷔의 낮은 목소리가 궁금하다면 〈Love Me Again〉부터, 앨범 한 장을 들을 시간이라면 《Layover》 1~5번을 순서대로 들어보세요. 6번은 타이틀곡 〈Slow Dancing〉의 피아노 편곡입니다.",
+        "source": "https://weverse.io/bts/notice/14760?hl=ko"
+      },
+      {
+        "id": "event0",
+        "type": "event",
+        "date": "2023-09-08",
+        "title": "Layover",
+        "text": "첫 다섯 곡에 보너스 한 곡을 더했습니다. 타이틀곡만 찾는다면 4번을 선택하세요.",
+        "source": "https://weverse.io/bts/notice/14760?hl=ko",
+        "category": "솔로 앨범"
+      },
+      {
+        "id": "event1",
+        "type": "event",
+        "date": "2024-03-15",
+        "title": "FRI(END)S",
+        "text": "팝과 솔, R&B가 만나는 러브송입니다. 《Layover》 밖에서 한 곡만 더 고른다면 〈Love Me Again〉과 짝지어 들어보세요.",
+        "source": "https://weverse.io/bts/notice/17879?hl=ko",
+        "category": "디지털 싱글"
+      },
+      {
+        "id": "event2",
+        "type": "event",
+        "date": "2024-11-29",
+        "title": "Winter Ahead",
+        "text": "박효신과 함께한 재즈 팝 곡입니다. 혼자 노래하는 앞선 싱글에 이어 두 사람의 음색이 교차하는 순간을 들어보세요.",
+        "source": "https://weverse.io/bts/notice/23783?hl=ko",
+        "category": "박효신과 협업"
+      },
+      {
+        "id": "part0",
+        "type": "section",
+        "title": "앨범을 처음 들을 때 5번에서 멈춰 보는 이유",
+        "text": "첫 곡 〈Rainy Days〉의 생활 소음이 잠잠해진 뒤 〈Blue〉에서 리듬이 어떻게 바뀌는지 들어보세요. 3번 〈Love Me Again〉에서 목소리에 가까이 다가갔다가 4번 〈Slow Dancing〉에서 느긋한 박자로 넘어갑니다. 5번 〈For Us〉가 이 흐름을 마무리해요. 빅히트 뮤직도 첫 다섯 곡을 이어 듣도록 권합니다.",
+        "source": "https://weverse.io/bts/notice/14760?hl=ko"
+      },
+      {
+        "id": "part1",
+        "type": "section",
+        "title": "같은 노래에서 편곡만 비교하고 싶다면",
+        "text": "4번과 6번을 재생목록에 나란히 놓고 같은 멜로디가 시작되는 지점에서 바꿔 들어보세요. 피아노 소리가 들어갈 때 보컬과 반주 사이의 여백이 어떻게 들리는지 비교할 수 있습니다. 두 버전을 따로 들은 뒤에는 5번 〈For Us〉로 돌아가 보세요. 앨범이 어디서 끝나는지 더 선명하게 들립니다.",
+        "source": "https://weverse.io/bts/notice/14760?hl=ko"
+      }
+    ]
+  }
+}

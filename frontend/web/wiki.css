@@ -1,0 +1,134 @@
+#wikiMount {
+  scroll-margin-top: 12px;
+}
+#wikiMount .wikiTools {
+  padding: 20px 24px;
+  background: #fff;
+  border: 1px solid #d9e5ff;
+}
+.wikiTools > b {
+  font-size: 14px;
+  color: #375d99;
+}
+.wikiRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 0;
+}
+.wikiBtn,
+.wikiBody select {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 10px 13px;
+  line-height: 1.35;
+  background: #eef3ff;
+  border: 0;
+  color: #2652bc;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.wikiBtn:hover,
+.wikiBtn[aria-pressed='true'] {
+  color: #fff;
+  background: #2757e8;
+}
+.wikiBtn:disabled {
+  opacity: 0.55;
+}
+.reader .wikiStatus {
+  color: #164dbe;
+  font-size: 15px;
+}
+.wikiStatus:empty {
+  display: none;
+}
+.wikiBody h2:not(:first-child) {
+  margin-top: 28px;
+}
+.wikiBody .wikiSection {
+  margin: 24px 0 10px;
+  border-top: 1px solid #e6edf7;
+  padding-top: 22px;
+}
+.wikiBody .wikiSection > strong {
+  display: block;
+  font-size: 21px;
+}
+.wikiBody input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  display: inline-block;
+  margin: 0;
+}
+.wikiBody small {
+  display: block;
+  margin: 8px 0;
+}
+.wikiBody a {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  color: #2652bc;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.wikiBody .btn {
+  margin: 10px 0;
+}
+.wikiBody input,
+.wikiBody textarea,
+.wikiBody select {
+  display: block;
+  font-size: 16px;
+}
+.wikiBody textarea {
+  min-height: 170px;
+  resize: vertical;
+}
+.wikiBody button + button {
+  margin-left: 5px;
+}
+.wikiBody .wikiRow button {
+  margin: 0;
+}
+.wikiDiff {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.wikiDiff .wikiSummary {
+  padding: 15px;
+  border-radius: 14px;
+  background: #fff3f2;
+}
+.wikiDiff .wikiSummary:last-child {
+  background: #effaf5;
+}
+.wikiDiff p {
+  font-size: 15px;
+}
+.wikiBody iframe {
+  width: 100%;
+  height: 82vh;
+  border: 0;
+}
+@media (max-width: 580px) {
+  .wikiDiff {
+    grid-template-columns: 1fr;
+  }
+  #wikiMount .wikiTools {
+    padding: 14px;
+  }
+  .wikiBtn {
+    font-size: 13px;
+    padding: 10px;
+  }
+  .wikiBody .wikiSection > strong {
+    font-size: 19px;
+  }
+}

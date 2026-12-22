@@ -1,0 +1,810 @@
+import {Intro,Clay} from '../components/Clay';
+import { DiscoveryHub, Growth } from '../components/Discovery';
+import { useSocket } from '../contexts/SocketContext';
+import { MarketClock, Book, Studio } from '../components/PersonMarket';
+import { Share, Platform } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  Pressable,
+  TextInput,
+  StyleSheet,
+  Linking,
+  ActivityIndicator,
+  RefreshControl,
+} from 'react-native';
+import api from '../api/client';
+import { useAuth } from '../contexts/AuthContext';
+
+const sections = {
+  agency: '소속사',
+  debut: '데뷔와 초기 활동',
+  works: '대표 작품',
+  awards: '수상 경력',
+  schedule: '공개 일정',
+  related: '관련 인물',
+};
+function Wiki({ info }) {
+  return Object.entries(sections)
+    .filter(([k]) => info[k])
+    .map(([k, title]) => (
+      <View key={k} style={{ gap: 6 }}>
+        <Text style={s.bold}>{title}</Text>
+        <Text selectable style={s.body}>
+          {info[k]}
+        </Text>
+      </View>
+    ));
+}
+const fmt = (n) => Number(n || 0).toLocaleString('ko-KR');
+const day = (d) => new Date(d).toLocaleDateString('ko-KR');
+const kinds = {
+  event: '성장 기록',
+  expand: '추가 발행',
+  new: '인물 등록',
+  edit: '문서 편집',
+  claim: '본인 인증',
+  report: '신고',
+};
+const statuses = { pending: '검토 중', approved: '승인', rejected: '반려' };
+const tradeNames = {
+  contribution: '기여 보상',
+  reward: '주주 리워드',
+  issue: '최초 구매',
+  buy: '재매수',
+  sell: '판매 정산',
+  claim: '인증 적립금 지급',
+};
+const path = '/virtual/people';
+function Button({ label, onPress, primary = false, disabled = false, danger = false }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        s.btn,
+        primary && s.primary,
+        danger && { backgroundColor: '#fff1f3' },
+        (pressed || disabled) && { opacity: 0.45 },
+      ]}
+    >
+      <Text
+        style={{
+          fontWeight: '700',
+          fontSize: 14,
+          color: danger ? '#bd3547' : primary ? 'white' : '#215dc9',
+          textAlign: 'center',
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+function Field({ label, value, onChange, numeric = false, lines = false, max = 500 }) {
+  return (
+    <View style={{ gap: 6, flexGrow: 1 }}>
+      <Text style={s.hint}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        style={[s.input, lines && { minHeight: 115, textAlignVertical: 'top' }]}
+        multiline={lines}
+        value={value || ''}
+        placeholder={label}
+        placeholderTextColor="#8997ac"
+        autoCapitalize="none"
+        keyboardType={numeric ? 'number-pad' : 'default'}
+        maxLength={max}
+        onChangeText={(v) => onChange(numeric ? v.replace(/[^0-9]/g, '') : v)}
+      />
+    </View>
+  );
+}
+function Link({ url, title }) {
+  return (
+    <Pressable accessibilityRole="link" onPress={() => Linking.openURL(url).catch(() => {})}>
+      <Text selectable style={s.link}>
+        {title} ↗ {url}
+      </Text>
+    </Pressable>
+  );
+}
+function Stat({ label, value }) {
+  return (
+    <View style={{ gap: 4, flexGrow: 1 }}>
+      <Text style={s.hint}>{label}</Text>
+      <Text style={s.bold}>{value}</Text>
+    </View>
+  );
+}
+function Moderation({ review, send }) {
+  const [reward, grant] = useState(true);
+  const [note, setNote] = useState('');
+  const [challenge, setChallenge] = useState('');
+  const { page, kind, data } = review;
+  return (
+    <View style={s.card}>
+      <Text style={s.title}>
+        {page.name} · {kinds[kind]}
+      </Text>
+      <Text selectable style={s.hint}>
+        신청 계정 {review.authorId}
+      </Text>
+      <Link url={page.handle} title="공식 채널" />
+      {kind === 'edit' && <Text style={s.hint}>이전 내용 · {page.bio}</Text>}
+      {data.bio && (
+        <>
+          <Text style={s.bold}>
+            {data.name} · {data.job}
+          </Text>
+          <Text style={s.body}>{data.bio}</Text>
+          <Wiki info={data} />
+          <Link url={data.source} title="출처" />
+          <Text style={s.hint}>
+            성인 공개 인물인지, 공식 주소와 출처가 일치하는지, 중복 등록이나 개인정보가 없는지 확인하세요.
+          </Text>
+        </>
+      )}
+      {data.cap && <Text style={s.body}>총 발행 한도 {data.cap}주로 확대 신청</Text>}
+      {data.reason && <Text style={s.body}>{data.reason} · 승인하면 페이지와 거래가 중단됩니다.</Text>}
+      {kind === 'claim' && (
+        <>
+          <Text style={s.body}>
+            공식 채널의 소유자와 신청 계정을 별도로 대조하세요. 승인 즉시 적립금 {fmt(page.escrow)} PO가
+            지급됩니다.
+          </Text>
+          <Field label="공식 채널에 게시된 인증 코드" value={challenge} onChange={setChallenge} />
+        </>
+      )}
+      {kind === 'event' && (
+        <>
+          <Text style={s.bold}>
+            {data.date} · {data.title}
+          </Text>
+          {!!data.metric && (
+            <Text style={s.body}>
+              {data.metric} {fmt(data.count)}명
+            </Text>
+          )}
+          <Link url={data.source} title="날짜와 수치 출처 확인" />
+        </>
+      )}
+      {['new', 'edit', 'event'].includes(kind) && (
+        <>
+          <Button
+            label={reward ? '✓ 기여 보상 검토 포함' : '보상 없이 승인'}
+            onPress={() => grant(!reward)}
+            primary={reward}
+          />
+          <Text style={s.hint}>
+            중복이나 단순 수정에는 보상을 해제하세요. 최초 발견 최대 3주, 새 항목과 사건은 최대 1주로 잔여
+            한도 안에서 배정돼요.
+          </Text>
+        </>
+      )}
+      <Field label="신청자에게 전달할 심사 사유" value={note} onChange={setNote} max={250} />
+      <View style={s.row}>
+        {['reject', 'approve'].map((action) => (
+          <Button
+            key={action}
+            label={action === 'approve' ? '승인' : '반려'}
+            primary={action === 'approve'}
+            disabled={!note.trim() || (kind === 'claim' && action === 'approve' && !challenge)}
+            onPress={() =>
+              send('/moderate/' + review.id, { action, reward, challenge: challenge.trim(), note }, 'admin')
+            }
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export default function PeopleScreen({ navigation, route }) {
+  const focused = useIsFocused();
+  const { socket } = useSocket();
+  const { isAuthenticated } = useAuth();
+  const [author, setAuthor] = useState(null);
+  const [directory, setDirectory] = useState({ pages: [], mine: [] });
+  const [view, setView] = useState('list');
+  const [detail, setDetail] = useState(null);
+  const [portfolio, setPortfolio] = useState(null);
+  const [reviews, setReviews] = useState(null);
+  const [query, setQuery] = useState('');
+  const [busy, loading] = useState(false);
+  const [notice, tell] = useState('');
+  const [form, update] = useState({});
+  const [mode, choose] = useState('마켓');
+  const ref = useRef(null),
+    lock = useRef(false),
+    serial = useRef(0);
+  const page = detail?.page;
+  const position = detail?.position;
+  const unreserved = (position?.shares || 0) - (position?.reserved || 0);
+  const top = () => ref.current?.scrollTo({ y: 0, animated: false });
+  const requireUser = (fn) => (isAuthenticated ? fn() : navigation.navigate('Login'));
+  const go = async (next = 'list', id = page?.id, message = '') => {
+    if (!isAuthenticated && ['new', 'admin', 'mine'].includes(next)) return navigation.navigate('Login');
+    const current = ++serial.current;
+    loading(true);
+    tell(message);
+
+    try {
+      const url = { list: '/', admin: '/review', mine: '/portfolio', detail: '/' + id }[next];
+      const data = url
+        ? (await api.get(path + url, { params: next === 'list' ? { q: query.trim() } : undefined })).data
+        : null;
+      if (current !== serial.current) return;
+      if (next === 'hub') setAuthor(id);
+      if (next === 'list') setDirectory(data);
+      if (next === 'detail') {
+        setDetail(data);
+        update({});
+
+        choose('마켓');
+      }
+      if (next === 'admin') setReviews(data);
+      if (next === 'mine') setPortfolio(data);
+      if (next === 'new') update({});
+      setView(next);
+    } catch (e) {
+      tell(
+        [message, e.response?.data?.error || '연결에 실패했어요. 다시 시도해 주세요.']
+          .filter(Boolean)
+          .join('\n'),
+      );
+    } finally {
+      if (current === serial.current) {
+        loading(false);
+        top();
+      }
+    }
+  };
+  useEffect(() => {
+    if (route?.params?.hub) go('hub', null);
+    else if (route?.params?.pageId) go('detail', route.params.pageId);
+    else go();
+    return () => {
+      serial.current++;
+    };
+  }, [route?.params?.pageId, route?.params?.hub]);
+  useEffect(() => {
+    if (!focused || view !== 'detail' || !page?.id) return;
+    let stop = false,
+      running = false;
+    const reload = async () => {
+      if (running || lock.current) return;
+      running = true;
+      const rev = serial.current;
+      try {
+        const result = await api.get(path + '/' + page.id);
+        if (!stop && rev === serial.current && !lock.current) setDetail(result.data);
+      } catch (e) {
+        if (!stop && e.response?.status === 404) {
+          setDetail(null);
+          go('list', null, '현재 비공개 상태입니다.');
+        }
+      } finally {
+        running = false;
+      }
+    };
+    const t = setInterval(reload, mode === '마켓' ? 2500 : 12000);
+    const subscribe = () => socket?.emit('person:watch', page.id);
+    const changed = (id) => {
+      if (id === page.id) reload();
+    };
+    subscribe();
+    socket?.on('connect', subscribe);
+    socket?.on('person:changed', changed);
+    return () => {
+      stop = true;
+      clearInterval(t);
+      socket?.off('connect', subscribe);
+      socket?.off('person:changed', changed);
+      socket?.emit('person:watch', null);
+    };
+  }, [focused, view, page?.id, mode, socket]);
+  async function share() {
+    const origin =
+      Platform.OS === 'web'
+        ? window.location.origin
+        : process.env.EXPO_PUBLIC_APP_URL;
+    const message =
+      page.name +
+      ' · HIPO에서 ' +
+      detail.holders +
+      '명이 주주로 참여 중이에요.' +
+      (!page.verified
+        ? ' 인증 대기 ' + fmt(page.escrow) + ' 가상 PO · 본인이라면 공식 계정을 연결하세요.'
+        : '') +
+      ' 현금 교환 불가.' +
+      (origin ? ' ' + origin + '?person=' + page.id : ' HIPO 인물 사전에서 검색하세요.');
+    try {
+      if (Platform.OS === 'web' && !navigator.share) {
+        await navigator.clipboard.writeText(message);
+        tell('공유 문구를 복사했어요.');
+        top();
+      } else if (Platform.OS === 'web') await navigator.share({ text: message });
+      else await Share.share({ message });
+    } catch (e) {
+      if (e.name !== 'AbortError') {
+        tell(message);
+        top();
+      }
+    }
+  }
+  async function send(url, data, next = 'detail') {
+    if (lock.current) return;
+    lock.current = true;
+    loading(true);
+    try {
+      const result = await api.post(path + url, data);
+      await go(next, page?.id, result.data.message);
+    } catch (e) {
+      tell(e.response?.data?.error || '결과 확인이 필요합니다. 다시 주문하기 전에 내 기록을 확인하세요.');
+      top();
+    } finally {
+      lock.current = false;
+      loading(false);
+    }
+  }
+  function field(key, label, max = 500, lines = false) {
+    return (
+      <Field
+        label={label}
+        value={form[key]}
+        max={max}
+        lines={lines}
+        onChange={(value) => update({ ...form, [key]: value })}
+      />
+    );
+  }
+  const editor = (isNew) => (
+    <View style={s.card}>
+      <Text style={s.title}>{isNew ? '인물 등록 신청' : '인물 정보 수정 제안'}</Text>
+      <Text style={s.hint}>
+        공개 활동을 하는 성인 인물만 등록하세요. 사생활, 연락처, 근거 없는 주장과 홍보 문구는 제외해 주세요.
+        심사 후 공개됩니다.
+      </Text>
+      {isNew ? field('name', '이름 또는 활동명', 80) : <Text style={s.bold}>{page.name}</Text>}
+      {field('job', '활동 분야', 60)}
+      {isNew ? (
+        field('handle', '본인 공식 채널 주소 (https://)', 255)
+      ) : (
+        <Link title="공식 채널" url={page.handle} />
+      )}
+      {field('bio', '활동 이력과 대표 작품', 1200, true)}
+      <Text style={s.hint}>선택 항목 · 출처에서 확인할 수 있는 공개 정보만 작성해 주세요.</Text>
+      {Object.entries(sections).map(([key, title]) => (
+        <View key={key}>
+          {field(key, title, 600, true)}
+          {key === 'related' && (
+            <Text style={s.hint}>
+              한 줄에 한 명씩 ‘협업 · 활동명’ 형식으로 입력하면 성장 기록에 연결돼요. 공동 출연, 협업, 같은
+              그룹, 공동 작품만 지원해요.
+            </Text>
+          )}
+        </View>
+      ))}
+      {field('source', '사실을 확인할 수 있는 출처 (https://)')}
+      <Text style={s.hint}>
+        승인 후 작성자 닉네임과 기여 기록이 공개됩니다.{' '}
+        {isNew ? '최초 발견자는 최대 3주' : '처음 채운 항목은 최대 1주'}의 가상 주식을 배정받을 수 있어요.
+        보상은 발행 잔량과 심사 결과에 따라 달라집니다.
+      </Text>
+      <Button
+        primary
+        label={isNew ? '등록 신청하기' : '수정 제안 보내기'}
+        disabled={busy}
+        onPress={() =>
+          send(
+            isNew ? '/' : '/' + page.id + '/review',
+            isNew ? form : { ...form, kind: 'edit', version: page.version },
+            'list',
+          )
+        }
+      />
+    </View>
+  );
+  const card = (item, sub) => (
+    <Pressable
+      key={item.id}
+      style={s.card}
+      disabled={item.state !== 'active'}
+      onPress={() => go('detail', item.id)}
+    >
+      <View style={s.row}>
+        <View style={{ flex: 1, gap: 5 }}>
+          <Text style={s.title}>{item.name}</Text>
+          <Text style={s.hint}>
+            {item.job} · {item.phase === 'opening' ? '개장 대기' : item.verified ? '공식 인증' : '프리마켓'}
+          </Text>
+        </View>
+        <Text style={s.bold}>{item.state === 'active' ? fmt(item.price) + ' PO  ›' : '거래 중단'}</Text>
+      </View>
+      <Text numberOfLines={2} style={s.body}>
+        {sub || item.bio}
+      </Text>
+    </Pressable>
+  );
+  return (
+    <ScrollView
+      ref={ref}
+      style={{ backgroundColor: '#f2f5fa' }}
+      contentContainerStyle={s.page}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        <RefreshControl refreshing={busy} onRefresh={() => (view === 'hub' ? go(view, author) : go(view))} />
+      }
+    >
+      {view === 'list' && <Intro name="hero" title="인물 사전" subtitle="처음 알아본 순간부터 함께 기록해요."/>}
+      {view === 'hub' && <Intro name="trophy" title="발견·기여" subtitle="내가 남긴 기록과 발견자 순위를 확인해요."/>}
+      {view === 'new' && <Intro name="write" title="새 인물 등록" subtitle="공식 채널과 활동 출처를 준비해 주세요."/>}
+      <View style={s.row}>
+        {[
+          ['list', '인물 사전'],
+          ['hub', '발견·기여'],
+          ['new', '등록'],
+          ['mine', '내 기록'],
+          ...(directory.admin ? [['admin', '심사']] : []),
+        ].map(([v, title]) => (
+          <Button key={v} label={title} primary={view === v} disabled={busy} onPress={() => go(v, null)} />
+        ))}
+      </View>
+      {!!notice && (
+        <Text
+          selectable
+          style={[s.body, { color: '#204c94', backgroundColor: '#e3edff', padding: 14, borderRadius: 15 }]}
+        >
+          {notice}
+        </Text>
+      )}
+      {busy && <ActivityIndicator />}
+      {view === 'hub' && (
+        <DiscoveryHub
+          key={author || 'all'}
+          initial={author}
+          open={(id) => go('detail', id)}
+          login={requireUser}
+          authenticated={isAuthenticated}
+          register={() => go('new')}
+        />
+      )}
+      {view === 'list' && (
+        <>
+          <View style={s.card}>
+            <Text style={s.title}>내가 먼저 알아본 사람</Text>
+            <Text style={s.body}>
+              출처가 있는 인물 정보를 모으고, 가상 PO로 거래해 보세요. 인증 전 적립분은 등록자가 아닌 본인에게
+              인증 승인 후 지급돼요.
+            </Text>
+            <Button label="최초 발견자와 기여 보상 보기  ›" onPress={() => go('hub', null)} />
+            <Field label="이름 또는 활동명 검색" value={query} onChange={setQuery} max={80} />
+            <Button primary label="인물 검색" onPress={() => go('list')} />
+          </View>
+          {directory.pages.map((p) => card(p))}
+          {!busy && !notice && !directory.pages.length && (
+            <View style={s.card}>
+              <Text style={s.body}>아직 일치하는 인물이 없어요.</Text>
+              <Button label="첫 인물 등록하기" onPress={() => go('new')} />
+            </View>
+          )}
+          {!!directory.mine.length && (
+            <View style={s.card}>
+              <Text style={s.title}>내 신청 내역</Text>
+              {directory.mine.map((r) => (
+                <View key={r.id} style={{ gap: 5 }}>
+                  <Text style={s.bold}>
+                    {r.data.name || r.data.pageName || ''} {kinds[r.kind]} · {statuses[r.state]}
+                  </Text>
+                  {r.state === 'pending' && r.data.challenge && (
+                    <Text selectable style={s.body}>
+                      본인 공식 계정 소개에 게시할 코드 · {r.data.challenge}
+                    </Text>
+                  )}
+                  {!!r.note && <Text style={s.hint}>{r.note}</Text>}
+                </View>
+              ))}
+            </View>
+          )}
+        </>
+      )}
+      {view === 'new' && editor(true)}
+      {view === 'mine' && portfolio && (
+        <>
+          <Text style={s.title}>인물 보유와 실현손익</Text>
+          <Text style={s.hint}>인물 적립분의 개별 지급 내역은 PO 지갑에서 확인하세요.</Text>
+          {!portfolio.positions.length && (
+            <Text style={s.body}>첫 구매를 마치면 여기에 보유 수량이 표시돼요.</Text>
+          )}
+          {portfolio.positions.map((p) =>
+            card(
+              p.page,
+              '보유 ' +
+                p.shares +
+                '주 · 판매 중 ' +
+                p.reserved +
+                '주 · 매입액 ' +
+                fmt(p.cost) +
+                ' PO · 실현손익 ' +
+                fmt(p.realized) +
+                ' PO',
+            ),
+          )}
+          {portfolio.bids?.map((b) => (
+            <View style={s.card} key={b.id}>
+              <Text>
+                {b.primarySale ? '발행' : '매수'} · {fmt(b.price)} PO × {b.remaining}주
+              </Text>
+              <Button
+                label="매수 예약 취소"
+                onPress={() => send('/' + b.pageId + '/cancel', { bidId: b.id }, 'mine')}
+              />
+            </View>
+          ))}
+          {portfolio.offers.map((o) => (
+            <View key={o.id} style={s.card}>
+              <Text style={s.bold}>
+                {portfolio.positions.find((x) => x.pageId === o.pageId)?.page.name} · {fmt(o.price)} PO ×{' '}
+                {o.remaining}주
+              </Text>
+              <Button
+                label="남은 판매 주문 취소"
+                onPress={() => send('/' + o.pageId + '/cancel', { offerId: o.id }, 'mine')}
+              />
+            </View>
+          ))}
+          {portfolio.owned.map((p) => card(p, '인증 계정 · 누적 지급 ' + fmt(p.paid) + ' PO'))}
+          <View style={s.card}>
+            <Text style={s.title}>최근 거래</Text>
+            {portfolio.entries.map((e, i) => (
+              <Text key={i} style={s.body}>
+                {day(e.createdAt)} {e.name} {tradeNames[e.kind]}{' '}
+                {e.kind === 'contribution' ? fmt(e.quantity) + '주' : fmt(e.amount) + ' PO'}
+              </Text>
+            ))}
+          </View>
+        </>
+      )}
+      {view === 'admin' && reviews && (
+        <>
+          <View style={s.card}>
+            <Stat label="누적 플랫폼 수수료" value={fmt(reviews.platform) + ' PO'} />
+            <Stat label="미인증 인물 적립액" value={fmt(reviews.escrow) + ' PO'} />
+          </View>
+          {!reviews.pending.length && <Text style={s.hint}>대기 중인 신청이 없어요.</Text>}
+          {reviews.pending.map((r) => (
+            <Moderation key={r.id} review={r} send={send} />
+          ))}
+          {reviews.paused.map((p) => (
+            <View style={s.card} key={p.id}>
+              <Text style={s.bold}>{p.name} · 중단됨</Text>
+              <Button
+                label="공개 및 거래 재개"
+                onPress={() => send('/' + p.id + '/state', { state: 'active' }, 'admin')}
+              />
+            </View>
+          ))}
+        </>
+      )}
+      {view === 'detail' && page && (
+        <>
+          <View style={s.card}>
+            <Text style={s.link}>
+              {page.job} · {page.verified ? '공식 인증' : '본인 미인증'}
+            </Text>
+            <Clay seed={page.name} size={62}/><Text style={s.title}>{page.name}</Text>
+            {mode === '마켓' && (
+              <>
+                <Text style={{ fontSize: 30, fontWeight: '800', color: '#152238' }}>
+                  {fmt(page.price)} PO
+                </Text>
+                <Text style={s.hint}>최근 재판매 체결가 · 거래 전 기본가 100 PO</Text>
+                {mode === '마켓' && <MarketClock detail={detail} />}
+                <Button label={page.verified ? '친구에게 공유' : '당사자에게 공유하기'} onPress={share} />
+                {!page.verified && (
+                  <Button label={'제가 ' + page.name + '입니다'} onPress={() => choose('인증·신고')} />
+                )}
+                <View style={s.row}>
+                  <Stat label="보유자" value={detail.holders + '명'} />
+                  <Stat
+                    label={page.verified ? '누적 인물 지급' : '인증 대기 적립'}
+                    value={fmt(page.verified ? page.paid : page.escrow) + ' PO'}
+                  />
+                </View>
+                <Text style={s.body} numberOfLines={3}>
+                  {page.bio}
+                </Text>
+              </>
+            )}
+          </View>
+          <View style={[s.row, { flexWrap: 'wrap' }]}>
+            {[
+              '마켓',
+              '성장 기록',
+              '공식소식',
+              '주주라운지',
+              '리워드',
+              ...(detail.owner ? ['스튜디오'] : []),
+              '인물 정보',
+              '편집 이력',
+              '인증·신고',
+            ].map((m) => (
+              <Pressable
+                key={m}
+                onPress={() => {
+                  choose(m);
+                  update({});
+                  tell('');
+                }}
+                style={{
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  paddingHorizontal: 6,
+                  flexGrow: 1,
+                  borderRadius: 13,
+                  backgroundColor: mode === m ? '#fff' : 'transparent',
+                }}
+              >
+                <Text
+                  style={{
+                    textAlign: 'center',
+                    fontWeight: '700',
+                    color: mode === m ? '#215dcd' : '#606f84',
+                  }}
+                >
+                  {m}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {mode === '마켓' && (
+            <>
+              <View style={s.card}>
+                <View style={s.row}>
+                  <Stat label="보유 수량" value={(position?.shares || 0) + '주'} />
+                  <Stat label="판매 가능" value={unreserved + '주'} />
+                  <Stat label="실현손익" value={fmt(position?.realized) + ' PO'} />
+                </View>
+                {!!position?.shares && (
+                  <Text style={s.hint}>
+                    평균 매입가 {fmt(position.cost / position.shares)} PO · 평가손익{' '}
+                    {fmt(position.shares * page.price - position.cost)} PO
+                  </Text>
+                )}
+              </View>
+              <Book
+                key={page.id + ':' + serial.current + detail.phase}
+                detail={detail}
+                send={send}
+                requireUser={requireUser}
+              />
+            </>
+          )}
+          {['공식소식', '주주라운지', '리워드', '스튜디오'].includes(mode) && (
+            <Studio
+              key={page.id + mode + detail.position?.shares}
+              mode={mode}
+              detail={detail}
+              requireUser={requireUser}
+            />
+          )}
+          {mode === '성장 기록' && (
+            <Growth
+              open={(id) => go('detail', id)}
+              key={page.id}
+              detail={detail}
+              busy={busy}
+              profile={(id) => go('hub', id)}
+              login={requireUser}
+              edit={() =>
+                requireUser(() => {
+                  choose('인물 정보');
+                  update({ ...page, edit: true });
+                })
+              }
+              submit={(data) => send('/' + page.id + '/review', data, 'list')}
+            />
+          )}
+          {mode === '인물 정보' &&
+            (form.edit ? (
+              editor(false)
+            ) : (
+              <View style={s.card}>
+                <Text style={s.title}>활동 이력과 작품</Text>
+                <Text selectable style={s.body}>
+                  {page.bio}
+                </Text>
+                <Link title="공식 채널" url={page.handle} />
+                <Wiki info={page} />
+                <Link title="출처" url={page.source} />
+                <Button
+                  label="문서 편집 제안"
+                  onPress={() => requireUser(() => update({ ...page, edit: true }))}
+                />
+              </View>
+            ))}
+          {mode === '편집 이력' &&
+            detail.history.map((h) => (
+              <View key={h.version} style={s.card}>
+                <Text style={s.hint}>
+                  {day(h.updatedAt)} · 버전 {h.version + 1}
+                </Text>
+                <Text style={s.bold}>
+                  {h.data.name} · {h.data.job}
+                </Text>
+                <Text style={s.body}>{h.data.bio}</Text>
+                <Wiki info={h.data} />
+                <Link title="출처" url={h.data.source} />
+              </View>
+            ))}
+          {mode === '인증·신고' && (
+            <View style={s.card}>
+              <Link title="공식 채널" url={page.handle} />
+              {!page.verified && (
+                <>
+                  <Text style={s.body}>
+                    본인이라면 신청 후 공식 계정에 인증 코드를 게시하세요. 심사가 끝나면 연결된 계정으로 인물
+                    적립분이 지급됩니다. 코드는 이 화면에서 직접 신청한 경우에만 게시하세요. 다른 사람이 보낸
+                    코드는 게시하지 마세요.
+                  </Text>
+                  <Button
+                    label="본인 인증 신청"
+                    primary
+                    onPress={() =>
+                      requireUser(() => send('/' + page.id + '/review', { kind: 'claim' }, 'list'))
+                    }
+                  />
+                </>
+              )}
+              {field('reason', '정정·비공개 요청 사유', 250, true)}
+              <Button
+                danger
+                label="신고 접수"
+                onPress={() =>
+                  requireUser(() =>
+                    send('/' + page.id + '/review', { kind: 'report', reason: form.reason }, 'list'),
+                  )
+                }
+              />
+              {directory.admin && (
+                <Button
+                  danger
+                  label="인물 페이지 및 거래 중단"
+                  onPress={() => send('/' + page.id + '/state', { state: 'paused' }, 'admin')}
+                />
+              )}
+            </View>
+          )}
+        </>
+      )}
+      <Text style={s.hint}>
+        HIPO 모의 거래 전용입니다. 실제 주식이나 수익 배분 권리를 제공하지 않으며 가상 PO는 현금으로 바꿀 수
+        없어요. 아래로 당기면 갱신됩니다.
+      </Text>
+    </ScrollView>
+  );
+}
+const s = StyleSheet.create({
+  page: { padding: 16, gap: 13, paddingBottom: 54, width: '100%', maxWidth: 680, alignSelf: 'center' },
+  card: { backgroundColor: '#fff', borderRadius: 21, padding: 19, gap: 14 },
+  row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
+  btn: {
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+    borderRadius: 13,
+    backgroundColor: '#e5efff',
+    flexGrow: 1,
+  },
+  primary: { backgroundColor: '#2366e8' },
+  title: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5, color: '#18283e' },
+  bold: { fontSize: 16, fontWeight: '700', color: '#253650' },
+  body: { fontSize: 15, lineHeight: 24, color: '#374960' },
+  hint: { fontSize: 13, lineHeight: 20, color: '#667992' },
+  link: { fontSize: 14, fontWeight: '700', color: '#2467db' },
+  input: { padding: 14, fontSize: 16, color: '#1a2b46', backgroundColor: '#f2f5fa', borderRadius: 12 },
+});

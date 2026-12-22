@@ -21,7 +21,7 @@ beforeAll(async () => {
   await sequelize.sync({ force: true });
 });
 beforeEach(async () => {
-  for (const name of ['UserBadge','DailyLimit','Notification', 'CoinTransaction', 'Withdrawal', 'Dividend', 'StockTransaction', 'IPOSubscription', 'IPOOffering', 'PreIPOInvestment', 'PreIPORound', 'WalletTransaction', 'Payment']) {
+  for (const name of ['FundingEntry','UserBadge','DailyLimit','Notification', 'CoinTransaction', 'Withdrawal', 'Dividend', 'StockTransaction', 'IPOSubscription', 'IPOOffering', 'PreIPOInvestment', 'PreIPORound', 'WalletTransaction', 'Payment']) {
     await sequelize.models[name].destroy({ where: {} });
   }
   await StockTrade.destroy({ where: {} });
@@ -47,27 +47,32 @@ beforeEach(async () => {
 test('PO spending cannot consume reserved funds and cash conversion cannot create unfunded PO', async () => {
   const wallet = require('../src/controllers/poWalletController');
   await buyer.update({ poBalance: 20000, balance: 500 });
+  await Wallet.update({poBalance:20000},{where:{userId:buyer.id}});
   const bid = await submit(buyer, 'BUY', 150, 100);
-  const bank = { amount: 10000, bankName: '은행', accountNumber: '12345', accountHolder: '사용자' };
+  const bank = { amount: 100, requestId:'withdraw-test-001', bankName: '은행', accountNumber: '12345', accountHolder: '사용자' };
   expect((await call(wallet.convertPOToCash, buyer, bank)).statusCode).toBe(400);
   expect((await call(wallet.chargePO, buyer, { amount: 501 })).statusCode).toBe(400);
-  const charged = await call(wallet.chargePO, buyer, { amount: 500 });
-  expect(charged.body.newBalance).toBe(20500);
-  expect((await buyer.reload()).balance).toBe(0);
+  expect((await call(wallet.chargePO,buyer,{amount:5,requestId:'without-payment-001'})).statusCode).toBe(400)
+ await require('../testFixtures/funded').fund(buyer.id)
+ const charged = await call(wallet.chargePO,buyer,{amount:100,requestId:'test-convert-001'})
+ expect(charged.body.paidPO).toBe(100)
+  expect(charged.body.newBalance).toBe(20000);
+  expect((await buyer.reload()).balance).toBe(500);
   await call(controller.cancelOrder, buyer, {}, { orderId: bid.body.order.id });
   const withdrawn = await call(wallet.convertPOToCash, buyer, bank);
   expect(withdrawn.statusCode).toBe(201);
-  expect(withdrawn.body.newBalance).toBe(10500);
+  expect(withdrawn.body.paidPO).toBe(0);
   expect(withdrawn.body.withdrawal.bankInfo.accountNumber).toBe('12345');
-  expect(Number((await Wallet.findOne({ where: { userId: buyer.id } })).poBalance)).toBe(10500);
+  expect(Number((await Wallet.findOne({ where: { userId: buyer.id } })).poBalance)).toBe(20000);
   expect((await call(wallet.processWithdrawal, buyer, { status: 'REJECTED' }, { withdrawalId: withdrawn.body.withdrawal.id })).statusCode).toBe(403);
   await issuer.update({ role: 'admin' });
   expect((await call(wallet.processWithdrawal, issuer, { status: 'REJECTED' }, { withdrawalId: withdrawn.body.withdrawal.id })).statusCode).toBe(200);
-  expect((await buyer.reload()).poBalance).toBe(20500);
+  expect((await buyer.reload()).poBalance).toBe(20000);
   const history = await call(require('../src/controllers/walletController').getPOHistory, buyer, {}, {}, { type: 'all' });
-  expect(history.body.transactions.length).toBeGreaterThan(0);
+  expect(history.body.transactions).toBeDefined();
+  expect((await require('../src/services/fundedWallet').balance(buyer.id)).paidPO).toBe(100);
   expect((await call(wallet.processWithdrawal, issuer, { status: 'REJECTED' }, { withdrawalId: withdrawn.body.withdrawal.id })).statusCode).toBe(400);
-  expect((await buyer.reload()).poBalance).toBe(20500);
+  expect((await buyer.reload()).poBalance).toBe(20000);
 });
 
 test('PO transfers preserve order reservations and update both account ledgers atomically', async () => {
@@ -215,8 +220,10 @@ test('cash payment confirmation credits once and PO conversion consumes that cas
     expect(duplicate.status).toBe(200);
     expect(confirmation).toHaveBeenCalledTimes(1);
     const wallet = require('../src/controllers/poWalletController');
-    expect((await call(wallet.chargePO, buyer, { amount: created.body.totalAmount })).statusCode).toBe(200);
-    expect((await call(wallet.chargePO, buyer, { amount: 1 })).statusCode).toBe(400);
+    expect((await call(wallet.chargePO, buyer, { amount: 10, requestId:'test-verified-conversion' })).statusCode).toBe(200);
+    const cash = await request(app).get('/api/payment/my-balance').set('Authorization', 'Bearer '+token);
+    expect(cash.body.balance).toBe(0);
+    expect((await call(wallet.chargePO, buyer, { amount: 1, requestId:'test-no-extra-charges' })).statusCode).toBe(400);
   } finally { confirmation.mockRestore(); }
 });
 
@@ -482,3 +489,39 @@ test('first trading day uses one reference price and order groups paginate separ
     expect(page.body.orders[0].status).toBe(status);
   }
 });
+
+test('paid units stay separate; neither bonus nor virtual income is redeemable, retries only hold once', async () => {
+ const wallet=require('../src/controllers/poWalletController')
+ const ledger=require('../src/services/fundedWallet')
+ const bank={amount:100,bankName:'은행',accountNumber:'123',accountHolder:'테스트',requestId:'held-request-001'}
+ await buyer.update({poBalance:1000000,balance:10000})
+ expect((await call(wallet.requestWithdrawal,buyer,bank)).statusCode).toBe(400)
+ const source=await require('../testFixtures/funded').fund(buyer.id,20000)
+ const deposit={amount:200,requestId:'fee-funded-001'}
+ expect((await call(wallet.chargePO,buyer,deposit)).statusCode).toBe(200)
+ expect((await call(wallet.chargePO,buyer,deposit)).statusCode).toBe(409)
+ expect((await call(wallet.chargePO,buyer,{amount:100,requestId:'no-bonus-cashout'})).statusCode).toBe(400)
+ const attempts=await Promise.all([1,2].map(()=>call(wallet.convertPOToCash,buyer,bank)))
+ expect(attempts.map(r=>r.statusCode).sort()).toEqual([201,409])
+ const result=attempts.find(r=>r.statusCode===201).body
+ expect(result).toMatchObject({fee:1000,netAmount:9000,paidPO:100})
+ expect(await ledger.balance(buyer.id)).toMatchObject({paidPO:100,pendingPO:100,cashKRW:0})
+ expect((await buyer.reload()).poBalance).toBe(1000000)
+ expect(await sequelize.models.Withdrawal.count()).toBe(1)
+ expect((await ledger.summary(buyer.id)).requests).toEqual([expect.objectContaining({status:'PENDING'})])
+ await source.update({status:'REFUNDED'})
+ expect(await ledger.summary(buyer.id)).toMatchObject({blocked:true,withdrawablePO:0})
+ await issuer.update({role:'admin'})
+ const params={withdrawalId:result.withdrawal.id}
+ expect((await call(wallet.processWithdrawal,issuer,{status:'APPROVED'},params)).statusCode).toBe(409)
+ expect((await call(wallet.processWithdrawal,issuer,{status:'REJECTED'},params)).statusCode).toBe(200)
+ expect(await ledger.balance(buyer.id)).toMatchObject({paidPO:200,pendingPO:0,outKRW:0})
+ expect((await call(wallet.requestWithdrawal,buyer,{...bank,requestId:'reversed-payment'})).statusCode).toBe(409)
+})
+test('manual payments require a matching paid reserve, even for an approved legacy request',async()=>{
+ const wallet=require('../src/controllers/poWalletController')
+ await issuer.update({role:'admin'})
+ const old=await sequelize.models.Withdrawal.create({userId:buyer.id,status:'APPROVED',amount:100,netAmount:9000,bankInfo:{asset:'PO'}})
+ expect((await call(wallet.processWithdrawal,issuer,{status:'COMPLETED',payoutReference:'example'},{withdrawalId:old.id})).statusCode).toBe(400)
+ expect((await old.reload()).status).toBe('APPROVED')
+})

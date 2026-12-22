@@ -12,7 +12,7 @@ import {
   Modal,
   TextInput,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { ipoOfferingAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -151,12 +151,12 @@ const IPODetailScreen = ({ navigation, route }) => {
 
   const getPhaseInfo = (phase) => {
     switch (phase) {
-      case 'upcoming': return { label: '청약 예정', color: '#3182F6' };
+      case 'upcoming': return { label: '청약 예정', color: '#2767ec' };
       case 'subscription': return { label: '청약 진행중', color: '#00C471' };
       case 'allocation': return { label: '배정 중', color: '#FF9800' };
       case 'listing': return { label: '상장 예정', color: '#9C27B0' };
-      case 'listed': return { label: '상장 완료', color: '#666' };
-      default: return { label: '대기', color: '#999' };
+      case 'listed': return { label: '상장 완료', color: '#53647b' };
+      default: return { label: '대기', color: '#718096' };
     }
   };
 
@@ -274,7 +274,7 @@ const IPODetailScreen = ({ navigation, route }) => {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>일정</Text>
           <View style={styles.scheduleItem}>
-            <View style={[styles.scheduleDot, { backgroundColor: '#3182F6' }]} />
+            <View style={[styles.scheduleDot, { backgroundColor: '#2767ec' }]} />
             <View style={styles.scheduleContent}>
               <Text style={styles.scheduleLabel}>청약 시작</Text>
               <Text style={styles.scheduleDate}>{formatDate(offering.subscriptionStartAt)}</Text>
@@ -334,7 +334,7 @@ const IPODetailScreen = ({ navigation, route }) => {
               {offering.mySubscription.allocatedShares > 0 && (
                 <View style={styles.mySubscriptionRow}>
                   <Text style={styles.mySubscriptionLabel}>배정 수량</Text>
-                  <Text style={[styles.mySubscriptionValue, { color: '#3182F6' }]}>
+                  <Text style={[styles.mySubscriptionValue, { color: '#2767ec' }]}>
                     {formatNumber(offering.mySubscription.allocatedShares)}주
                   </Text>
                 </View>
@@ -428,7 +428,7 @@ const IPODetailScreen = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -443,7 +443,7 @@ const styles = StyleSheet.create({
   errorText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#999',
+    color: '#718096',
   },
   header: {
     flexDirection: 'row',
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
   },
   issuerBio: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 16,
@@ -498,7 +498,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   countdownCard: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     borderRadius: 16,
     padding: 20,
     alignItems: 'center',
@@ -528,7 +528,7 @@ const styles = StyleSheet.create({
   },
   competitionLabel: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
   competitionRate: {
     fontSize: 36,
@@ -551,7 +551,7 @@ const styles = StyleSheet.create({
   },
   competitionStat: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   section: {
     backgroundColor: '#fff',
@@ -571,13 +571,13 @@ const styles = StyleSheet.create({
   },
   infoItem: {
     width: '47%',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
     padding: 14,
     borderRadius: 10,
   },
   infoLabel: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 6,
   },
   infoValue: {
@@ -604,15 +604,15 @@ const styles = StyleSheet.create({
   },
   scheduleLabel: {
     fontSize: 15,
-    color: '#333',
+    color: '#243248',
   },
   scheduleDate: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   descriptionText: {
     fontSize: 15,
-    color: '#333',
+    color: '#243248',
     lineHeight: 24,
   },
   mySubscriptionCard: {
@@ -639,13 +639,13 @@ const styles = StyleSheet.create({
   },
   mySubscriptionLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   mySubscriptionValue: {
     fontSize: 14,
     fontWeight: '600',
   },
-  cancelButton: {
+  cancelButton: { minHeight: 44, justifyContent: 'center',
     backgroundColor: '#fff',
     padding: 14,
     borderRadius: 10,
@@ -667,8 +667,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#f0f0f0',
   },
-  subscribeButton: {
-    backgroundColor: '#3182F6',
+  subscribeButton: { minHeight: 44, justifyContent: 'center',
+    backgroundColor: '#2767ec',
     padding: 18,
     borderRadius: 12,
     alignItems: 'center',
@@ -696,7 +696,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   modalInfo: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
     borderRadius: 10,
     padding: 14,
     marginBottom: 20,
@@ -708,7 +708,7 @@ const styles = StyleSheet.create({
   },
   modalInfoLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   modalInfoValue: {
     fontSize: 14,
@@ -739,19 +739,19 @@ const styles = StyleSheet.create({
   },
   depositLabel: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 4,
   },
   depositValue: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#3182F6',
+    color: '#2767ec',
   },
   modalButtons: {
     flexDirection: 'row',
     gap: 12,
   },
-  modalCancelButton: {
+  modalCancelButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     backgroundColor: '#f0f0f0',
     padding: 16,
@@ -760,11 +760,11 @@ const styles = StyleSheet.create({
   },
   modalCancelButtonText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
-  modalConfirmButton: {
+  modalConfirmButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 16,
     borderRadius: 10,
     alignItems: 'center',

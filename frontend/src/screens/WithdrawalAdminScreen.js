@@ -45,7 +45,7 @@ export default function WithdrawalAdminScreen() {
     if (Platform.OS === 'web') { if (window.confirm(message)) await run(); }
     else Alert.alert('환전 처리', message, [{ text: '취소', style: 'cancel' }, { text: '확인', onPress: run }]);
   };
-  const button = (label, action, disabled = false) => <Pressable disabled={disabled || busy} onPress={action} style={{ backgroundColor: '#2F6BFF', padding: 12, borderRadius: 10, marginTop: 10, opacity: disabled || busy ? 0.4 : 1 }}><Text style={{ color: 'white', textAlign: 'center', fontWeight: '700' }}>{label}</Text></Pressable>;
+  const button = (label, action, disabled = false) => <Pressable disabled={disabled || busy} onPress={action} style={{ backgroundColor: '#2767ec', padding: 12, borderRadius: 10, marginTop: 10, opacity: disabled || busy ? 0.4 : 1 }}><Text style={{ color: 'white', textAlign: 'center', fontWeight: '700' }}>{label}</Text></Pressable>;
   return <ScrollView contentContainerStyle={{ padding: 22, gap: 16, maxWidth: 700, width: '100%', alignSelf: 'center' }}>
     <Text style={{ fontSize: 24, fontWeight: '800' }}>환전 지급 관리</Text>
     <Text>승인한 신청은 수취인 인증 후 자동 지급을 요청하거나, 직접 은행에서 이체한 뒤 확인 번호를 기록할 수 있습니다.</Text>
@@ -74,9 +74,10 @@ export default function WithdrawalAdminScreen() {
         </>}
       </View>}
       {item.status === 'PROCESSING' && item.bankInfo?.payout && button('은행 지급 결과 조회', () => runPayout(item, 'reconcile'))}
-      {['PENDING', 'APPROVED'].includes(item.status) && <TextInput value={reference[item.id] || ''} onChangeText={text => setReference(v => ({ ...v, [item.id]: text }))} placeholder={item.status === 'APPROVED' ? '은행 이체 확인 번호 (필수)' : '거절 사유 (거절 시)'} style={{ borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 8, padding: 12, marginTop: 12 }} />}
+      {['PENDING', 'APPROVED'].includes(item.status) && <TextInput value={reference[item.id] || ''} onChangeText={text => setReference(v => ({ ...v, [item.id]: text }))} placeholder={item.status === 'APPROVED' ? '은행 이체 확인 번호 또는 미송금 거절 사유' : '거절 사유 (거절 시)'} style={{ borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 8, padding: 12, marginTop: 12 }} />}
       {item.status === 'PENDING' && <>{button('승인', () => process(item, 'APPROVED'))}{button('거절·PO 반환', () => process(item, 'REJECTED'))}</>}
-      {item.status === 'APPROVED' && button('실제 은행 지급 확인', () => process(item, 'COMPLETED'), !reference[item.id]?.trim())}
+      {item.status === 'APPROVED' && !item.bankInfo?.payout && button('미송금 확인 후 거절·PO 반환', () => process(item, 'REJECTED'), !reference[item.id]?.trim())}
+      {item.status === 'APPROVED' && !item.bankInfo?.payout && button('실제 은행 지급 확인', () => process(item, 'COMPLETED'), !reference[item.id]?.trim())}
     </View>)}
     {!loading && !error && !items.length && <Text>환전 신청이 없습니다.</Text>}
     {button('새로고침', load, loading)}

@@ -89,13 +89,6 @@ export const getPriceHistory = async (stockId, timeframe = '1d', limit = 100) =>
   return response.data;
 };
 
-/**
- * 데모용 가격 히스토리 생성
- */
-export const generateDemoHistory = async (stockId, days = 90) => {
-  const response = await api.post(`/stocks/${stockId}/generate-demo-history`, { days });
-  return response.data;
-};
 
 /**
  * 시장 전체 차트 데이터 조회

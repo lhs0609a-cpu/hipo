@@ -13,9 +13,9 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
-import api from '../services/api';
+import api, { bookmarkAPI } from '../services/api';
 import { COLORS } from '../constants/colors';
 
 export default function PostDetailScreen({ route, navigation }) {
@@ -183,7 +183,12 @@ export default function PostDetailScreen({ route, navigation }) {
               <Ionicons name="chatbubble-outline" size={24} color={COLORS.textSecondary} />
               <Text style={styles.actionText}>{post.commentsCount || 0}</Text>
             </View>
-            <TouchableOpacity style={styles.actionButton}>
+            <TouchableOpacity style={styles.actionButton} onPress={async()=>{
+              try {
+                const {data}=await bookmarkAPI.toggle(postId);
+                setPost(prev=>({...prev,isBookmarked:data.isBookmarked}));
+              } catch {Alert.alert('북마크 변경 실패');}
+            }}>
               <Ionicons
                 name={post.isBookmarked ? 'bookmark' : 'bookmark-outline'}
                 size={24}
@@ -384,7 +389,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   commentDate: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.textMuted,
     marginTop: 4,
   },

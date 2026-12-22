@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>HIPO · 인물 사전과 성장 기록</title>
+    <meta
+      name="description"
+      content="새로운 창작자를 발견하고 출처가 있는 활동 기록을 함께 쌓아 보세요. HIPO 인물 사전과 가상 PO 마켓."
+    />
+    <meta name="theme-color" content="#f7f8fc" />
+    <link rel="stylesheet" href="/discovery.css" />
+    <link rel="stylesheet" href="/market.css" />
+    <link rel="stylesheet" href="/records.css" />
+    <script src="/priceGrid.js" defer></script>
+    <script src="/intervals.js" defer></script>
+    <script src="/candles.js" defer></script>
+    <script src="/market.js" defer></script>
+    <script src="/directory.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="shell nav">
+        <a class="brand" href="/" aria-label="HIPO 홈">HIPO<span>✦</span></a>
+        <nav>
+          <a href="/#quotes">시세</a> <a href="/">인물 사전</a><a href="/app?target=hub">발견·기여</a
+          ><a href="/app">모의 마켓</a>
+        </nav>
+        <a id="account" href="/app?target=login&return=home">로그인</a
+        ><a class="btn" href="/write">＋ 인물 작성</a>
+      </div>
+    </header>
+    <main class="shell">
+      <section id="directory">
+        <div class="hero">
+          <div class="lead">
+            <b class="eyebrow">HIPO DISCOVERY</b>
+            <h1>내가 먼저 <br />알아본 사람<span>.</span></h1>
+            <p>새로운 인물을 발견하고, 첫 무대부터 오늘까지 함께 기록해요.</p>
+            <form id="search" role="search">
+              <input
+                aria-label="인물 검색"
+                type="search"
+                autocomplete="off"
+                placeholder="인물과 종목 검색"
+                maxlength="80"
+              /><button aria-label="검색">
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.3"
+                >
+                  <circle cx="10" cy="10" r="7" />
+                  <path d="m15 15 6 6" />
+                </svg>
+              </button>
+            </form>
+          </div>
+          <img class="art" src="/clay/hero.png" alt="" fetchpriority="high" />
+        </div>
+        <nav class="shortcuts" aria-label="바로가기">
+          <a href="/write"
+            ><img alt="" src="/clay/write.png" /><span>인물 작성<small>새로운 인물 소개하기</small></span></a
+          >
+          <a href="/app?target=hub"
+            ><img alt="" src="/clay/trophy.png" /><span>발견자 랭킹<small>기여 기록과 보상</small></span></a
+          >
+          <a href="/#quotes"
+            ><img alt="" src="/clay/chart.png" /><span>모의 마켓<small>관심 인물의 주가</small></span></a
+          >
+          <a href="/app?target=people"
+            ><img alt="" src="/clay/people.png" /><span>내 활동<small>등록과 편집 내역</small></span></a
+          >
+        </nav>
+        <!-- HIPO_RECORDS -->
+        <section id="quotes" class="paper"></section>
+        <div class="columns">
+          <section>
+            <div class="section-head">
+              <h2 id="resultTitle">최근 업데이트</h2>
+              <a href="/app?target=people">인물 마켓 ↗</a>
+            </div>
+            <div id="results" aria-live="polite">인물을 불러오고 있어요.</div>
+          </section>
+          <aside>
+            <img class="guideArt" src="/clay/face4.png" alt="" />
+            <h2>처음 발견했다면</h2>
+            <ol>
+              <li>공식 채널과 활동 출처를 확인해요.</li>
+              <li>직접 쓴 소개와 대표 활동을 올려요.</li>
+              <li>심사를 통과하면 발견자로 기록돼요.</li>
+            </ol>
+            <a class="sub" href="/app?target=hub">기여 보상과 발견자 랭킹 보기 →</a>
+          </aside>
+        </div>
+      </section>
+      <section id="editor" hidden>
+        <div class="top">
+          <a href="/">← 인물 사전</a>
+          <img class="editArt" src="/clay/write.png" alt="" />
+          <h1 id="editTitle">새 인물 작성</h1>
+          <p>공개 활동을 하는 성인만 등록할 수 있어요. 사생활이나 연락처는 적지 마세요.</p>
+        </div>
+        <div class="columns">
+          <form id="document">
+            <section class="paper">
+              <h2>기본 정보</h2>
+              <div id="fields"></div>
+              <details>
+                <summary>활동 이력과 관련 인물 추가</summary>
+                <div id="extra"></div>
+              </details>
+            </section>
+            <p id="draft" role="status"></p>
+          </form>
+          <aside class="preview">
+            <img class="guideArt" src="/clay/face3.png" alt="" /><b class="eyebrow">문서 미리보기</b>
+            <h2 id="previewName">이름 또는 활동명</h2>
+            <strong id="job"></strong>
+            <p id="bio">소개를 입력하면 여기에 표시됩니다.</p>
+            <div id="more"></div>
+            <hr />
+            <p>심사 후 작성자 닉네임과 기여 기록이 공개됩니다. 승인 전에는 검색 결과에 표시되지 않아요.</p>
+            <button class="btn" type="submit" form="document" id="submit">등록 심사 요청</button
+            ><a id="signup" class="sub" href="/app?target=register&return=write">처음이라면 회원가입</a>
+            <p id="feedback" role="status"></p>
+          </aside>
+        </div>
+      </section>
+      <section id="profile" hidden></section>
+    </main>
+    <footer class="shell">HIPO　·　가상 PO와 모의 주식은 현금으로 교환할 수 없습니다.</footer>
+    <div class="mobile">
+      <a href="/"><img alt="" src="/clay/home.png" />사전</a
+      ><a href="/app?target=hub"><img alt="" src="/clay/trophy.png" />발견·기여</a
+      ><a href="/write"><img alt="" src="/clay/write.png" />작성</a
+      ><a href="/app"><img alt="" src="/clay/chart.png" />모의 마켓</a>
+    </div>
+  </body>
+</html>

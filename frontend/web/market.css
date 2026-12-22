@@ -1,0 +1,596 @@
+#quotes,
+.market {
+  margin: 26px 0 34px;
+  font-variant-numeric: tabular-nums;
+  --red: #df4054;
+  --blue: #2464df;
+}
+.market > *,
+#quotes,
+.market section {
+  scroll-margin-top: 88px;
+}
+.market small,
+#quotes small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: #647590;
+}
+#quotes .rise,
+.market .rise {
+  color: var(--red);
+}
+#quotes .fall,
+.market .fall {
+  color: var(--blue);
+}
+.market .flat {
+  color: #53617b;
+}
+.spread,
+.marketHead,
+.ticker,
+.ticklink,
+#identity,
+.author,
+.tools,
+.marketNav,
+.switcher {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.spread,
+.marketHead {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.switcher,
+.tools {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.chip,
+.plain,
+.watch {
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 650;
+  border-radius: 12px;
+  background: #f1f5fb;
+  color: #52617a;
+}
+.chip[aria-pressed='true'],
+.chip:hover {
+  background: #e2edff;
+  color: #174fce;
+}
+.watch {
+  font-size: 25px;
+  color: #889ab6;
+  background: transparent;
+  padding: 4px;
+}
+.watch[aria-pressed='true'] {
+  color: #f6a91e;
+}
+#filters,
+#range,
+#sidePick {
+  margin: 16px 0;
+}
+.ticker {
+  border-top: 1px solid #edf1fa;
+  gap: 6px;
+}
+.ticker:hover {
+  background: #f8faff;
+}
+.ticklink {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 50px 1fr 1fr 130px 16px;
+  padding: 11px 0;
+}
+.ticklink .avatar {
+  width: 46px;
+}
+.tickprice,
+.wide,
+#last {
+  text-align: right;
+}
+.wide,
+.back {
+  font-size: 14px;
+  color: #50658b;
+}
+.muted {
+  font-size: 14px;
+  padding: 20px 0;
+  text-align: center;
+}
+.marketHead {
+  margin: 20px 0 12px;
+}
+#identity h1 {
+  font-size: 30px;
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#identity {
+  min-width: 0;
+}
+#identity .avatar {
+  width: 70px;
+}
+#last strong {
+  font-size: 30px;
+  margin-right: 12px;
+  letter-spacing: -1px;
+}
+#phase,
+#funds,
+#notice,
+#orderStatus {
+  font-size: 14px;
+  color: #415e8b;
+  font-weight: 650;
+}
+#phase {
+  background: #e7eeff;
+  border-radius: 12px;
+  padding: 7px 12px;
+}
+.marketNav {
+  gap: 26px;
+  margin: 18px 0;
+  overflow: auto;
+  white-space: nowrap;
+  border-bottom: 1px solid #dbe3f0;
+  padding: 12px 0;
+  font-weight: 700;
+}
+.marketGrid,
+.communityGrid,
+.books {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 32%);
+  align-items: start;
+  gap: 20px;
+}
+.stack {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.books {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.market .paper {
+  min-width: 0;
+  padding: 24px;
+}
+#graph .switcher {
+  flex-wrap: nowrap;
+}
+#plot {
+  min-height: 317px;
+  padding: 0 0 12px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#plot canvas {
+  width: 100%;
+  height: 278px;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.readout {
+  text-align: left;
+  color: #40567a;
+  font-size: 13px;
+  min-height: 24px;
+  word-spacing: 2px;
+}
+.books small,
+#funds {
+  margin: 8px 0 12px;
+}
+.level {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  text-align: right;
+  align-items: center;
+  width: 100%;
+  font-size: 14px;
+  padding: 8px;
+  border-radius: 6px;
+  background: none;
+}
+.level small {
+  margin: 0;
+  text-align: left;
+  font-size: 12px;
+}
+.level.rise {
+  background: linear-gradient(90deg, #fff0f1 var(--fill), #fffbfb 0);
+}
+.level.fall {
+  background: linear-gradient(90deg, #e6efff var(--fill), #f8fbff 0);
+}
+button.level:hover {
+  outline: 1px solid;
+}
+#ticket {
+  position: sticky;
+  top: 92px;
+}
+#order label {
+  margin: 13px 0;
+  font-size: 14px;
+}
+#order input {
+  font-size: 18px;
+  text-align: right;
+  padding: 10px 14px;
+}
+#order .btn {
+  width: 100%;
+  margin-top: 16px;
+}
+#total {
+  display: block;
+  margin: 20px 0 6px;
+}
+#order .buy {
+  background: #df4054;
+}
+#order .sell {
+  background: #205bcb;
+}
+#pending .spread {
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.communityGrid,
+#about {
+  margin-top: 20px;
+}
+#about > h2 {
+  margin: 22px 0 12px;
+}
+#compose textarea {
+  min-height: 100px;
+  font-size: 16px;
+  margin: 16px 0 6px;
+}
+#compose .spread small {
+  flex: 1;
+  min-width: 120px;
+}
+#reply {
+  margin-top: 8px;
+}
+.thread {
+  border-top: 1px solid #e7edf6;
+  padding: 18px 0;
+}
+.thread p {
+  font-size: 15px;
+  color: #293b5a;
+}
+.author .avatar {
+  width: 35px;
+}
+.author small {
+  margin-left: auto;
+}
+.plain {
+  background: none;
+  padding: 7px 5px;
+  font-size: 13px;
+}
+.plain:hover {
+  color: #154fd1;
+}
+.nested {
+  background: #f5f8ff;
+  border-radius: 16px;
+  padding: 14px;
+  margin: 10px 0 0 25px;
+}
+#posts h2 {
+  margin-bottom: 16px;
+}
+@media (max-width: 900px) {
+  .marketGrid,
+  .communityGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #ticket {
+    position: static;
+  }
+  .marketNav {
+    gap: 18px;
+    font-size: 14px;
+  }
+  .market .paper,
+  #quotes {
+    padding: 17px;
+  }
+  .marketHead {
+    gap: 3px;
+  }
+  #identity h1,
+  #last strong {
+    font-size: 25px;
+  }
+  #identity .avatar {
+    width: 51px;
+  }
+  #last small {
+    display: inline;
+    margin-left: 10px;
+  }
+  #last {
+    text-align: left;
+  }
+  .ticklink {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 7px;
+  }
+  .ticklink .avatar {
+    width: 34px;
+  }
+  .ticklink .wide,
+  .ticklink > span:last-child {
+    display: none;
+  }
+  #quotes .chip,
+  .market .chip {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+  .ticklink strong {
+    font-size: 15px;
+  }
+  #quotes small,
+  .market small {
+    font-size: 12px;
+  }
+  .books {
+    gap: 14px;
+  }
+}
+@media (max-width: 580px) {
+  .books {
+    grid-template-columns: 1fr;
+  }
+  #quotes .switcher {
+    gap: 2px;
+  }
+  #quotes .chip,
+  .market .chip {
+    padding: 8px;
+  }
+  #last small {
+    display: block;
+    margin: 0;
+  }
+  #quotes .watch {
+    font-size: 20px;
+  }
+  .nested {
+    margin-left: 8px;
+  }
+  .readout {
+    min-height: 40px;
+  }
+}
+
+#summaryStats:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: #f6f8fc;
+  border-radius: 14px;
+  padding: 10px 6px;
+  text-align: center;
+  margin-bottom: 12px;
+}
+#summaryStats b {
+  font-size: 14px;
+}
+#summaryStats div:nth-child(2) {
+  color: var(--red);
+}
+#summaryStats div:nth-child(3) {
+  color: var(--blue);
+}
+
+#summaryStats b.rise {
+  color: var(--red);
+}
+#summaryStats b.fall {
+  color: var(--blue);
+}
+.midPrice {
+  display: block;
+  padding: 9px;
+  text-align: center;
+  background: #edf3ff;
+  color: #203966;
+  border-radius: 9px;
+  margin: 5px 0;
+}
+.level.vacant span,
+.level.vacant small {
+  color: #77849a;
+}
+.level.vacant b {
+  font-weight: 500;
+}
+#book .level {
+  margin-bottom: 2px;
+}
+
+#graph .spread {
+  gap: 8px;
+}
+#graph #range {
+  margin: 12px 0;
+}
+.intervalRow,
+.dateRow,
+.quick,
+.studies,
+.chartControls,
+.ohlc,
+.maRead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.intervalRow,
+.dateRow,
+.studies {
+  margin-top: 9px;
+}
+.intervalRow select,
+.dateRow input {
+  font: inherit;
+  font-size: 14px;
+  min-width: 0;
+  color: #243b60;
+  padding: 7px 8px;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid #dde5f2;
+}
+.intervalRow select.active {
+  border-color: #769dff;
+  background: #edf4ff;
+  color: #184fcd;
+  font-weight: 700;
+}
+.dateRow input {
+  width: 148px;
+  max-width: 43%;
+  min-height: 39px;
+}
+.quick .plain {
+  padding: 7px 9px;
+}
+.study {
+  font: inherit;
+  font-size: 13px;
+  background: #f7f9fc;
+  border-radius: 8px;
+  padding: 5px 8px;
+  color: #7b8da7;
+}
+.study[aria-pressed='true'] {
+  color: var(--ink, #245dd3);
+  background: white;
+  box-shadow: inset 0 0 0 1px currentColor;
+  font-weight: 700;
+}
+#plot .ohlc,
+#plot .maRead {
+  justify-content: flex-start;
+  gap: 4px 10px;
+  line-height: 1.35;
+  font-size: 13px;
+  min-height: 23px;
+  text-align: left;
+}
+#plot .maRead {
+  font-size: 12px;
+}
+#plot {
+  margin-top: 12px;
+}
+#plot canvas {
+  user-select: none;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.chartControls {
+  justify-content: center;
+  margin-top: 10px;
+}
+.chartControls button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.chartStatus {
+  color: #b84b37;
+  font-size: 13px;
+}
+.chartOpen {
+  overflow: hidden;
+}
+#graph.expanded {
+  position: fixed;
+  inset: 0;
+  border-radius: 0;
+  z-index: 20;
+  background: white;
+  overflow: auto;
+  padding: 18px max(16px, 5vw) calc(22px + env(safe-area-inset-bottom));
+}
+#summaryStats:not(:empty) {
+  gap: 5px;
+}
+#graph select {
+  max-width: 115px;
+}
+@media (max-width: 600px) {
+  #graph.paper {
+    padding: 14px 12px;
+  }
+  #graph .chip,
+  #graph .plain {
+    font-size: 12px;
+    padding: 7px;
+  }
+  #graph .switcher,
+  .intervalRow,
+  .quick,
+  .studies,
+  .chartControls {
+    gap: 4px;
+  }
+  #graph .intervalRow select {
+    padding: 6px 3px;
+    font-size: 13px;
+  }
+  .dateRow input {
+    flex: 1;
+    padding: 6px 2px;
+    font-size: 12px;
+  }
+  .study {
+    font-size: 12px;
+    padding: 5px;
+  }
+  #plot .ohlc {
+    min-height: 54px;
+    font-size: 12px;
+    align-content: center;
+  }
+  #plot .maRead {
+    min-height: 20px;
+  }
+  #graph .studies small {
+    width: 100%;
+  }
+  #graph.expanded {
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+}

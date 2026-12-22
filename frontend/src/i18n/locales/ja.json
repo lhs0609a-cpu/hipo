@@ -21,7 +21,6 @@
     "send": "送信",
     "submit": "提出"
   },
-
   "auth": {
     "login": "ログイン",
     "logout": "ログアウト",
@@ -39,7 +38,6 @@
     "invalidEmail": "無効なメールアドレスです",
     "weakPassword": "パスワードが弱すぎます"
   },
-
   "navigation": {
     "home": "ホーム",
     "community": "コミュニティ",
@@ -48,7 +46,6 @@
     "settings": "設定",
     "notifications": "通知"
   },
-
   "home": {
     "title": "HIPO",
     "quickActions": "クイックアクション",
@@ -67,7 +64,6 @@
     "profitRate": "収益率",
     "todayDividend": "今日の配当"
   },
-
   "stock": {
     "buy": "買う",
     "sell": "売る",
@@ -99,7 +95,6 @@
     "enterQuantity": "数量を入力してください",
     "enterPrice": "価格を入力してください"
   },
-
   "trading": {
     "myPortfolio": "マイポートフォリオ",
     "transactions": "取引履歴",
@@ -118,7 +113,6 @@
     "stopLoss": "損切り",
     "takeProfit": "利確"
   },
-
   "community": {
     "feed": "フィード",
     "post": "投稿",
@@ -146,7 +140,6 @@
     "shareholdersOnly": "株主のみ",
     "minShares": "最小株式数"
   },
-
   "messages": {
     "messages": "メッセージ",
     "newMessage": "新しいメッセージ",
@@ -161,7 +154,6 @@
     "offline": "オフライン",
     "typing": "入力中..."
   },
-
   "profile": {
     "myProfile": "マイプロフィール",
     "editProfile": "プロフィール編集",
@@ -183,7 +175,6 @@
     "winRate": "勝率",
     "bestReturn": "最高収益率"
   },
-
   "wallet": {
     "wallet": "ウォレット",
     "balance": "残高",
@@ -203,7 +194,6 @@
     "minimumCharge": "最小入金額",
     "maximumCharge": "最大入金額"
   },
-
   "notifications": {
     "notifications": "通知",
     "noNotifications": "通知がありません",
@@ -223,7 +213,6 @@
     "dividendReceived": "配当受領",
     "tradeCompleted": "取引完了"
   },
-
   "settings": {
     "settings": "設定",
     "account": "アカウント",
@@ -247,9 +236,10 @@
     "help": "ヘルプ",
     "contactUs": "お問い合わせ",
     "about": "情報",
-    "version": "バージョン"
+    "version": "バージョン",
+    "selectLanguage": "言語を選択",
+    "languageChangeNote": "選択した言語がアプリに適用されます。"
   },
-
   "errors": {
     "networkError": "ネットワークエラーが発生しました",
     "serverError": "サーバーエラーが発生しました",
@@ -260,7 +250,6 @@
     "tryAgain": "もう一度お試しください",
     "contactSupport": "サポートにお問い合わせください"
   },
-
   "success": {
     "saved": "保存されました",
     "updated": "更新されました",
@@ -269,7 +258,6 @@
     "sent": "送信されました",
     "completed": "完了しました"
   },
-
   "empty": {
     "noData": "データがありません",
     "noResults": "検索結果がありません",

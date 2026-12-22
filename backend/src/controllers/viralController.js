@@ -312,7 +312,7 @@ exports.getMyReferrals = async (req, res) => {
 
 // 출석 체크
 exports.checkIn = async (req, res) => {
-  const t = await sequelize.transaction();
+  const t = await require('../services/tradingTransaction')();
 
   try {
     const userId = req.user.id;
@@ -320,7 +320,7 @@ exports.checkIn = async (req, res) => {
 
     // 오늘 이미 출석했는지 확인
     const existingAttendance = await Attendance.findOne({
-      where: { userId, checkInDate: today }
+      where: { userId, checkInDate: today }, transaction:t
     });
 
     if (existingAttendance) {
@@ -337,7 +337,7 @@ exports.checkIn = async (req, res) => {
     const yesterdayStr = yesterday.toISOString().split('T')[0];
 
     const yesterdayAttendance = await Attendance.findOne({
-      where: { userId, checkInDate: yesterdayStr }
+      where: { userId, checkInDate: yesterdayStr }, transaction:t
     });
 
     const streakCount = yesterdayAttendance ? yesterdayAttendance.streakCount + 1 : 1;
@@ -365,15 +365,20 @@ exports.checkIn = async (req, res) => {
       weeklyMilestone
     }, { transaction: t });
 
-    // PO 지급
-    const user = await User.findByPk(userId);
-    user.poBalance += totalReward;
-    await user.save({ transaction: t });
+    await require('../services/poAccountService').changeBalance(userId,totalReward,t,{
+      source:'ATTENDANCE',description:'출석 체크 보상'
+    });
+    const [mission] = await require('../models').DailyMission.findOrCreate({
+      where:{userId,date:today}, transaction:t
+    });
+    await mission.update({loginCompleted:true,allCompleted:!!(mission.postCompleted &&
+      mission.commentCompleted && mission.stockPurchaseCompleted && mission.referralCompleted)}, {transaction:t});
 
     await t.commit();
 
     res.json({
       success: true,
+      mission, reward:{type:'PO',amount:totalReward},
       message: weeklyMilestone
         ? `🎉 7일 연속 출석! ${totalReward} PO 지급!`
         : `출석 완료! ${reward} PO 지급!`,
@@ -494,8 +499,8 @@ exports.getFriendRanking = async (req, res) => {
       let currentValue = 0;
 
       holdings.forEach(h => {
-        totalInvested += h.averagePrice * h.quantity;
-        currentValue += (h.stock?.currentPrice || 0) * h.quantity;
+        totalInvested += h.averagePrice * h.shares;
+        currentValue += (h.stock?.sharePrice || 0) * h.shares;
       });
 
       const profitPercent = totalInvested > 0
@@ -607,22 +612,22 @@ exports.getShareCard = async (req, res) => {
     const stock = user.issuedStock;
 
     // 주가 변동 계산
-    const priceChange = stock.previousPrice
-      ? ((stock.currentPrice - stock.previousPrice) / stock.previousPrice * 100).toFixed(2)
+    const priceChange = stock.previousClose
+      ? ((stock.sharePrice - stock.previousClose) / stock.previousClose * 100).toFixed(2)
       : 0;
 
     const shareData = {
       username: user.username,
       profileImage: user.profileImage,
-      currentPrice: stock.currentPrice,
+      currentPrice: stock.sharePrice,
       priceChange: parseFloat(priceChange),
-      marketCap: stock.currentPrice * stock.totalShares,
-      holders: stock.holderCount || 0,
+      marketCap: stock.sharePrice * stock.totalShares,
+      holders: stock.shareholderCount || 0,
       tier: stock.tier || 'BRONZE'
     };
 
     // 공유 메시지
-    const shareMessage = `${user.username}의 주식이 현재 ${stock.currentPrice.toLocaleString()} PO! ${priceChange >= 0 ? '📈' : '📉'} ${Math.abs(priceChange)}% 변동! HIPO에서 확인하세요!`;
+    const shareMessage = `${user.username}의 주식이 현재 ${stock.sharePrice.toLocaleString()} PO! ${priceChange >= 0 ? '📈' : '📉'} ${Math.abs(priceChange)}% 변동! HIPO에서 확인하세요!`;
 
     res.json({
       shareData,

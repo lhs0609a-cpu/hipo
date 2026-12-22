@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
   conversationCard: {
     backgroundColor: COLORS.surface,
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 18,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
   },
   unreadText: {
     color: '#fff',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: 'bold',
   },
   emptyContainer: {

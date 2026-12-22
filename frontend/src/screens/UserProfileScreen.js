@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
 import { COLORS } from '../constants/colors';
@@ -157,9 +157,7 @@ export default function UserProfileScreen({ route, navigation }) {
           <Ionicons name="arrow-back" size={24} color={COLORS.white} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>@{user.username}</Text>
-        <TouchableOpacity>
-          <Ionicons name="ellipsis-horizontal" size={24} color={COLORS.white} />
-        </TouchableOpacity>
+        <View style={{width:24}}/>
       </View>
 
       <ScrollView style={styles.scrollView}>
@@ -175,18 +173,18 @@ export default function UserProfileScreen({ route, navigation }) {
 
           {/* Stats */}
           <View style={styles.statsContainer}>
-            <TouchableOpacity style={styles.statItem}>
+            <View style={styles.statItem}>
               <Text style={styles.statNumber}>{user.postsCount || 0}</Text>
               <Text style={styles.statLabel}>포스트</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.statItem}>
+            </View>
+            <View style={styles.statItem}>
               <Text style={styles.statNumber}>{user.followersCount || 0}</Text>
               <Text style={styles.statLabel}>팔로워</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.statItem}>
+            </View>
+            <View style={styles.statItem}>
               <Text style={styles.statNumber}>{user.followingCount || 0}</Text>
               <Text style={styles.statLabel}>팔로잉</Text>
-            </TouchableOpacity>
+            </View>
           </View>
 
           {/* Action Buttons */}
@@ -494,7 +492,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 4,
   },
-  buyButton: {
+  buyButton: { minHeight: 44, justifyContent: 'center',
     backgroundColor: COLORS.primary,
     paddingVertical: 12,
     borderRadius: 12,
@@ -539,7 +537,7 @@ const styles = StyleSheet.create({
   postsLoader: {
     marginVertical: 16,
   },
-  loadMoreButton: {
+  loadMoreButton: { minHeight: 44, justifyContent: 'center',
     paddingVertical: 12,
     alignItems: 'center',
   },

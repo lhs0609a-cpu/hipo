@@ -21,7 +21,6 @@
     "send": "Send",
     "submit": "Submit"
   },
-
   "auth": {
     "login": "Login",
     "logout": "Logout",
@@ -39,7 +38,6 @@
     "invalidEmail": "Invalid email address",
     "weakPassword": "Password is too weak"
   },
-
   "navigation": {
     "home": "Home",
     "community": "Community",
@@ -48,7 +46,6 @@
     "settings": "Settings",
     "notifications": "Notifications"
   },
-
   "home": {
     "title": "HIPO",
     "quickActions": "Quick Actions",
@@ -67,7 +64,6 @@
     "profitRate": "Return Rate",
     "todayDividend": "Today's Dividend"
   },
-
   "stock": {
     "buy": "Buy",
     "sell": "Sell",
@@ -99,7 +95,6 @@
     "enterQuantity": "Enter quantity",
     "enterPrice": "Enter price"
   },
-
   "trading": {
     "myPortfolio": "My Portfolio",
     "transactions": "Transactions",
@@ -118,7 +113,6 @@
     "stopLoss": "Stop Loss",
     "takeProfit": "Take Profit"
   },
-
   "community": {
     "feed": "Feed",
     "post": "Post",
@@ -146,7 +140,6 @@
     "shareholdersOnly": "Shareholders Only",
     "minShares": "Min. Shares Required"
   },
-
   "messages": {
     "messages": "Messages",
     "newMessage": "New Message",
@@ -161,7 +154,6 @@
     "offline": "Offline",
     "typing": "Typing..."
   },
-
   "profile": {
     "myProfile": "My Profile",
     "editProfile": "Edit Profile",
@@ -183,7 +175,6 @@
     "winRate": "Win Rate",
     "bestReturn": "Best Return"
   },
-
   "wallet": {
     "wallet": "Wallet",
     "balance": "Balance",
@@ -203,7 +194,6 @@
     "minimumCharge": "Minimum Deposit",
     "maximumCharge": "Maximum Deposit"
   },
-
   "notifications": {
     "notifications": "Notifications",
     "noNotifications": "No notifications",
@@ -223,7 +213,6 @@
     "dividendReceived": "Dividend Received",
     "tradeCompleted": "Trade Completed"
   },
-
   "settings": {
     "settings": "Settings",
     "account": "Account",
@@ -247,9 +236,10 @@
     "help": "Help",
     "contactUs": "Contact Us",
     "about": "About",
-    "version": "Version"
+    "version": "Version",
+    "selectLanguage": "Language",
+    "languageChangeNote": "Your selection applies to this app."
   },
-
   "errors": {
     "networkError": "Network error occurred",
     "serverError": "Server error occurred",
@@ -260,7 +250,6 @@
     "tryAgain": "Please try again",
     "contactSupport": "Contact support"
   },
-
   "success": {
     "saved": "Saved",
     "updated": "Updated",
@@ -269,7 +258,6 @@
     "sent": "Sent",
     "completed": "Completed"
   },
-
   "empty": {
     "noData": "No data available",
     "noResults": "No results found",

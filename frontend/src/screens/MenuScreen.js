@@ -1,11 +1,12 @@
+import {Clay} from '../components/Clay';
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
 import { walletAPI } from '../services/api';
 import { REAL_MONEY_ENABLED } from '../config';
 
-const growth = require('../../assets/brand/growth-steps.png');
+const growth = require('../../assets/clay/hero.png');
 
 const Item = ({ icon, title, sub, onPress, accent = '#EFF3F8', color = '#59687C', badge }) => (
   <Pressable style={({ pressed }) => [styles.item, pressed && styles.pressed]} onPress={onPress}>
@@ -40,7 +41,7 @@ export default function MenuScreen({ navigation }) {
           <View style={styles.header}><View><Text style={styles.headerEyebrow}>MY HIPO</Text><Text style={styles.headerTitle}>내 HIPO</Text></View><Pressable style={styles.settings} onPress={() => navigation.navigate('NotificationSettings')}><Ionicons name="settings-outline" size={21} color="#425169" /></Pressable></View>
 
           <Pressable style={styles.profile} onPress={() => navigation.navigate('Profile', { userId: user?.id })}>
-            <View style={styles.avatar}>{user?.profileImage ? <Image source={{ uri: user.profileImage }} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{user?.username?.[0]?.toUpperCase() || 'H'}</Text>}</View>
+            <View style={styles.avatar}>{user?.profileImage ? <Image source={{ uri: user.profileImage }} style={styles.avatarImage} /> : <Clay seed={user?.username} size={50}/>}</View>
             <View style={styles.profileCopy}><View style={styles.nameRow}><Text style={styles.name}>{user?.username}</Text>{user?.isVerified && <Ionicons name="checkmark-circle" size={17} color="#2F6BFF" />}</View><Text style={styles.email}>{user?.email}</Text></View><Ionicons name="chevron-forward" size={18} color="#A1AAB7" />
           </Pressable>
 
@@ -88,28 +89,28 @@ const styles = StyleSheet.create({
   page: { alignItems: 'center', paddingBottom: 38 },
   shell: { width: '100%', maxWidth: 680, paddingHorizontal: 16 },
   header: { paddingHorizontal: 4, paddingTop: 18, paddingBottom: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  headerEyebrow: { color: '#2F6BFF', fontSize: 9, fontWeight: '900', letterSpacing: 1.3 },
+  headerEyebrow: { color: '#2767ec', fontSize: 12, fontWeight: '900', letterSpacing: 1.3 },
   headerTitle: { color: '#182335', fontSize: 27, fontWeight: '900', letterSpacing: -0.8, marginTop: 4 },
   settings: { width: 42, height: 42, borderRadius: 15, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   profile: { minHeight: 88, borderRadius: 24, backgroundColor: '#FFFFFF', padding: 16, flexDirection: 'row', alignItems: 'center' },
   avatar: { width: 54, height: 54, borderRadius: 19, backgroundColor: '#EAF1FF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%' },
-  avatarText: { color: '#2F6BFF', fontSize: 21, fontWeight: '900' },
+  avatarText: { color: '#2767ec', fontSize: 21, fontWeight: '900' },
   profileCopy: { flex: 1, marginLeft: 13 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { color: '#202B3C', fontSize: 17, fontWeight: '900' },
-  email: { color: '#9AA4B2', fontSize: 11, marginTop: 5 },
+  email: { color: '#9AA4B2', fontSize: 12, marginTop: 5 },
   wallet: { minHeight: 148, borderRadius: 25, backgroundColor: '#16243A', padding: 20, marginTop: 12, overflow: 'hidden' },
   walletLabel: { color: '#99A9BF', fontSize: 12, fontWeight: '700' },
   walletValue: { color: '#FFFFFF', fontSize: 28, fontWeight: '900', marginTop: 8 },
   walletUnit: { color: '#8FB0FF', fontSize: 14 },
   walletLink: { flexDirection: 'row', gap: 5, alignItems: 'center', marginTop: 13 },
-  walletLinkText: { color: '#AABDE9', fontSize: 10, fontWeight: '700' },
+  walletLinkText: { color: '#AABDE9', fontSize: 12, fontWeight: '700' },
   walletImage: { position: 'absolute', right: 2, bottom: -20, width: 142, height: 142, opacity: 0.88 },
   quickRow: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 24, marginTop: 12, paddingVertical: 16, justifyContent: 'space-around' },
   quick: { alignItems: 'center', minWidth: 65 },
   quickIcon: { width: 42, height: 42, borderRadius: 15, backgroundColor: '#EDF3FF', alignItems: 'center', justifyContent: 'center' },
-  quickText: { color: '#526075', fontSize: 11, fontWeight: '700', marginTop: 7 },
+  quickText: { color: '#526075', fontSize: 12, fontWeight: '700', marginTop: 7 },
   sectionTitle: { color: '#536071', fontSize: 12, fontWeight: '800', marginTop: 28, marginBottom: 10, marginLeft: 5 },
   group: { borderRadius: 24, backgroundColor: '#FFFFFF', paddingHorizontal: 15 },
   item: { minHeight: 76, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#F0F2F5' },
@@ -117,19 +118,19 @@ const styles = StyleSheet.create({
   itemCopy: { flex: 1, marginLeft: 12 },
   itemTitleRow: { flexDirection: 'row', gap: 7, alignItems: 'center' },
   itemTitle: { color: '#273447', fontSize: 14, fontWeight: '800' },
-  itemSub: { color: '#9AA4B2', fontSize: 10, marginTop: 4 },
+  itemSub: { color: '#9AA4B2', fontSize: 12, marginTop: 4 },
   badge: { backgroundColor: '#FFF0ED', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 3 },
   badgeText: { color: '#F06D55', fontSize: 8, fontWeight: '900' },
   logout: { alignItems: 'center', paddingVertical: 22, marginTop: 14 },
-  logoutText: { color: '#8B95A1', fontSize: 13, fontWeight: '700' },
-  version: { color: '#B0B8C1', fontSize: 9, textAlign: 'center' },
+  logoutText: { color: '#68788d', fontSize: 13, fontWeight: '700' },
+  version: { color: '#B0B8C1', fontSize: 12, textAlign: 'center' },
   pressed: { opacity: 0.7 },
   guestPage: { flex: 1, width: '100%', maxWidth: 500, alignSelf: 'center', paddingHorizontal: 24, justifyContent: 'center', alignItems: 'center' },
   wordmark: { position: 'absolute', top: 25, left: 24, color: '#121926', fontSize: 22, fontWeight: '900' },
   guestImage: { width: 230, height: 230 },
   guestTitle: { color: '#182335', fontSize: 28, lineHeight: 37, fontWeight: '900', textAlign: 'center', letterSpacing: -0.8, marginTop: 14 },
   guestBody: { color: '#7A8799', fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 12 },
-  primary: { width: '100%', height: 57, borderRadius: 18, backgroundColor: '#2F6BFF', alignItems: 'center', justifyContent: 'center', marginTop: 34 },
+  primary: { width: '100%', height: 57, borderRadius: 18, backgroundColor: '#2767ec', alignItems: 'center', justifyContent: 'center', marginTop: 34 },
   primaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   loginLink: { padding: 18 },
   loginLinkText: { color: '#6B7684', fontSize: 13, fontWeight: '700' },

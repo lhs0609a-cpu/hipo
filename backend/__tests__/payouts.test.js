@@ -27,7 +27,7 @@ afterEach(() => { jest.restoreAllMocks(); delete process.env.TOSS_PAYOUT_SECRET_
 afterAll(() => sequelize.close());
 const auth = (r, token = adminToken) => r.set('Authorization', `Bearer ${token}`);
 async function withdrawal(extra = {}) {
-  return Withdrawal.create({ userId: user.id, amount: 10000, netAmount: 9000, status: 'APPROVED',
+  return require('../testFixtures/funded').held(user.id,{ status: 'APPROVED',
     bankInfo: { asset: 'PO', bankName: '국민은행', bankCode: '004', accountNumber: '123456789', accountHolder: '테스트', sellerId: 'seller-one' }, ...extra });
 }
 const seller = () => ({ id: 'seller-one', status: 'APPROVED', account: { bankCode: '004', accountNumber: '123456789', holderName: '테스트' }, metadata: { userId: user.id } });
@@ -68,7 +68,7 @@ test('definitive provider rejection returns PO and does not leave an unsent with
   jest.spyOn(provider, 'createPayout').mockRejectedValue(Object.assign(new Error('잔액 부족'), { definitelyRejected: true }));
   await payouts.submit(row.id, admin.id);
   expect((await row.reload()).status).toBe('REJECTED');
-  expect(Number((await user.reload()).poBalance)).toBe(before + 10000);
+  expect(Number((await user.reload()).poBalance)).toBe(before);
 });
 test('missing credentials prevents external calls and leaves approved withdrawal untouched', async () => {
   delete process.env.TOSS_PAYOUT_SECURITY_KEY;
@@ -127,7 +127,7 @@ test('simultaneous payout requests send once; repeated completion counts withdra
   const body = send.mock.calls[0][0];
   await payouts.settle(row.id, result(body, 'COMPLETED'));
   expect((await row.reload()).status).toBe('COMPLETED');
-  expect(Number((await wallet.reload()).totalPOWithdrawn)).toBe(before + 10000);
+  expect(Number((await wallet.reload()).totalPOWithdrawn)).toBe(before + 100);
 });
 test('lost response stays processing and recovers by reference without sending again', async () => {
   const row = await withdrawal();
@@ -169,8 +169,8 @@ test('verified bank failure refunds reserved PO only once', async () => {
   await payouts.submit(row.id, admin.id);
   await payouts.settle(row.id, result(send.mock.calls[0][0], 'FAILED'));
   expect((await row.reload()).status).toBe('REJECTED');
-  expect(Number((await user.reload()).poBalance)).toBe(before + 10000);
-  expect(await CoinTransaction.count({ where: { relatedId: row.id, transactionType: 'REFUND' } })).toBe(1);
+  expect(Number((await user.reload()).poBalance)).toBe(before);
+  expect(await sequelize.models.FundingEntry.count({where:{withdrawalId:row.id,kind:'release'}})).toBe(1);
 });
 test('delayed push receipt removes only the stale token, preserves new tokens, records delivery errors', async () => {
   const token = 'ExponentPushToken[receipt-fixture]';

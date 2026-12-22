@@ -1,0 +1,352 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const writing = location.pathname.replace(/\/$/, '') === '/write';
+const stockMode = location.pathname.startsWith('/stock/');
+const id = writing
+  ? params.get('edit')
+  : params.get('person') || location.pathname.match(/^\/(?:person|stock)\/([^/]+)\/?$/)?.[1];
+const validId = (value) => /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value);
+const root = 'https://hipo-backend.fly.dev/api';
+const people = '/virtual/people';
+const fields = {
+  name: ['이름 또는 활동명', 80, '공식 채널에서 사용하는 이름'],
+  job: ['활동 분야', 60, '예시　싱어송라이터, 영상 제작자'],
+  handle: ['공식 채널 주소', 255, 'https://'],
+  bio: ['소개와 주요 활동', 1200, '공개적으로 확인할 수 있는 활동을 직접 작성해 주세요.'],
+  source: ['확인 가능한 출처', 500, 'https://'],
+  agency: ['소속사'],
+  debut: ['데뷔와 초기 활동'],
+  works: ['대표 작품'],
+  awards: ['수상 경력'],
+  schedule: ['공개 일정'],
+  related: ['관련 인물', 600, '예시　협업 · 활동명 (한 줄에 한 명)'],
+};
+function el(tag, text, cls, href) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  if (href) node.href = href;
+  return node;
+}
+const link = (text, path, cls = 'sub') => el('a', text, cls, path);
+function external(text, address) {
+  try {
+    const u = new URL(address);
+    if (u.protocol === 'https:') {
+      const a = link(text, u.href);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer nofollow';
+      return a;
+    }
+  } catch {}
+  return el('span', '');
+}
+function token() {
+  return localStorage.getItem('token');
+}
+async function api(path, body, privateRequest = false, method = body ? 'POST' : 'GET') {
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  if (privateRequest && token()) headers.Authorization = 'Bearer ' + token();
+  const response = await fetch(root + path, {
+    method,
+    cache: 'no-store',
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(18000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw Object.assign(new Error(data.error || data.message || '요청을 완료하지 못했어요.'), {
+      status: response.status,
+    });
+  return data;
+}
+const draftKey = 'hipo.wiki.' + (id || 'new');
+const writePath = id ? '/write?edit=' + id : '/write';
+const login = '/app?target=login&return=write';
+function remember() {
+  if (writing) sessionStorage.setItem('hipo.writeReturn', writePath);
+}
+async function account() {
+  if (!token()) return;
+  try {
+    const { user } = await api('/auth/me', null, true);
+    $('account').textContent = '@' + user.username;
+    $('account').href = '/app?target=people';
+    if (writing) {
+      $('submit').textContent = id ? '편집 심사 요청' : '등록 심사 요청';
+      $('signup').hidden = true;
+    }
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+    }
+  }
+}
+function art(name, cls) {
+  const img = el('img', null, cls);
+  img.src = '/clay/' + name + '.png';
+  img.alt = '';
+  return img;
+}
+function avatar(name) {
+  let n = 0;
+  for (const c of name) n = (n * 31 + c.codePointAt(0)) % 9;
+  return art('face' + n, 'avatar');
+}
+function empty(title, message, cta) {
+  const box = el('div', null, 'paper empty');
+  box.append(
+    art(title.includes('접수') ? 'shield' : title.includes('첫 발견') ? 'face1' : 'search', 'emptyArt'),
+    el('strong', title),
+    el('p', message),
+    cta,
+  );
+  return box;
+}
+let seq = 0;
+async function search(q = '') {
+  const i = ++seq,
+    results = $('results');
+  const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
+  let recordCount = 0;
+  for (const node of document.querySelectorAll('#records [data-find]')) {
+    node.hidden = !norm(node.dataset.find).includes(norm(q));
+    if (!node.hidden) recordCount++;
+  }
+  if ($('records')) $('records').hidden = !recordCount;
+  results.textContent = '인물을 불러오고 있어요.';
+  try {
+    const { pages } = await api(people + '/?q=' + encodeURIComponent(q));
+    if (i !== seq) return;
+    $('resultTitle').textContent = q ? '검색 결과 ' + pages.length + '명' : '최근 업데이트';
+    results.replaceChildren();
+    for (const p of pages) {
+      const card = link('', '/person/' + p.id, 'result');
+      const copy = el('div');
+      copy.append(el('strong', p.name), el('p', p.job + (p.verified ? ' · 본인 인증' : '')));
+      card.append(avatar(p.name), copy, el('span', '기록 보기 ›'));
+      results.append(card);
+    }
+    if (!pages.length)
+      results.append(
+        empty(
+          q
+            ? recordCount
+              ? '인물 기록은 위에서 읽을 수 있어요'
+              : '일치하는 인물이 없어요'
+            : '첫 발견자를 기다리고 있어요',
+          q
+            ? recordCount
+              ? '아직 인물 사전에 등록된 거래 종목은 없어요.'
+              : '다른 활동명으로 검색하거나 새 인물을 등록해 주세요.'
+            : '처음 등록한 문서가 승인되면 최초 발견자로 기록됩니다.',
+          link('인물 작성하기', '/write?name=' + encodeURIComponent(q), 'btn'),
+        ),
+      );
+  } catch {
+    if (i !== seq) return;
+    const again = el('button', '다시 시도', 'sub');
+    again.onclick = () => search(q);
+    results.replaceChildren(empty('목록을 불러오지 못했어요', '연결 상태를 확인해 주세요.', again));
+  }
+}
+function show(name) {
+  for (const section of ['directory', 'editor', 'profile']) $(section).hidden = section !== name;
+}
+async function profile() {
+  show('profile');
+  const view = $('profile');
+  view.textContent = '기록을 불러오고 있어요.';
+  if (!validId(id)) throw Error('잘못된 인물 주소입니다.');
+  if (stockMode) return openMarket(view, 'stock', id);
+  if (params.has('embedded')) {
+    document.querySelector('header').hidden = true;
+    document.querySelector('.mobile').style.setProperty('display', 'none', 'important');
+    document.body.style.paddingBottom = '0';
+    document.body.style.background = 'white';
+  } else {
+    const binding = await api(people + '/wiki/linked/' + id).catch(() => null);
+    if (binding?.slug && /^[a-z0-9-]+$/.test(binding.slug)) {
+      location.replace('/records/' + binding.slug + '.html#market');
+      return;
+    }
+  }
+  const [{ page: p, holders }, growth] = await Promise.all([
+    api(people + '/' + id),
+    api(people + '/' + id + '/growth'),
+  ]);
+  document.title = p.name + ' · ' + p.job + ' | HIPO';
+  const head = el('div', null, 'top');
+  head.append(
+    link('← 인물 사전', '/', ''),
+    avatar(p.name),
+    el('h1', p.name),
+    el('p', p.job + (p.verified ? ' · 공식 인증' : ' · 본인 미인증')),
+  );
+  const cols = el('div', null, 'columns'),
+    bio = el('section', null, 'paper'),
+    side = el('aside');
+  bio.append(el('h2', '소개'), el('p', p.bio));
+  for (const k of Object.keys(fields).slice(5))
+    if (p[k]) bio.append(el('hr'), el('h3', fields[k][0]), el('p', p[k]));
+  const links = el('div', null, 'links');
+  links.append(
+    external('공식 채널', p.handle),
+    external('출처 확인', p.source),
+    link('편집 제안', '/write?edit=' + id),
+  );
+  bio.append(links);
+  if (growth.events.length) bio.append(el('hr'), el('h2', '성장 기록'));
+  for (const event of growth.events.slice().reverse())
+    bio.append(
+      el(
+        'p',
+        event.date +
+          '　' +
+          event.title +
+          (event.metric ? ' · ' + event.metric + ' ' + event.count.toLocaleString() + '명' : ''),
+      ),
+      external('출처', event.source),
+    );
+  for (const r of growth.related || []) bio.append(link(r.label + ' · ' + r.name, '/person/' + r.id));
+  side.append(
+    art('trophy', 'guideArt'),
+    el('h2', '문서 완성도 ' + growth.percent + '%'),
+    el('p', '기여자 ' + growth.contributors + '명'),
+  );
+  if (growth.founder) side.append(el('p', '최초 발견자 @' + growth.founder.username));
+  side.append(
+    el('hr'),
+
+    link('인물 마켓 열기', '/app?person=' + id, 'btn'),
+    link('기록 추가 · 인증 · 신고', '/app?person=' + id),
+  );
+  cols.append(bio, side);
+  await openMarket(view, 'person', id, { head, cols });
+}
+async function editor() {
+  show('editor');
+  remember();
+  $('account').href = login;
+  $('submit').disabled = true;
+  $('submit').textContent = token() ? '심사 요청' : '로그인 후 심사 요청';
+  const original = id
+    ? (await api(people + '/' + id)).page
+    : { name: (params.get('name') || '').slice(0, 80) };
+  if (id) {
+    $('editTitle').textContent = '인물 정보 수정 제안';
+    document.title = '편집 · ' + original.name + ' | HIPO';
+  } else document.title = '새 인물 작성 | HIPO';
+  const saved = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
+  const stale = saved && id && saved.version !== original.version;
+  const form = $('document');
+  const controls = {};
+  for (const [k, [title, max = 600, placeholder = '']] of Object.entries(fields)) {
+    const optional = Object.keys(controls).length >= 5;
+    const label = el('label', title + (optional ? ' (선택)' : ''));
+    const input = el(k === 'bio' || optional ? 'textarea' : 'input');
+    input.name = k;
+    input.maxLength = max;
+    input.required = !optional;
+    input.placeholder = placeholder;
+    if (k === 'source' || k === 'handle') {
+      input.type = 'url';
+      input.pattern = 'https://.+';
+    }
+    input.readOnly = !!id && ['name', 'handle'].includes(k);
+    input.value = (!stale && !input.readOnly ? saved?.[k] : null) ?? original[k] ?? '';
+    controls[k] = input;
+    label.append(input);
+    $(optional ? 'extra' : 'fields').append(label);
+  }
+  function snapshot() {
+    const data = Object.fromEntries(Object.entries(controls).map(([k, c]) => [k, c.value.trim()]));
+    if (id) {
+      data.version = original.version;
+      data.kind = 'edit';
+    }
+    $('previewName').textContent = data.name || '이름 또는 활동명';
+    $('job').textContent = data.job;
+    $('bio').textContent = data.bio || '소개를 입력하면 여기에 표시됩니다.';
+    $('more').replaceChildren(
+      ...Object.keys(fields)
+        .slice(5)
+        .filter((k) => data[k])
+        .map((k) => el('p', fields[k][0] + '　' + data[k])),
+    );
+    return data;
+  }
+  snapshot();
+  if (stale)
+    $('draft').textContent =
+      '다른 편집이 승인돼 최신 문서를 열었습니다. 이전 초안은 자동으로 반영하지 않았어요.';
+  else if (saved) $('draft').textContent = '이 탭에 저장했던 초안을 불러왔어요.';
+  function save() {
+    const data = snapshot();
+    sessionStorage.setItem(draftKey, JSON.stringify(data));
+    $('draft').textContent = '이 탭에 임시 저장됨 · 탭을 닫으면 사라져요.';
+    return data;
+  }
+  form.oninput = save;
+  $('submit').disabled = false;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const data = save();
+    if (!token()) {
+      location.assign(login);
+      return;
+    }
+    $('submit').disabled = true;
+    $('feedback').textContent = '심사 요청 중…';
+    try {
+      const result = await api(people + (id ? '/' + id + '/review' : '/'), data, true);
+      sessionStorage.removeItem(draftKey);
+      sessionStorage.removeItem('hipo.writeReturn');
+      $('editor').replaceChildren(
+        empty(
+          '심사 요청이 접수됐어요',
+          result.message + ' 승인 후 인물 사전에 공개됩니다.',
+          link('내 신청 내역 확인', '/app?target=people', 'btn'),
+        ),
+      );
+      window.scrollTo(0, 0);
+    } catch (err) {
+      $('feedback').textContent = err.status
+        ? err.message
+        : '연결을 확인하세요. 다시 제출하기 전에 내 신청 내역을 확인해 주세요.';
+      if (err.status === 401) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        location.assign(login);
+      }
+      $('submit').disabled = false;
+    }
+  };
+}
+async function start() {
+  if (id && !validId(id)) throw Error('잘못된 인물 주소입니다.');
+  if (writing) await editor();
+  else if (id) {
+    await profile();
+  } else {
+    $('search').onsubmit = (e) => {
+      e.preventDefault();
+      const q = $('search').elements[0].value.trim();
+      search(q);
+      loadQuotes(q);
+      const dest = $('records') && !$('records').hidden ? 'records' : 'quotes';
+      $(dest).scrollIntoView({ behavior: 'smooth' });
+    };
+    search();
+    initQuotes();
+  }
+  await account();
+}
+start().catch((e) => {
+  show('profile');
+  $('profile').replaceChildren(empty('페이지를 열 수 없습니다.', e.message, link('인물 사전으로', '/')));
+});

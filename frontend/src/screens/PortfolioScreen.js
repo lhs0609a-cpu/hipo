@@ -154,6 +154,7 @@ export default function PortfolioScreen({ navigation }) {
 
       <FlatList
         data={holdings}
+ ListHeaderComponent={<Allocation holdings={holdings}/>}
         renderItem={renderHolding}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
@@ -324,3 +325,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+
+function Allocation({holdings}){
+ const items=holdings.map(h=>({name:h.stock.issuer.username,value:h.stock.sharePrice*h.shares})).filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
+ const total=items.reduce((sum,x)=>sum+x.value,0);
+ if(!total)return null;
+ const rows=items.slice(0,3);
+ if(items.length>3)rows.push({name:'기타',value:items.slice(3).reduce((sum,x)=>sum+x.value,0)});
+ const colors=['#276aff','#18b697','#8969ed','#96a5bb'];
+ return <View style={{backgroundColor:'white',borderRadius:18,padding:17,marginBottom:14,gap:13}}>
+ <Text style={{fontWeight:'800',fontSize:16,color:'#18283e'}}>평가액 비중</Text>
+ <View style={{flexDirection:'row',borderRadius:8,height:13,overflow:'hidden'}}>{rows.map((r,i)=><View key={i} style={{backgroundColor:colors[i],flex:r.value}}/>)}</View>
+ <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{rows.map((r,i)=><Text key={i} style={{color:'#40516a',fontSize:13,flexShrink:1}}><Text style={{color:colors[i]}}>● </Text>{r.name} {(r.value/total*100).toFixed(1)}%</Text>)}</View></View>
+}

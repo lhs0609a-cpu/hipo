@@ -1,21 +1,20 @@
+import Grid from '../../../web/priceGrid';
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ActivityIndicator,
-  RefreshControl,
-  Pressable,
-} from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, RefreshControl, Pressable } from 'react-native';
 import { getOrderBook } from '../../api/stocks';
 import { COLORS } from '../../constants/colors';
 
 const OrderBookRow = ({ item, type, maxPercentage, onSelect }) => {
   const isAsk = type === 'ask';
-  const barWidth = `${(item.percentage / maxPercentage) * 100}%`;
+  const barWidth = `${(item.quantity / maxPercentage) * 100}%`;
 
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={item.price+' PO '+(isAsk?'매수':'매도')+' 지정가 입력'} onPress={()=>onSelect?.(item.price,isAsk?'BUY':'SELL')} style={styles.row}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={item.price + ' PO ' + (isAsk ? '매수' : '매도') + ' 지정가 입력'}
+      onPress={() => onSelect?.(item.price, isAsk ? 'BUY' : 'SELL')}
+      style={styles.row}
+    >
       {/* 바 차트 배경 */}
       <View
         style={[
@@ -41,7 +40,11 @@ const OrderBookRow = ({ item, type, maxPercentage, onSelect }) => {
       </View>
 
       {/* 빈 공간 (오른쪽) */}
-      <View style={styles.quantityCell}><Text style={{fontWeight:'700',color:isAsk?'#e34452':'#2665e9'}}>{isAsk?'매수':'매도'}</Text></View>
+      <View style={styles.quantityCell}>
+        <Text style={{ fontWeight: '700', color: isAsk ? '#e34452' : '#2665e9' }}>
+          {isAsk ? '매수' : '매도'}
+        </Text>
+      </View>
     </Pressable>
   );
 };
@@ -86,11 +89,16 @@ export default function OrderBook({ stockId, currentPrice, onSelect, priceChange
     );
   }
 
-  const maxPercentage = Math.max(
-    ...orderBook.asks.map((a) => a.percentage || 0),
-    ...orderBook.bids.map((b) => b.percentage || 0),
-    1
-  );
+  const levels = (rows, ask) =>
+    Grid.levels(
+      rows,
+      ask,
+      orderBook.currentPrice || currentPrice,
+      orderBook.lowerLimit,
+      orderBook.upperLimit,
+      Math.max(rows.length, 5),
+    );
+  const maxPercentage = Math.max(1, ...[...orderBook.asks, ...orderBook.bids].map((r) => r.quantity));
 
   const priceChange = priceChangePercent || orderBook.priceChangePercent || 0;
   const isUp = priceChange >= 0;
@@ -99,8 +107,12 @@ export default function OrderBook({ stockId, currentPrice, onSelect, priceChange
     <View style={styles.container}>
       {!!error && <Text style={styles.spreadText}>{error}</Text>}
       {orderBook.tradable === false && <Text style={styles.spreadText}>현재 거래가 정지된 종목입니다.</Text>}
-      {orderBook.lowerLimit != null && <Text style={styles.spreadText}>주문 가능 가격 {orderBook.lowerLimit.toLocaleString()} ~ {orderBook.upperLimit.toLocaleString()} PO</Text>}
-      {!error && !orderBook.asks.length && !orderBook.bids.length && <Text style={styles.spreadText}>등록된 매수·매도 호가가 없습니다.</Text>}
+      {orderBook.lowerLimit != null && (
+        <Text style={styles.spreadText}>
+          주문 가능 가격 {orderBook.lowerLimit.toLocaleString()} ~ {orderBook.upperLimit.toLocaleString()} PO
+        </Text>
+      )}
+      {!error && <Text style={styles.spreadText}>잔량 0은 주문이 없는 가격이에요.</Text>}
       {/* 헤더 */}
       <View style={styles.header}>
         <Text style={styles.headerText}>잔량</Text>
@@ -112,18 +124,19 @@ export default function OrderBook({ stockId, currentPrice, onSelect, priceChange
       <View style={styles.asksContainer}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionHeaderText}>매도호가</Text>
-          <Text style={styles.totalText}>
-            총 {orderBook.totalAskQuantity?.toLocaleString() || 0}주
-          </Text>
+          <Text style={styles.totalText}>총 {orderBook.totalAskQuantity?.toLocaleString() || 0}주</Text>
         </View>
-        {[...orderBook.asks].reverse().map((item, index) => (
-          <OrderBookRow
-            key={`ask-${index}`}
-            item={item}
-            type="ask"
-            onSelect={error || !orderBook.tradable ? undefined : onSelect} maxPercentage={maxPercentage}
-          />
-        ))}
+        {levels(orderBook.asks, true)
+          .reverse()
+          .map((item, index) => (
+            <OrderBookRow
+              key={`ask-${index}`}
+              item={item}
+              type="ask"
+              onSelect={error || !orderBook.tradable ? undefined : onSelect}
+              maxPercentage={maxPercentage}
+            />
+          ))}
       </View>
 
       {/* 현재가 표시 */}
@@ -131,7 +144,7 @@ export default function OrderBook({ stockId, currentPrice, onSelect, priceChange
         <View style={styles.currentPriceBox}>
           <Text style={styles.currentPriceLabel}>현재가</Text>
           <Text style={[styles.currentPriceValue, isUp ? styles.upColor : styles.downColor]}>
-            {(currentPrice || orderBook.currentPrice || 0).toLocaleString()} PO
+            {(orderBook.currentPrice || currentPrice || 0).toLocaleString()} PO
           </Text>
           <Text style={[styles.changeText, isUp ? styles.upColor : styles.downColor]}>
             {isUp ? '▲' : '▼'} {Math.abs(priceChange).toFixed(2)}%
@@ -143,16 +156,15 @@ export default function OrderBook({ stockId, currentPrice, onSelect, priceChange
       <View style={styles.bidsContainer}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionHeaderText}>매수호가</Text>
-          <Text style={styles.totalText}>
-            총 {orderBook.totalBidQuantity?.toLocaleString() || 0}주
-          </Text>
+          <Text style={styles.totalText}>총 {orderBook.totalBidQuantity?.toLocaleString() || 0}주</Text>
         </View>
-        {orderBook.bids.map((item, index) => (
+        {levels(orderBook.bids, false).map((item, index) => (
           <OrderBookRow
             key={`bid-${index}`}
             item={item}
             type="bid"
-            onSelect={error || !orderBook.tradable ? undefined : onSelect} maxPercentage={maxPercentage}
+            onSelect={error || !orderBook.tradable ? undefined : onSelect}
+            maxPercentage={maxPercentage}
           />
         ))}
       </View>
@@ -160,7 +172,10 @@ export default function OrderBook({ stockId, currentPrice, onSelect, priceChange
       {/* 스프레드 정보 */}
       <View style={styles.spreadInfo}>
         <Text style={styles.spreadText}>
-          스프레드: {orderBook.spread == null ? '상대 호가 없음' : `${orderBook.spread.toLocaleString()} PO (${orderBook.spreadPercent}%)`}
+          스프레드:{' '}
+          {orderBook.spread == null
+            ? '상대 호가 없음'
+            : `${orderBook.spread.toLocaleString()} PO (${orderBook.spreadPercent}%)`}
         </Text>
       </View>
     </View>

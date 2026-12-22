@@ -1,4 +1,4 @@
-const { User, Post, Hashtag } = require('../models');
+const { User, Post, Hashtag, Stock } = require('../models');
 const { Op } = require('sequelize');
 
 /**
@@ -9,18 +9,25 @@ exports.search = async (req, res) => {
     const { q, type = 'all' } = req.query;
 
     if (!q || q.trim() === '') {
-      return res.json({ users: [], posts: [], hashtags: [] });
+      return res.json({ users: [], stocks: [], posts: [], hashtags: [] });
     }
 
     const query = q.trim();
-    const results = {};
+    const results = { users: [], stocks: [], posts: [], hashtags: [] };
+    const where = { [Op.or]: ['username','displayName'].map(field => ({ [field]: { [Op.like]: '%' + query + '%' } })) };
+    if (type === 'all' || type === 'stocks') {
+      results.stocks = await Stock.findAll({
+        attributes: ['id','sharePrice'],
+        include: [{ model: User, as: 'issuer', required: true, where,
+          attributes: ['id','username','displayName','profileImage'] }],
+        limit: 10
+      });
+    }
 
     // 사용자 검색
     if (type === 'all' || type === 'users') {
       results.users = await User.findAll({
-        where: {
-          username: { [Op.like]: `%${query}%` }
-        },
+        where,
         attributes: ['id', 'username', 'profileImage', 'bio'],
         limit: 10
       });

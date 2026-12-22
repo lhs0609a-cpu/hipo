@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -38,7 +39,10 @@ const CommunityDetailScreen = ({ route, navigation }) => {
       console.error('Error fetching community:', error);
       let errorMessage = '커뮤니티 정보를 불러올 수 없습니다';
       if (error.response) {
-        errorMessage = error.response.data?.message || `서버 오류 (${error.response.status})`;
+        errorMessage =
+          error.response.data?.error ||
+          error.response.data?.message ||
+          `서버 오류 (${error.response.status})`;
       } else if (error.request) {
         errorMessage = '서버에 연결할 수 없습니다.\n인터넷 연결을 확인해주세요.';
       }
@@ -54,25 +58,16 @@ const CommunityDetailScreen = ({ route, navigation }) => {
 
   const handleJoinLeave = async () => {
     if (!isAuthenticated) {
-      Alert.alert(
-        '로그인 필요',
-        '커뮤니티에 가입하려면 로그인이 필요합니다.',
-        [
-          { text: '취소', style: 'cancel' },
-          { text: '로그인', onPress: () => navigation.navigate('Login') },
-        ]
-      );
+      Alert.alert('로그인 필요', '커뮤니티에 가입하려면 로그인이 필요합니다.', [
+        { text: '취소', style: 'cancel' },
+        { text: '로그인', onPress: () => navigation.navigate('Login') },
+      ]);
       return;
     }
 
     try {
-      if (community.isJoined) {
-        await communityAPI.leave(communityId);
-        setCommunity({ ...community, isJoined: false, memberCount: community.memberCount - 1 });
-      } else {
-        await communityAPI.join(communityId);
-        setCommunity({ ...community, isJoined: true, memberCount: community.memberCount + 1 });
-      }
+      const { data } = await (community.isJoined ? communityAPI.leave : communityAPI.join)(communityId);
+      setCommunity((previous) => ({ ...previous, ...data }));
     } catch (error) {
       console.error('Error joining/leaving community:', error);
       Alert.alert('오류', '요청을 처리할 수 없습니다');
@@ -81,14 +76,10 @@ const CommunityDetailScreen = ({ route, navigation }) => {
 
   const handleSendMessage = async () => {
     if (!isAuthenticated) {
-      Alert.alert(
-        '로그인 필요',
-        '메시지를 보내려면 로그인이 필요합니다.',
-        [
-          { text: '취소', style: 'cancel' },
-          { text: '로그인', onPress: () => navigation.navigate('Login') },
-        ]
-      );
+      Alert.alert('로그인 필요', '메시지를 보내려면 로그인이 필요합니다.', [
+        { text: '취소', style: 'cancel' },
+        { text: '로그인', onPress: () => navigation.navigate('Login') },
+      ]);
       return;
     }
 
@@ -145,18 +136,12 @@ const CommunityDetailScreen = ({ route, navigation }) => {
       <View style={[styles.messageContainer, isMyMessage && styles.myMessageContainer]}>
         {!isMyMessage && (
           <View style={styles.messageAvatar}>
-            <Text style={styles.avatarText}>
-              {authorName.charAt(0).toUpperCase()}
-            </Text>
+            <Text style={styles.avatarText}>{authorName.charAt(0).toUpperCase()}</Text>
           </View>
         )}
         <View style={[styles.messageBubble, isMyMessage && styles.myMessageBubble]}>
-          {!isMyMessage && (
-            <Text style={styles.messageAuthor}>{authorName}</Text>
-          )}
-          <Text style={[styles.messageContent, isMyMessage && styles.myMessageContent]}>
-            {item.content}
-          </Text>
+          {!isMyMessage && <Text style={styles.messageAuthor}>{authorName}</Text>}
+          <Text style={[styles.messageContent, isMyMessage && styles.myMessageContent]}>{item.content}</Text>
           <Text style={[styles.messageTime, isMyMessage && styles.myMessageTime]}>
             {getTimeAgo(item.createdAt || item.created_at)}
           </Text>
@@ -222,7 +207,7 @@ const CommunityDetailScreen = ({ route, navigation }) => {
         contentContainerStyle={styles.messagesList}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>💬</Text>
+            <ClayEmoji style={styles.emptyIcon}>💬</ClayEmoji>
             <Text style={styles.emptyText}>아직 메시지가 없습니다</Text>
             <Text style={styles.emptySubtext}>첫 번째 메시지를 보내보세요!</Text>
           </View>
@@ -259,7 +244,7 @@ const CommunityDetailScreen = ({ route, navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -267,7 +252,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     paddingTop: 10,
     paddingBottom: 16,
     paddingHorizontal: 20,
@@ -300,7 +285,7 @@ const styles = StyleSheet.create({
     borderColor: '#fff',
   },
   joinButtonText: {
-    color: '#007AFF',
+    color: '#2767ec',
     fontSize: 14,
     fontWeight: '600',
   },
@@ -311,11 +296,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#e9eef5',
   },
   description: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     lineHeight: 20,
   },
   messagesList: {
@@ -334,7 +319,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
@@ -357,27 +342,27 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   myMessageBubble: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 4,
   },
   messageAuthor: {
     fontSize: 12,
-    color: '#007AFF',
+    color: '#2767ec',
     fontWeight: '600',
     marginBottom: 4,
   },
   messageContent: {
     fontSize: 15,
-    color: '#333',
+    color: '#243248',
     lineHeight: 20,
   },
   myMessageContent: {
     color: '#fff',
   },
   messageTime: {
-    fontSize: 11,
-    color: '#999',
+    fontSize: 12,
+    color: '#718096',
     marginTop: 4,
   },
   myMessageTime: {
@@ -388,21 +373,22 @@ const styles = StyleSheet.create({
     padding: 12,
     backgroundColor: '#fff',
     borderTopWidth: 1,
-    borderTopColor: '#eee',
+    borderTopColor: '#e9eef5',
     alignItems: 'flex-end',
   },
   messageInput: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    fontSize: 15,
+    fontSize: 16,
     maxHeight: 100,
     marginRight: 8,
   },
   sendButton: {
-    backgroundColor: '#007AFF',
+    minHeight: 44,
+    backgroundColor: '#2767ec',
     borderRadius: 20,
     paddingVertical: 10,
     paddingHorizontal: 20,
@@ -429,12 +415,12 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 8,
   },
   emptySubtext: {
     fontSize: 14,
-    color: '#999',
+    color: '#718096',
   },
   errorContainer: {
     flex: 1,
@@ -448,13 +434,13 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 20,
   },
   retryButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     paddingVertical: 12,
     paddingHorizontal: 30,
     borderRadius: 8,

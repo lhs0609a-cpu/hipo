@@ -1,10 +1,11 @@
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { navigationRef, flushNotification } from './navigationRef';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
+import { Clay } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
 import WithdrawalAdminScreen from '../screens/WithdrawalAdminScreen';
 import VirtualEconomyScreen from '../screens/VirtualEconomyScreen';
@@ -13,6 +14,7 @@ import { REAL_MONEY_ENABLED } from '../config';
 // Auth Screens
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
+import PeopleScreen from '../screens/PeopleScreen';
 import CreatorStartScreen from '../screens/CreatorStartScreen';
 import PracticeScreen from '../screens/PracticeScreen';
 import WelcomeScreen from '../screens/WelcomeScreen';
@@ -113,31 +115,28 @@ const Tab = createBottomTabNavigator();
 
 // 하단 탭 네비게이터
 function MainTabs() {
+  const {bottom}=useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         tabBarActiveTintColor: '#2F6BFF',
         tabBarInactiveTintColor: '#9AA4B2',
+        tabBarHideOnKeyboard: true,
         tabBarStyle: {
           backgroundColor: '#FFFFFF',
           borderTopColor: '#EDF0F4',
-          height: 70,
-          paddingBottom: 10,
+          height: 60 + Math.max(bottom, 10),
+          paddingBottom: Math.max(bottom, 10),
           paddingTop: 7,
           elevation: 0,
         },
         tabBarLabelStyle: {
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: '800',
         },
         tabBarIcon: ({ color, focused }) => {
-          const icons = {
-            Home: focused ? 'home' : 'home-outline',
-            Market: focused ? 'trending-up' : 'trending-up-outline',
-            Community: focused ? 'chatbubbles' : 'chatbubbles-outline',
-            Menu: focused ? 'grid' : 'grid-outline',
-          };
-          return <Ionicons name={icons[route.name]} size={focused ? 23 : 22} color={color} />;
+          const icons = { Home:'home', Market:'chart', Community:'chat', Menu:'face0' };
+          return <Clay name={icons[route.name]} size={focused ? 30 : 26} style={{opacity: focused ? 1 : 0.72}} />;
         },
       })}
     >
@@ -182,11 +181,12 @@ function MainStack({ initialRouteName }) {
       screenOptions={{
         headerStyle: { backgroundColor: '#FFFFFF' },
         headerTintColor: '#202B3C',
-        headerTitleStyle: { fontWeight: '800', fontSize: 16 },
+        headerTitleStyle: { fontWeight: '800', fontSize: 17 },
         headerShadowVisible: false,
         cardStyle: { backgroundColor: '#F6F8FB' },
       }}
     >
+      <Stack.Screen name="People" component={PeopleScreen} options={{title:'인물 마켓'}} />
       <Stack.Screen name="CreatorStart" component={CreatorStartScreen} options={{title:'크리에이터'}} />
       <Stack.Screen name="Practice" component={PracticeScreen} options={{title:'5일 모의투자'}} />
       <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
@@ -531,6 +531,26 @@ function MainStack({ initialRouteName }) {
 // 앱 네비게이터
 export default function AppNavigator() {
   const { loading, isAuthenticated } = useAuth();
+  React.useEffect(()=>{
+    if (loading || !isAuthenticated || typeof window==='undefined' || !window.location) return;
+    const next = new URLSearchParams(window.location.search).get('return');
+    const savedWiki=window.sessionStorage.getItem('hipo.wikiReturn');
+    if (savedWiki && (next==='wiki'||!next)) {
+      window.sessionStorage.removeItem('hipo.wikiReturn');
+      if (/^\/records\/[a-z0-9-]+\.html#contribute$/.test(savedWiki)) {
+        window.location.replace(savedWiki);return;
+      }
+    }
+    if (next==='market') {
+      const path=window.sessionStorage.getItem('hipo.marketReturn')||'/';
+      window.location.replace(/^\/(?:stock|person)\/[a-f0-9-]{36}(?:#talk)?$/i.test(path)?path:'/');
+      return;
+    }
+    if (next==='write' || next==='home') {
+      const path=window.sessionStorage.getItem('hipo.writeReturn')||'/write';
+      window.location.replace(next==='home' ? '/' : /^\/write(?:\?edit=[a-f0-9-]{36})?$/i.test(path)?path:'/write');
+    }
+  },[loading,isAuthenticated]);
 
   if (loading) {
     return (
@@ -542,7 +562,18 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef} onReady={flushNotification}>
+    <NavigationContainer ref={navigationRef} onReady={()=>{
+ flushNotification()
+ if(typeof window!=='undefined'&&window.location?.search){
+ const params=new URLSearchParams(window.location.search);
+ const target=params.get('target');
+ if (target==='hub') navigationRef.navigate('People',{hub:true});
+ if (target==='people') navigationRef.navigate('People');
+ if (!isAuthenticated && (target==='login'||target==='register')) navigationRef.navigate(target==='login'?'Login':'Register');
+ const pageId=params.get('person')
+ if(/^[a-f0-9-]{36}$/i.test(pageId||''))navigationRef.navigate('People',{pageId})
+ }
+ }}>
       <MainStack key={isAuthenticated ? 'authenticated' : 'guest'} initialRouteName={isAuthenticated ? 'MainTabs' : 'Welcome'} />
     </NavigationContainer>
   );

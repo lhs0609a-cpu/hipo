@@ -12,7 +12,7 @@ import {
   Modal,
   Pressable,
 } from 'react-native';
-import { LineChart } from 'react-native-chart-kit';
+import ExchangeChart from '../components/ExchangeChart';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSavedUser } from '../api/auth';
 import { getUserProfile, followUser } from '../api/users';
@@ -21,7 +21,6 @@ import theme from '../styles/theme';
 import Button from '../components/Button';
 import { SectionCard, ListItem, StatsCard } from '../components/Card';
 
-const screenWidth = Dimensions.get('window').width;
 
 export default function ProfileScreen({ navigation, route }) {
   const [user, setUser] = useState(null);
@@ -29,7 +28,6 @@ export default function ProfileScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [followLoading, setFollowLoading] = useState(false);
   const [stockData, setStockData] = useState(null);
-  const [priceHistory, setPriceHistory] = useState([]);
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [tradeType, setTradeType] = useState('buy');
   const [quantity, setQuantity] = useState('');
@@ -96,16 +94,8 @@ export default function ProfileScreen({ navigation, route }) {
   const loadStockData = async (targetUserId) => {
     try {
       const stockResponse = await api.get(`/stocks/user/${targetUserId}`);
-      if (stockResponse.data.success && stockResponse.data.stock) {
+      if (stockResponse.data.stock) {
         setStockData(stockResponse.data.stock);
-
-        const historyResponse = await api.get(`/stocks/${stockResponse.data.stock.id}/history`, {
-          params: { timeframe: '7d' }
-        });
-
-        if (historyResponse.data.success && historyResponse.data.history) {
-          setPriceHistory(historyResponse.data.history);
-        }
       }
     } catch (error) {
       console.error('Stock data load error:', error);
@@ -310,39 +300,8 @@ export default function ProfileScreen({ navigation, route }) {
               </View>
             </View>
 
-            {/* Price Chart */}
-            {priceHistory.length > 0 && (
-              <View style={styles.chartSection}>
-                <Text style={styles.chartTitle}>7일 추이</Text>
-                <LineChart
-                  data={{
-                    labels: [],
-                    datasets: [{
-                      data: priceHistory.map((item) => item.price),
-                    }],
-                  }}
-                  width={screenWidth - 80}
-                  height={120}
-                  withDots={false}
-                  withInnerLines={false}
-                  withOuterLines={false}
-                  withVerticalLabels={false}
-                  withHorizontalLabels={false}
-                  chartConfig={{
-                    backgroundColor: 'transparent',
-                    backgroundGradientFrom: theme.colors.gray50,
-                    backgroundGradientTo: theme.colors.gray50,
-                    decimalPlaces: 0,
-                    color: () => isUp ? theme.colors.stockUp : theme.colors.stockDown,
-                    strokeWidth: 2,
-                  }}
-                  bezier
-                  style={styles.chart}
-                />
-              </View>
-            )}
-
-            {/* Trade Buttons */}
+            {stockData?.id && <ExchangeChart stockId={stockData.id} period="1W" chartType="line" compact/>}
+{/* Trade Buttons */}
             {!isOwnProfile && (
               <View style={styles.tradeButtonsRow}>
                 <Button
@@ -609,7 +568,7 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.white,
   },
   verifiedIcon: {
-    fontSize: 10,
+    fontSize: 12,
     color: theme.colors.white,
     fontWeight: theme.typography.fontWeight.bold,
   },
@@ -796,7 +755,7 @@ const styles = StyleSheet.create({
     fontSize: theme.typography.fontSize.sm,
     color: theme.colors.textSecondary,
   },
-  loadMoreButton: {
+  loadMoreButton: { minHeight: 44, justifyContent: 'center',
     paddingVertical: theme.spacing.md,
     alignItems: 'center',
   },

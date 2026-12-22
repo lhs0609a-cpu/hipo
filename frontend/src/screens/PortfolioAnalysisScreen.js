@@ -9,7 +9,7 @@ import {
   Dimensions,
   RefreshControl,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { portfolioAPI } from '../services/api';
 
 const { width } = Dimensions.get('window');
@@ -355,7 +355,7 @@ const PortfolioAnalysisScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -379,7 +379,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: '#fff',
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#e9eef5',
   },
   tab: {
     flex: 1,
@@ -388,14 +388,14 @@ const styles = StyleSheet.create({
   },
   activeTab: {
     borderBottomWidth: 2,
-    borderBottomColor: '#3182F6',
+    borderBottomColor: '#2767ec',
   },
   tabText: {
     fontSize: 15,
-    color: '#666',
+    color: '#53647b',
   },
   activeTabText: {
-    color: '#3182F6',
+    color: '#2767ec',
     fontWeight: '600',
   },
   content: {
@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   totalAssetCard: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     borderRadius: 16,
     padding: 24,
     marginBottom: 16,
@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
   },
   profitCard: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 16,
   },
@@ -449,7 +449,7 @@ const styles = StyleSheet.create({
   },
   profitLabel: {
     fontSize: 15,
-    color: '#666',
+    color: '#53647b',
   },
   profitValue: {
     fontSize: 16,
@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
   },
   holdingShares: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   holdingRight: {
     alignItems: 'flex-end',
@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
   },
   sectorPercent: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   sectorBarContainer: {
     height: 8,
@@ -533,7 +533,7 @@ const styles = StyleSheet.create({
   },
   sectorValue: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   sectorDetail: {
     backgroundColor: '#fff',
@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
   },
   sectorDetailCount: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   sectorStock: {
     flexDirection: 'row',
@@ -571,11 +571,11 @@ const styles = StyleSheet.create({
   },
   sectorStockName: {
     fontSize: 14,
-    color: '#333',
+    color: '#243248',
   },
   sectorStockValue: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   dividendSummary: {
     flexDirection: 'row',
@@ -591,7 +591,7 @@ const styles = StyleSheet.create({
   },
   dividendSummaryLabel: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 8,
   },
   dividendSummaryValue: {
@@ -624,7 +624,7 @@ const styles = StyleSheet.create({
   },
   dividendStockCount: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
   },
   tradeSummary: {
     backgroundColor: '#fff',
@@ -641,7 +641,7 @@ const styles = StyleSheet.create({
   },
   tradeLabel: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 8,
   },
   tradeValue: {
@@ -673,7 +673,7 @@ const styles = StyleSheet.create({
   },
   volumeLabel: {
     fontSize: 15,
-    color: '#666',
+    color: '#53647b',
   },
   volumeValue: {
     fontSize: 15,
@@ -695,7 +695,7 @@ const styles = StyleSheet.create({
     width: 30,
     fontSize: 14,
     fontWeight: '600',
-    color: '#3182F6',
+    color: '#2767ec',
   },
   topTradedName: {
     flex: 1,
@@ -703,7 +703,7 @@ const styles = StyleSheet.create({
   },
   topTradedCount: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
 });
 

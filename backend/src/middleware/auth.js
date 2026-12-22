@@ -1,6 +1,9 @@
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
 
+async function restricted(user) {
+  return user.role !== 'admin' && (await require('../models').AccountRestriction.findByPk(user.id))?.active;
+}
 async function authenticateToken(req, res, next) {
   try {
     const authHeader = req.headers['authorization'];
@@ -20,6 +23,7 @@ async function authenticateToken(req, res, next) {
     }
 
     // request에 사용자 정보 추가
+    if (await restricted(user)) return res.status(403).json({error:'이용이 제한된 계정입니다.'});
     req.user = user;
     next();
   } catch (error) {
@@ -44,7 +48,7 @@ async function optionalAuth(req, res, next) {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         const user = await User.findByPk(decoded.userId);
 
-        if (user) {
+        if (user && !await restricted(user)) {
           req.user = user;
         }
       } catch (error) {

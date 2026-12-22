@@ -9,7 +9,7 @@ import {
   RefreshControl,
   Image,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { friendRankingAPI, earlyBirdAPI } from '../services/api';
 
 const FriendRankingScreen = ({ navigation }) => {
@@ -59,7 +59,7 @@ const FriendRankingScreen = ({ navigation }) => {
     if (rank === 1) return { icon: 'trophy', color: '#FFD700', label: '1위' };
     if (rank === 2) return { icon: 'medal', color: '#C0C0C0', label: '2위' };
     if (rank === 3) return { icon: 'medal', color: '#CD7F32', label: '3위' };
-    return { icon: null, color: '#666', label: `${rank}위` };
+    return { icon: null, color: '#53647b', label: `${rank}위` };
   };
 
   const renderRankingItem = ({ item, index }) => {
@@ -300,7 +300,7 @@ const FriendRankingScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -337,21 +337,21 @@ const styles = StyleSheet.create({
   },
   activeTab: {
     borderBottomWidth: 2,
-    borderBottomColor: '#3182F6',
+    borderBottomColor: '#2767ec',
   },
   tabText: {
     fontSize: 15,
-    color: '#999',
+    color: '#718096',
     fontWeight: '600',
   },
   activeTabText: {
-    color: '#3182F6',
+    color: '#2767ec',
   },
   listContent: {
     padding: 16,
   },
   myRankCard: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     borderRadius: 16,
     padding: 20,
     marginBottom: 16,
@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
   myRankItem: {
     backgroundColor: '#E8F3FF',
     borderWidth: 1,
-    borderColor: '#3182F6',
+    borderColor: '#2767ec',
   },
   rankSection: {
     width: 40,
@@ -424,7 +424,7 @@ const styles = StyleSheet.create({
   rankNumber: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#666',
+    color: '#53647b',
   },
   profileSection: {
     flex: 1,
@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   avatarPlaceholder: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -461,19 +461,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   meBadge: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
   },
   meBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     color: '#fff',
     fontWeight: '600',
   },
   investedAmount: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   profitSection: {
     alignItems: 'flex-end',
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   },
   badgeHeaderDesc: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   badgeItem: {
     flexDirection: 'row',
@@ -524,12 +524,12 @@ const styles = StyleSheet.create({
   },
   badgeDesc: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 4,
   },
   badgeDate: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
   },
   emptyContainer: {
     alignItems: 'center',
@@ -537,7 +537,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#999',
+    color: '#718096',
     marginTop: 16,
     textAlign: 'center',
   },
@@ -551,7 +551,7 @@ const styles = StyleSheet.create({
   inviteButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     paddingHorizontal: 24,
     paddingVertical: 14,
     borderRadius: 8,

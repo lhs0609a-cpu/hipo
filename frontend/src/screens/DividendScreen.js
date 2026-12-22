@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -14,6 +15,7 @@ import { useAuth } from '../contexts/AuthContext';
 const DividendScreen = ({ navigation }) => {
   const { isAuthenticated } = useAuth();
   const [dividends, setDividends] = useState([]);
+  const [scheduleError,setScheduleError]=useState(false);
   const [upcoming, setUpcoming] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -32,10 +34,14 @@ const DividendScreen = ({ navigation }) => {
     try {
       const [historyRes, upcomingRes] = await Promise.all([
         dividendAPI.getHistory(),
-        dividendAPI.getUpcoming(),
+        dividendAPI.getUpcoming().catch(()=>null),
       ]);
       setDividends(historyRes.data.dividends || []);
-      setUpcoming(upcomingRes.data.upcoming || []);
+      setScheduleError(!upcomingRes);
+      setUpcoming((upcomingRes?.data.schedule || []).map(row => ({
+        id: row.stockId, stock: { issuer: row.creator }, scheduledAt: row.nextPayment,
+        expectedAmount: row.estimatedDaily, rate: row.dividendRate,
+      })));
 
       const total = (historyRes.data.dividends || []).reduce(
         (sum, d) => sum + (d.amount || 0), 0
@@ -67,7 +73,7 @@ const DividendScreen = ({ navigation }) => {
         </View>
       </View>
       <View style={styles.dividendRight}>
-        <Text style={styles.dividendAmount}>+{(item.amount || 0).toLocaleString()}원</Text>
+        <Text style={styles.dividendAmount}>+{(item.amount || 0).toLocaleString()} PO</Text>
         <Text style={styles.dividendShares}>{item.shares || 0}주 보유</Text>
       </View>
     </View>
@@ -92,7 +98,7 @@ const DividendScreen = ({ navigation }) => {
       </View>
       <View style={styles.dividendRight}>
         <Text style={styles.expectedAmount}>
-          예상 {(item.expectedAmount || 0).toLocaleString()}원
+          예상 {(item.expectedAmount || 0).toLocaleString()} PO
         </Text>
         <Text style={styles.dividendRate}>{item.rate || 0}% 배당률</Text>
       </View>
@@ -114,7 +120,7 @@ const DividendScreen = ({ navigation }) => {
           <Text style={styles.headerTitle}>배당 내역</Text>
         </View>
         <View style={styles.loginRequiredContainer}>
-          <Text style={styles.loginRequiredIcon}>💰</Text>
+          <ClayEmoji style={styles.loginRequiredIcon}>💰</ClayEmoji>
           <Text style={styles.loginRequiredTitle}>로그인이 필요합니다</Text>
           <Text style={styles.loginRequiredText}>
             배당 내역을 확인하려면{'\n'}로그인해주세요.
@@ -135,7 +141,7 @@ const DividendScreen = ({ navigation }) => {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>배당 내역</Text>
         <Text style={styles.headerSubtitle}>총 수령 배당금</Text>
-        <Text style={styles.totalAmount}>{totalDividend.toLocaleString()}원</Text>
+        <Text style={styles.totalAmount}>{totalDividend.toLocaleString()} PO</Text>
       </View>
 
       <View style={styles.tabContainer}>
@@ -167,9 +173,9 @@ const DividendScreen = ({ navigation }) => {
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>💵</Text>
+            <ClayEmoji style={styles.emptyIcon}>💵</ClayEmoji>
             <Text style={styles.emptyText}>
-              {activeTab === 'history' ? '배당 내역이 없습니다' : '예정된 배당이 없습니다'}
+              {activeTab === 'history' ? '배당 내역이 없습니다' : scheduleError?'지급 일정을 불러오지 못했어요':'예정된 배당이 없습니다'}
             </Text>
           </View>
         }
@@ -181,7 +187,7 @@ const DividendScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -229,7 +235,7 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#666',
+    color: '#53647b',
   },
   activeTabText: {
     color: '#fff',
@@ -287,11 +293,11 @@ const styles = StyleSheet.create({
   stockName: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
   },
   dividendDate: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginTop: 2,
   },
   upcomingDate: {
@@ -310,11 +316,11 @@ const styles = StyleSheet.create({
   expectedAmount: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
   },
   dividendShares: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
     marginTop: 2,
   },
   dividendRate: {
@@ -332,7 +338,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
   loginRequiredContainer: {
     flex: 1,
@@ -347,12 +353,12 @@ const styles = StyleSheet.create({
   loginRequiredTitle: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 12,
   },
   loginRequiredText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 30,

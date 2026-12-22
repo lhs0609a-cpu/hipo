@@ -12,11 +12,40 @@ import {
   TextInput,
   FlatList,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { adminAPI } from '../services/api';
 import { REAL_MONEY_ENABLED } from '../config';
 
 const AdminDashboardScreen = ({ navigation }) => {
+  const [panel, setPanel] = useState('');
+  const [rows, setRows] = useState([]);
+  const [reason, setReason] = useState('');
+  const [query, setQuery] = useState('');
+  const [problem, setProblem] = useState('');
+  const manage = async (type, q = '') => {
+    setPanel(type);
+    setProblem('');
+    setRows([]);
+    setQuery(q);
+    try {
+      const { data } = await (type === 'users' ? adminAPI.getUsers : adminAPI.getStocks)({ q });
+      setRows(data[type]);
+    } catch {
+      setProblem('목록을 불러올 수 없습니다.');
+    }
+  };
+  const change = async (row) => {
+    if (!reason.trim()) return setProblem('변경 사유를 입력하세요.');
+    try {
+      if (panel === 'users')
+        await adminAPI.sanctionUser(row.id, row.restricted ? 'restore' : 'restrict', reason);
+      else await adminAPI.updateStockStatus(row.id, row.status === 'active' ? 'suspended' : 'active', reason);
+      setReason('');
+      await manage(panel, query);
+    } catch (e) {
+      setProblem(e.response?.data?.error || '상태 변경 실패');
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [dashboard, setDashboard] = useState(null);
@@ -106,7 +135,7 @@ const AdminDashboardScreen = ({ navigation }) => {
         ipoDecision,
         ipoReason,
         parseInt(ipoInitialPrice),
-        parseInt(ipoLockupDays)
+        parseInt(ipoLockupDays),
       );
       Alert.alert('성공', ipoDecision ? 'IPO가 승인되었습니다' : 'IPO가 거절되었습니다');
       setIpoReviewModalVisible(false);
@@ -135,10 +164,14 @@ const AdminDashboardScreen = ({ navigation }) => {
 
   const getAlertSeverityColor = (severity) => {
     switch (severity) {
-      case 'HIGH': return '#F04452';
-      case 'MEDIUM': return '#FFB800';
-      case 'LOW': return '#00C471';
-      default: return '#999';
+      case 'HIGH':
+        return '#F04452';
+      case 'MEDIUM':
+        return '#FFB800';
+      case 'LOW':
+        return '#00C471';
+      default:
+        return '#999';
     }
   };
 
@@ -155,10 +188,7 @@ const AdminDashboardScreen = ({ navigation }) => {
   );
 
   const renderPendingIPO = ({ item }) => (
-    <TouchableOpacity
-      style={styles.ipoCard}
-      onPress={() => handleReviewIPO(item)}
-    >
+    <TouchableOpacity style={styles.ipoCard} onPress={() => handleReviewIPO(item)}>
       <View style={styles.ipoHeader}>
         <Text style={styles.ipoName}>{item.creator?.username}</Text>
         <View style={styles.pendingBadge}>
@@ -214,7 +244,10 @@ const AdminDashboardScreen = ({ navigation }) => {
         <Text style={styles.alertDesc}>{item.description}</Text>
         <Text style={styles.alertTime}>{formatDate(item.createdAt)}</Text>
       </View>
-      <TouchableOpacity style={styles.alertAction}>
+      <TouchableOpacity
+        onPress={() => manage('stocks', item.issuer?.username || '')}
+        style={styles.alertAction}
+      >
         <Ionicons name="chevron-forward" size={20} color="#999" />
       </TouchableOpacity>
     </View>
@@ -234,7 +267,14 @@ const AdminDashboardScreen = ({ navigation }) => {
         <TouchableOpacity onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color="#000" />
         </TouchableOpacity>
-        <View><Text style={styles.headerTitle}>관리자 대시보드</Text>{REAL_MONEY_ENABLED && <TouchableOpacity onPress={() => navigation.navigate('WithdrawalAdmin')}><Text style={{ color: '#3182F6', marginTop: 4 }}>환전 지급 관리 →</Text></TouchableOpacity>}</View>
+        <View>
+          <Text style={styles.headerTitle}>관리자 대시보드</Text>
+          {REAL_MONEY_ENABLED && (
+            <TouchableOpacity onPress={() => navigation.navigate('WithdrawalAdmin')}>
+              <Text style={{ color: '#2767ec', marginTop: 4 }}>환전 지급 관리 →</Text>
+            </TouchableOpacity>
+          )}
+        </View>
         <TouchableOpacity onPress={() => setAnnouncementModalVisible(true)}>
           <Ionicons name="megaphone-outline" size={24} color="#3182F6" />
         </TouchableOpacity>
@@ -246,17 +286,13 @@ const AdminDashboardScreen = ({ navigation }) => {
           style={[styles.tab, activeTab === 'overview' && styles.activeTab]}
           onPress={() => setActiveTab('overview')}
         >
-          <Text style={[styles.tabText, activeTab === 'overview' && styles.activeTabText]}>
-            개요
-          </Text>
+          <Text style={[styles.tabText, activeTab === 'overview' && styles.activeTabText]}>개요</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'ipo' && styles.activeTab]}
           onPress={() => setActiveTab('ipo')}
         >
-          <Text style={[styles.tabText, activeTab === 'ipo' && styles.activeTabText]}>
-            IPO 심사
-          </Text>
+          <Text style={[styles.tabText, activeTab === 'ipo' && styles.activeTabText]}>IPO 심사</Text>
           {pendingIPOs.length > 0 && (
             <View style={styles.tabBadge}>
               <Text style={styles.tabBadgeText}>{pendingIPOs.length}</Text>
@@ -267,18 +303,14 @@ const AdminDashboardScreen = ({ navigation }) => {
           style={[styles.tab, activeTab === 'alerts' && styles.activeTab]}
           onPress={() => setActiveTab('alerts')}
         >
-          <Text style={[styles.tabText, activeTab === 'alerts' && styles.activeTabText]}>
-            이상탐지
-          </Text>
+          <Text style={[styles.tabText, activeTab === 'alerts' && styles.activeTabText]}>이상탐지</Text>
         </TouchableOpacity>
       </View>
 
       {activeTab === 'overview' ? (
         <ScrollView
           contentContainerStyle={styles.content}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
           {/* 핵심 지표 */}
           <View style={styles.section}>
@@ -286,7 +318,12 @@ const AdminDashboardScreen = ({ navigation }) => {
             <View style={styles.statsGrid}>
               {renderStatCard('people', '총 사용자', formatNumber(dashboard?.totalUsers), '#3182F6')}
               {renderStatCard('trending-up', '총 주식', formatNumber(dashboard?.totalStocks), '#00C471')}
-              {renderStatCard('swap-horizontal', '오늘 거래량', formatNumber(dashboard?.todayVolume), '#FFB800')}
+              {renderStatCard(
+                'swap-horizontal',
+                '오늘 거래량',
+                formatNumber(dashboard?.todayVolume),
+                '#FFB800',
+              )}
               {renderStatCard('wallet', '총 거래액', formatNumber(dashboard?.totalTradingValue), '#9B59B6')}
             </View>
           </View>
@@ -317,7 +354,7 @@ const AdminDashboardScreen = ({ navigation }) => {
           {/* 빠른 액션 */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>관리 메뉴</Text>
-            <TouchableOpacity style={styles.menuItem}>
+            <TouchableOpacity onPress={() => manage('users')} style={styles.menuItem}>
               <View style={[styles.menuIcon, { backgroundColor: '#3182F620' }]}>
                 <Ionicons name="people" size={24} color="#3182F6" />
               </View>
@@ -328,7 +365,7 @@ const AdminDashboardScreen = ({ navigation }) => {
               <Ionicons name="chevron-forward" size={20} color="#999" />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.menuItem}>
+            <TouchableOpacity onPress={() => manage('stocks')} style={styles.menuItem}>
               <View style={[styles.menuIcon, { backgroundColor: '#00C47120' }]}>
                 <Ionicons name="stats-chart" size={24} color="#00C471" />
               </View>
@@ -339,7 +376,7 @@ const AdminDashboardScreen = ({ navigation }) => {
               <Ionicons name="chevron-forward" size={20} color="#999" />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.menuItem}>
+            <TouchableOpacity onPress={() => setActiveTab('alerts')} style={styles.menuItem}>
               <View style={[styles.menuIcon, { backgroundColor: '#FFB80020' }]}>
                 <Ionicons name="shield-checkmark" size={24} color="#FFB800" />
               </View>
@@ -350,10 +387,7 @@ const AdminDashboardScreen = ({ navigation }) => {
               <Ionicons name="chevron-forward" size={20} color="#999" />
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => setAnnouncementModalVisible(true)}
-            >
+            <TouchableOpacity style={styles.menuItem} onPress={() => setAnnouncementModalVisible(true)}>
               <View style={[styles.menuIcon, { backgroundColor: '#9B59B620' }]}>
                 <Ionicons name="megaphone" size={24} color="#9B59B6" />
               </View>
@@ -371,9 +405,7 @@ const AdminDashboardScreen = ({ navigation }) => {
           renderItem={renderPendingIPO}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Ionicons name="document-text-outline" size={64} color="#ddd" />
@@ -387,9 +419,7 @@ const AdminDashboardScreen = ({ navigation }) => {
           renderItem={renderAnomalyAlert}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Ionicons name="shield-checkmark-outline" size={64} color="#ddd" />
@@ -400,48 +430,79 @@ const AdminDashboardScreen = ({ navigation }) => {
       )}
 
       {/* IPO 심사 모달 */}
+      <Modal visible={!!panel} onRequestClose={() => setPanel('')} animationType="slide">
+        <View style={{ flex: 1, padding: 24, paddingTop: 60 }}>
+          <TouchableOpacity onPress={() => setPanel('')}>
+            <Text style={{ padding: 12 }}>닫기</Text>
+          </TouchableOpacity>
+          <Text style={{ fontSize: 22, fontWeight: 'bold' }}>
+            {panel === 'users' ? '사용자' : '주식'} 관리
+          </Text>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="사용자 이름 검색 (최대 100개)"
+            onSubmitEditing={() => manage(panel, query)}
+            style={{ padding: 12 }}
+          />
+          <TouchableOpacity onPress={() => manage(panel, query)}>
+            <Text style={{ padding: 8, color: '#145ac4' }}>검색</Text>
+          </TouchableOpacity>
+          <TextInput
+            value={reason}
+            onChangeText={setReason}
+            placeholder="변경 사유 (필수)"
+            maxLength={200}
+            style={{ padding: 12 }}
+          />
+          {!!problem && <Text>{problem}</Text>}
+          <FlatList
+            data={rows}
+            keyExtractor={(row) => String(row.id)}
+            renderItem={({ item }) => (
+              <View style={{ paddingVertical: 12 }}>
+                <Text>
+                  {item.username || item.issuer?.username} {item.status || item.role}
+                </Text>
+                {item.role !== 'admin' &&
+                  (panel === 'users' || ['suspended', 'active'].includes(item.status)) && (
+                    <TouchableOpacity onPress={() => change(item)}>
+                      <Text style={{ color: '#145ac4', paddingVertical: 10 }}>
+                        {panel === 'users'
+                          ? item.restricted
+                            ? '이용 제한 해제'
+                            : '계정 이용 제한'
+                          : item.status === 'active'
+                            ? '거래 정지'
+                            : '거래 재개'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+              </View>
+            )}
+          />
+        </View>
+      </Modal>
       <Modal visible={ipoReviewModalVisible} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>IPO 심사</Text>
-            <Text style={styles.modalDesc}>
-              {selectedIPO?.creator?.username}님의 IPO 신청
-            </Text>
+            <Text style={styles.modalDesc}>{selectedIPO?.creator?.username}님의 IPO 신청</Text>
 
             <View style={styles.decisionButtons}>
               <TouchableOpacity
-                style={[
-                  styles.decisionButton,
-                  ipoDecision && styles.approveDecision,
-                ]}
+                style={[styles.decisionButton, ipoDecision && styles.approveDecision]}
                 onPress={() => setIpoDecision(true)}
               >
-                <Ionicons
-                  name="checkmark-circle"
-                  size={24}
-                  color={ipoDecision ? '#fff' : '#00C471'}
-                />
-                <Text style={[
-                  styles.decisionText,
-                  ipoDecision && styles.activeDecisionText,
-                ]}>승인</Text>
+                <Ionicons name="checkmark-circle" size={24} color={ipoDecision ? '#fff' : '#00C471'} />
+                <Text style={[styles.decisionText, ipoDecision && styles.activeDecisionText]}>승인</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[
-                  styles.decisionButton,
-                  !ipoDecision && styles.rejectDecision,
-                ]}
+                style={[styles.decisionButton, !ipoDecision && styles.rejectDecision]}
                 onPress={() => setIpoDecision(false)}
               >
-                <Ionicons
-                  name="close-circle"
-                  size={24}
-                  color={!ipoDecision ? '#fff' : '#F04452'}
-                />
-                <Text style={[
-                  styles.decisionText,
-                  !ipoDecision && styles.activeDecisionText,
-                ]}>거절</Text>
+                <Ionicons name="close-circle" size={24} color={!ipoDecision ? '#fff' : '#F04452'} />
+                <Text style={[styles.decisionText, !ipoDecision && styles.activeDecisionText]}>거절</Text>
               </TouchableOpacity>
             </View>
 
@@ -483,19 +544,14 @@ const AdminDashboardScreen = ({ navigation }) => {
             </View>
 
             <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={styles.cancelButton}
-                onPress={() => setIpoReviewModalVisible(false)}
-              >
+              <TouchableOpacity style={styles.cancelButton} onPress={() => setIpoReviewModalVisible(false)}>
                 <Text style={styles.cancelButtonText}>취소</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.confirmButton, !ipoDecision && { backgroundColor: '#F04452' }]}
                 onPress={submitIPOReview}
               >
-                <Text style={styles.confirmButtonText}>
-                  {ipoDecision ? '승인' : '거절'}
-                </Text>
+                <Text style={styles.confirmButtonText}>{ipoDecision ? '승인' : '거절'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -514,19 +570,17 @@ const AdminDashboardScreen = ({ navigation }) => {
                 {['GENERAL', 'MAINTENANCE', 'EVENT', 'URGENT'].map((type) => (
                   <TouchableOpacity
                     key={type}
-                    style={[
-                      styles.typeButton,
-                      announcementType === type && styles.activeTypeButton,
-                    ]}
+                    style={[styles.typeButton, announcementType === type && styles.activeTypeButton]}
                     onPress={() => setAnnouncementType(type)}
                   >
-                    <Text style={[
-                      styles.typeButtonText,
-                      announcementType === type && styles.activeTypeText,
-                    ]}>
-                      {type === 'GENERAL' ? '일반' :
-                       type === 'MAINTENANCE' ? '점검' :
-                       type === 'EVENT' ? '이벤트' : '긴급'}
+                    <Text style={[styles.typeButtonText, announcementType === type && styles.activeTypeText]}>
+                      {type === 'GENERAL'
+                        ? '일반'
+                        : type === 'MAINTENANCE'
+                          ? '점검'
+                          : type === 'EVENT'
+                            ? '이벤트'
+                            : '긴급'}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -562,10 +616,7 @@ const AdminDashboardScreen = ({ navigation }) => {
               >
                 <Text style={styles.cancelButtonText}>취소</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.confirmButton}
-                onPress={submitAnnouncement}
-              >
+              <TouchableOpacity style={styles.confirmButton} onPress={submitAnnouncement}>
                 <Text style={styles.confirmButtonText}>등록</Text>
               </TouchableOpacity>
             </View>
@@ -579,7 +630,7 @@ const AdminDashboardScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -616,15 +667,15 @@ const styles = StyleSheet.create({
   },
   activeTab: {
     borderBottomWidth: 2,
-    borderBottomColor: '#3182F6',
+    borderBottomColor: '#2767ec',
   },
   tabText: {
     fontSize: 15,
-    color: '#999',
+    color: '#718096',
     fontWeight: '600',
   },
   activeTabText: {
-    color: '#3182F6',
+    color: '#2767ec',
   },
   tabBadge: {
     backgroundColor: '#F04452',
@@ -633,7 +684,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   tabBadgeText: {
-    fontSize: 11,
+    fontSize: 12,
     color: '#fff',
     fontWeight: '700',
   },
@@ -659,7 +710,7 @@ const styles = StyleSheet.create({
   statCard: {
     width: '48%',
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -679,7 +730,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
   },
   activityGrid: {
     flexDirection: 'row',
@@ -698,7 +749,7 @@ const styles = StyleSheet.create({
   },
   activityLabel: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
   },
   menuItem: {
     flexDirection: 'row',
@@ -726,11 +777,11 @@ const styles = StyleSheet.create({
   },
   menuDesc: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   ipoCard: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 12,
   },
@@ -757,7 +808,7 @@ const styles = StyleSheet.create({
   },
   ipoInfo: {
     flexDirection: 'row',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
     borderRadius: 8,
     padding: 12,
     marginBottom: 12,
@@ -767,8 +818,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ipoInfoLabel: {
-    fontSize: 11,
-    color: '#999',
+    fontSize: 12,
+    color: '#718096',
     marginBottom: 4,
   },
   ipoInfoValue: {
@@ -802,7 +853,7 @@ const styles = StyleSheet.create({
   alertCard: {
     flexDirection: 'row',
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     marginBottom: 8,
     overflow: 'hidden',
   },
@@ -820,12 +871,12 @@ const styles = StyleSheet.create({
   },
   alertDesc: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 8,
   },
   alertTime: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
   },
   alertAction: {
     justifyContent: 'center',
@@ -837,7 +888,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#999',
+    color: '#718096',
     marginTop: 16,
   },
   modalOverlay: {
@@ -860,7 +911,7 @@ const styles = StyleSheet.create({
   },
   modalDesc: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     marginBottom: 20,
   },
@@ -876,7 +927,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 14,
     borderRadius: 8,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
     gap: 8,
   },
   approveDecision: {
@@ -888,7 +939,7 @@ const styles = StyleSheet.create({
   decisionText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#666',
+    color: '#53647b',
   },
   activeDecisionText: {
     color: '#fff',
@@ -913,18 +964,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   typeButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     flex: 1,
     paddingVertical: 10,
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
     borderRadius: 6,
   },
   activeTypeButton: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
   },
   typeButtonText: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     fontWeight: '600',
   },
   activeTypeText: {
@@ -935,6 +988,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   cancelButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     flex: 1,
     backgroundColor: '#f0f0f0',
     padding: 16,
@@ -943,11 +998,13 @@ const styles = StyleSheet.create({
   },
   cancelButtonText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
   confirmButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     flex: 1,
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',

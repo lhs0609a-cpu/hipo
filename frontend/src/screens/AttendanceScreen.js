@@ -10,7 +10,7 @@ import {
   Alert,
   Animated,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { attendanceAPI } from '../services/api';
 
 const AttendanceScreen = ({ navigation }) => {
@@ -368,7 +368,7 @@ const AttendanceScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   checkInCard: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     borderRadius: 20,
     padding: 32,
     alignItems: 'center',
@@ -475,7 +475,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   weekDayComplete: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
   },
   weekDayMilestone: {
     backgroundColor: '#FFB800',
@@ -483,11 +483,11 @@ const styles = StyleSheet.create({
   weekDayNumber: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#999',
+    color: '#718096',
   },
   weekDayLabel: {
-    fontSize: 11,
-    color: '#666',
+    fontSize: 12,
+    color: '#53647b',
   },
   weekRewardInfo: {
     flexDirection: 'row',
@@ -514,17 +514,17 @@ const styles = StyleSheet.create({
   },
   statDivider: {
     width: 1,
-    backgroundColor: '#eee',
+    backgroundColor: '#e9eef5',
   },
   statValue: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#3182F6',
+    color: '#2767ec',
     marginBottom: 4,
   },
   statLabel: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
   },
   calendarCard: {
     backgroundColor: '#fff',
@@ -541,7 +541,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '600',
-    color: '#666',
+    color: '#53647b',
     paddingVertical: 8,
   },
   calendarWeek: {
@@ -560,10 +560,10 @@ const styles = StyleSheet.create({
   },
   calendarDayText: {
     fontSize: 14,
-    color: '#333',
+    color: '#243248',
   },
   checkedDay: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
   },
   checkedDayText: {
     color: '#fff',
@@ -571,14 +571,14 @@ const styles = StyleSheet.create({
   },
   todayDay: {
     borderWidth: 2,
-    borderColor: '#3182F6',
+    borderColor: '#2767ec',
   },
   todayDayText: {
-    color: '#3182F6',
+    color: '#2767ec',
     fontWeight: '600',
   },
   saturdayText: {
-    color: '#3182F6',
+    color: '#2767ec',
   },
   sundayText: {
     color: '#F04452',
@@ -605,7 +605,7 @@ const styles = StyleSheet.create({
   },
   infoText: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
 });
 

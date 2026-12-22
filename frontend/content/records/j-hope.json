@@ -1,0 +1,49 @@
+{
+  "slug": "j-hope",
+  "name": "제이홉",
+  "alias": "j-hope",
+  "title": "제이홉 솔로 앨범과 댄스 다큐멘터리, 무엇부터 볼까",
+  "lead": "제이홉의 춤과 음악을 함께 접하고 싶다면 다큐멘터리 《HOPE ON THE STREET》와 여섯 곡을 담은 앨범 《HOPE ON THE STREET VOL.1》을 짝지어 보세요. 음악을 찾을 때는 제목 끝에 VOL.1을 붙이면 됩니다.",
+  "sections": [
+    [
+      "음악에서 춤으로 넘어가는 감상 순서",
+      "먼저 개코와 윤미래가 참여한 타이틀곡 〈NEURON〉에서 세 사람의 목소리가 바뀔 때마다 박자를 짚어 보세요. 이어 다큐멘터리에서 제이홉이 리듬을 동작으로 풀어내는 장면을 골라보세요. 마지막으로 정국과 함께한 〈i wonder...〉로 돌아오면 한 앨범에서 협업 상대가 바뀔 때 생기는 차이를 비교할 수 있습니다."
+    ],
+    [
+      "2022년 7월 날짜가 두 개인 이유",
+      "《Jack In The Box》 공식 공지는 7월 1일에 한 곡을 먼저 공개하고 7월 15일에 앨범을 발표하는 일정을 구분합니다. 두 날짜 사이의 간격은 14일입니다. 앨범 단위로 활동을 정리할 때는 15일을 쓰면 됩니다."
+    ]
+  ],
+  "events": [
+    {
+      "date": "2022-07-15",
+      "work": "Jack In The Box",
+      "kind": "솔로 앨범",
+      "note": "기존에 보여 준 모습을 넘어 새로운 시도를 하겠다는 의도를 앨범 제목에 담았습니다.",
+      "url": "https://weverse.io/bts/notice/89?hl=ko"
+    },
+    {
+      "date": "2024-03-29",
+      "work": "HOPE ON THE STREET VOL.1",
+      "kind": "스페셜 앨범",
+      "note": "스트리트 댄스를 중심에 두고 만든 음반입니다. 공식 공지에서는 함께 기획된 다큐멘터리도 소개합니다.",
+      "url": "https://weverse.io/bts/notice/17657?hl=ko"
+    },
+    {
+      "date": "2025-06-13",
+      "work": "Killin’ It Girl",
+      "kind": "디지털 싱글",
+      "note": "글로릴라가 참여한 힙합 곡입니다. 앞서 소개한 스페셜 앨범 이후의 협업을 찾을 때 들을 만합니다.",
+      "url": "https://weverse.io/bts/notice/27495?hl=ko"
+    }
+  ],
+  "extra": [
+    {
+      "title": "스페셜 앨범 곡 소개",
+      "url": "https://ibighit.com/legacy/j-hope/hope-on-the-street-ko.html"
+    }
+  ],
+  "next": "jin",
+  "why": "앨범과 선공개 곡의 날짜를 구분하는 또 다른 사례는 진의 《Happy》에서 볼 수 있어요.",
+  "checked": "2026-12-22"
+}

@@ -21,7 +21,6 @@
     "send": "전송",
     "submit": "제출"
   },
-
   "auth": {
     "login": "로그인",
     "logout": "로그아웃",
@@ -39,7 +38,6 @@
     "invalidEmail": "유효하지 않은 이메일입니다",
     "weakPassword": "비밀번호가 너무 약합니다"
   },
-
   "navigation": {
     "home": "홈",
     "community": "커뮤니티",
@@ -48,7 +46,6 @@
     "settings": "설정",
     "notifications": "알림"
   },
-
   "home": {
     "title": "HIPO",
     "quickActions": "빠른 실행",
@@ -67,7 +64,6 @@
     "profitRate": "수익률",
     "todayDividend": "오늘의 배당"
   },
-
   "stock": {
     "buy": "매수",
     "sell": "매도",
@@ -99,7 +95,6 @@
     "enterQuantity": "수량을 입력하세요",
     "enterPrice": "가격을 입력하세요"
   },
-
   "trading": {
     "myPortfolio": "내 포트폴리오",
     "transactions": "거래 내역",
@@ -118,7 +113,6 @@
     "stopLoss": "손절",
     "takeProfit": "익절"
   },
-
   "community": {
     "feed": "피드",
     "post": "게시물",
@@ -146,7 +140,6 @@
     "shareholdersOnly": "주주만",
     "minShares": "최소 주식 수"
   },
-
   "messages": {
     "messages": "메시지",
     "newMessage": "새 메시지",
@@ -161,7 +154,6 @@
     "offline": "오프라인",
     "typing": "입력 중..."
   },
-
   "profile": {
     "myProfile": "내 프로필",
     "editProfile": "프로필 수정",
@@ -183,7 +175,6 @@
     "winRate": "승률",
     "bestReturn": "최고 수익률"
   },
-
   "wallet": {
     "wallet": "지갑",
     "balance": "잔액",
@@ -203,7 +194,6 @@
     "minimumCharge": "최소 충전 금액",
     "maximumCharge": "최대 충전 금액"
   },
-
   "notifications": {
     "notifications": "알림",
     "noNotifications": "알림이 없습니다",
@@ -223,7 +213,6 @@
     "dividendReceived": "배당 수령",
     "tradeCompleted": "거래 완료"
   },
-
   "settings": {
     "settings": "설정",
     "account": "계정",
@@ -247,9 +236,10 @@
     "help": "도움말",
     "contactUs": "문의하기",
     "about": "정보",
-    "version": "버전"
+    "version": "버전",
+    "selectLanguage": "언어 선택",
+    "languageChangeNote": "선택한 언어가 앱에 적용됩니다."
   },
-
   "errors": {
     "networkError": "네트워크 오류가 발생했습니다",
     "serverError": "서버 오류가 발생했습니다",
@@ -260,7 +250,6 @@
     "tryAgain": "다시 시도해주세요",
     "contactSupport": "지원팀에 문의하세요"
   },
-
   "success": {
     "saved": "저장되었습니다",
     "updated": "업데이트되었습니다",
@@ -269,7 +258,6 @@
     "sent": "전송되었습니다",
     "completed": "완료되었습니다"
   },
-
   "empty": {
     "noData": "데이터가 없습니다",
     "noResults": "검색 결과가 없습니다",

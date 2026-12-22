@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -155,7 +156,7 @@ export default function TransactionHistoryScreen({ navigation }) {
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>📊</Text>
+            <ClayEmoji style={styles.emptyIcon}>📊</ClayEmoji>
             <Text style={styles.emptyText}>거래 내역이 없습니다</Text>
             <Text style={styles.emptySubtext}>
               {filterType === 'all'

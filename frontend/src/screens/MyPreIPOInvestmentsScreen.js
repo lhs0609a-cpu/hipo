@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -80,7 +81,7 @@ export default function MyPreIPOInvestmentsScreen({ navigation }) {
       refunded: { text: '환불됨', color: '#9E9E9E', icon: '↩' },
       cancelled: { text: '취소됨', color: '#f44336', icon: '✕' },
     };
-    return statusMap[status] || { text: status, color: '#666', icon: '?' };
+    return statusMap[status] || { text: status, color: '#53647b', icon: '?' };
   };
 
   const getLockupStatus = (investment) => {
@@ -185,7 +186,7 @@ export default function MyPreIPOInvestmentsScreen({ navigation }) {
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
-      <Text style={styles.emptyIcon}>💎</Text>
+      <ClayEmoji style={styles.emptyIcon}>💎</ClayEmoji>
       <Text style={styles.emptyTitle}>Pre-IPO 투자 내역이 없습니다</Text>
       <Text style={styles.emptySubtitle}>상장 전 투자 기회를 확인해보세요</Text>
       <TouchableOpacity
@@ -285,7 +286,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   backButton: {
     padding: 4,
@@ -367,7 +368,7 @@ const styles = StyleSheet.create({
   },
   investmentCard: {
     backgroundColor: '#1e1e1e',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 12,
   },
@@ -386,7 +387,7 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     marginRight: 10,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
   },
   issuerName: {
     fontSize: 15,
@@ -463,7 +464,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: '#243248',
     marginBottom: 8,
   },
   lockupLabel: {
@@ -479,11 +480,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: '#243248',
   },
   dateText: {
-    fontSize: 11,
-    color: '#666',
+    fontSize: 12,
+    color: '#53647b',
   },
   emptyContainer: {
     flex: 1,

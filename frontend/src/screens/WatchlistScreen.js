@@ -12,7 +12,7 @@ import {
   Modal,
   Platform,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { watchlistAPI } from '../services/api';
 
 const WatchlistScreen = ({ navigation }) => {
@@ -316,7 +316,7 @@ const WatchlistScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     maxHeight: 60,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#e9eef5',
   },
   categoryListContent: {
     paddingHorizontal: 16,
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   activeCategoryChip: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
   },
   categoryIcon: {
     fontSize: 14,
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     marginRight: 6,
   },
   activeCategoryText: {
@@ -374,7 +374,7 @@ const styles = StyleSheet.create({
   },
   categoryCount: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
   },
   listContent: {
     padding: 16,
@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
   },
   addedDate: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
   },
   itemCenter: {
     alignItems: 'flex-end',
@@ -441,12 +441,12 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#666',
+    color: '#53647b',
     marginTop: 16,
   },
   emptySubtext: {
     fontSize: 14,
-    color: '#999',
+    color: '#718096',
     marginTop: 8,
   },
   modalOverlay: {
@@ -468,13 +468,13 @@ const styles = StyleSheet.create({
   },
   modalDesc: {
     fontSize: 16,
-    color: '#333',
+    color: '#243248',
     textAlign: 'center',
     marginBottom: 4,
   },
   currentPriceInfo: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     marginBottom: 20,
   },
@@ -494,11 +494,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   activeConditionButton: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
   },
   conditionText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
   activeConditionText: {
     color: '#fff',
@@ -517,7 +517,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
   },
-  cancelButton: {
+  cancelButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     backgroundColor: '#f0f0f0',
     padding: 16,
@@ -526,11 +526,11 @@ const styles = StyleSheet.create({
   },
   cancelButtonText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
-  confirmButton: {
+  confirmButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',

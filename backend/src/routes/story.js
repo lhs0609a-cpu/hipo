@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const storyController = require('../controllers/storyController');
 
+router.use(require('../middleware/auth'));
+
 // 스토리 생성
 router.post('/', storyController.createStory);
 

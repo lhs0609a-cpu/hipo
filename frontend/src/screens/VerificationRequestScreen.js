@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -289,7 +290,7 @@ export default function VerificationRequestScreen({ navigation }) {
               ]}
               onPress={() => setFormData({ ...formData, verificationType: type.value })}
             >
-              <Text style={styles.typeIcon}>{type.icon}</Text>
+              <ClayEmoji style={styles.typeIcon}>{type.icon}</ClayEmoji>
               <Text style={[
                 styles.typeLabel,
                 formData.verificationType === type.value && styles.typeLabelActive
@@ -502,7 +503,7 @@ const styles = StyleSheet.create({
     width: '31%',
     aspectRatio: 1,
     backgroundColor: COLORS.surface,
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: 2,
     borderColor: COLORS.border,
     justifyContent: 'center',
@@ -541,7 +542,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: 12,
     padding: 14,
-    fontSize: 15,
+    fontSize: 16,
     color: COLORS.text,
   },
   textArea: {
@@ -573,7 +574,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     lineHeight: 20,
   },
-  submitButton: {
+  submitButton: { minHeight: 44, justifyContent: 'center',
     backgroundColor: COLORS.primary,
     borderRadius: 12,
     padding: 18,

@@ -1,9 +1,9 @@
 import React from 'react';
 import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 
-const hero = require('../../assets/brand/welcome-people.png');
+const hero = require('../../assets/clay/hero.png');
 
 export default function WelcomeScreen({ navigation }) {
   return (
@@ -64,10 +64,10 @@ const styles = StyleSheet.create({
   topbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   wordmark: { fontSize: 23, fontWeight: '900', letterSpacing: -1, color: '#121926' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#F2F5F9', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 20 },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#2F6BFF' },
-  pillText: { fontSize: 11, fontWeight: '700', color: '#536071' },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#2767ec' },
+  pillText: { fontSize: 12, fontWeight: '700', color: '#536071' },
   copy: { marginTop: 42 },
-  eyebrow: { color: '#2F6BFF', fontSize: 11, fontWeight: '900', letterSpacing: 1.3, marginBottom: 13 },
+  eyebrow: { color: '#2767ec', fontSize: 12, fontWeight: '900', letterSpacing: 1.3, marginBottom: 13 },
   title: { color: '#121926', fontSize: 35, lineHeight: 44, fontWeight: '900', letterSpacing: -1.3 },
   body: { color: '#6B7684', fontSize: 16, lineHeight: 25, fontWeight: '500', marginTop: 14 },
   visual: { height: 310, borderRadius: 32, marginTop: 28, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
@@ -77,17 +77,17 @@ const styles = StyleSheet.create({
   signalCard: { position: 'absolute', left: 15, right: 15, bottom: 14, minHeight: 60, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.94)', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 11, shadowColor: '#4A67A1', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 7 } },
   signalIcon: { width: 34, height: 34, borderRadius: 12, backgroundColor: '#EAF1FF', justifyContent: 'center', alignItems: 'center' },
   signalTitle: { color: '#202B3C', fontSize: 13, fontWeight: '800' },
-  signalCopy: { color: '#8B95A1', fontSize: 11, marginTop: 3 },
+  signalCopy: { color: '#68788d', fontSize: 12, marginTop: 3 },
   benefits: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 20, paddingHorizontal: 4 },
   benefit: { flex: 1, alignItems: 'center', gap: 6 },
-  benefitText: { fontSize: 10, fontWeight: '700', color: '#536071', textAlign: 'center' },
+  benefitText: { fontSize: 12, fontWeight: '700', color: '#536071', textAlign: 'center' },
   divider: { width: 1, height: 25, backgroundColor: '#E7ECF2' },
-  primary: { height: 58, borderRadius: 18, backgroundColor: '#2F6BFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  primary: { height: 58, borderRadius: 18, backgroundColor: '#2767ec', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   primaryText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
   secondary: { height: 56, borderRadius: 18, backgroundColor: '#F2F5F9', alignItems: 'center', justifyContent: 'center', marginTop: 10 },
   secondaryText: { color: '#2D3748', fontSize: 16, fontWeight: '800' },
   pressed: { opacity: 0.78, transform: [{ scale: 0.99 }] },
   guest: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 18 },
   guestText: { color: '#6B7684', fontSize: 13, fontWeight: '700' },
-  notice: { color: '#A1AAB7', fontSize: 10, lineHeight: 15, textAlign: 'center', marginTop: 18, paddingHorizontal: 20 },
+  notice: { color: '#69788e', fontSize: 12, lineHeight: 15, textAlign: 'center', marginTop: 18, paddingHorizontal: 20 },
 });

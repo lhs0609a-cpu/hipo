@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -124,7 +125,7 @@ export default function TierInfoScreen({ navigation, route }) {
     if (!myTierInfo) {
       return (
         <View style={styles.noTierCard}>
-          <Text style={styles.noTierIcon}>📊</Text>
+          <ClayEmoji style={styles.noTierIcon}>📊</ClayEmoji>
           <Text style={styles.noTierTitle}>상장 후 확인 가능</Text>
           <Text style={styles.noTierDesc}>상장하면 티어 정보를 확인할 수 있습니다</Text>
           <TouchableOpacity
@@ -446,7 +447,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   backButton: {
     padding: 4,
@@ -464,7 +465,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   tab: {
     flex: 1,
@@ -641,7 +642,7 @@ const styles = StyleSheet.create({
   },
   breakdownBar: {
     height: 6,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     borderRadius: 3,
     overflow: 'hidden',
   },
@@ -652,7 +653,7 @@ const styles = StyleSheet.create({
   },
   breakdownValue: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
     marginTop: 4,
     textAlign: 'right',
   },
@@ -698,7 +699,7 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255,255,255,0.1)',
   },
   benefitText: {
-    fontSize: 11,
+    fontSize: 12,
     color: '#aaa',
     marginRight: 12,
   },
@@ -717,7 +718,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
@@ -732,7 +733,7 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     marginRight: 12,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
   },
   rankingInfo: {
     flex: 1,
@@ -754,7 +755,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   tierBadgeText: {
-    fontSize: 11,
+    fontSize: 12,
     color: '#fff',
   },
   rankingScore: {
@@ -806,7 +807,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   benefitLabel: {
     fontSize: 14,

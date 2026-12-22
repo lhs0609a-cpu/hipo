@@ -116,7 +116,7 @@ test('news distinguishes unavailable integration from an empty search', async ()
 test('withdrawal approval is distinct from bank completion, requires a receipt and cannot repeat', async () => {
   const { Withdrawal, Wallet } = require('../src/models');
   await Wallet.create({ userId: user.id, poBalance: 0 });
-  const withdrawal = await Withdrawal.create({ userId: user.id, amount: 10000, netAmount: 9000, feeAmount: 1000, bankInfo: { asset: 'PO', accountNumber: '123' }, status: 'PENDING' });
+  const withdrawal = await require('../testFixtures/funded').held(user.id,{ bankInfo: { asset: 'PO', accountNumber: '123' }, status: 'PENDING' });
   const url = `/api/wallet/withdrawals/${withdrawal.id}/process`;
   expect((await auth(request(app).patch(url)).send({ status: 'APPROVED' })).status).toBe(403);
   await user.update({ role: 'admin' });
@@ -126,7 +126,7 @@ test('withdrawal approval is distinct from bank completion, requires a receipt a
   expect((await auth(request(app).patch(url)).send({ status: 'COMPLETED' })).status).toBe(400);
   expect((await auth(request(app).patch(url)).send({ status: 'COMPLETED', payoutReference: 'BANK-RECEIPT-001' })).status).toBe(200);
   expect((await withdrawal.reload()).bankInfo.payoutReference).toBe('BANK-RECEIPT-001');
-  expect(Number((await Wallet.findOne({ where: { userId: user.id } })).totalPOWithdrawn)).toBe(10000);
+  expect(Number((await Wallet.findOne({ where: { userId: user.id } })).totalPOWithdrawn)).toBe(100);
   expect((await auth(request(app).patch(url)).send({ status: 'COMPLETED', payoutReference: 'BANK-RECEIPT-001' })).status).toBe(400);
   await user.update({ role: 'user' });
 });

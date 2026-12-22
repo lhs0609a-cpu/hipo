@@ -175,10 +175,11 @@ exports.getPOBalance = async (req, res) => {
       }
     }) || 0;
 
-    res.json({
+    const funded=await require('../services/fundedWallet').summary(userId);
+    res.json({funded,
       poBalance: user.poBalance,
       ...(await require('../services/poAccountService').account(userId).then(({ reservedBalance, availableBalance }) => ({ reservedBalance, availableBalance }))),
-      cashBalance: user.balance || 0,
+      cashBalance: funded.blocked?0:funded.cashKRW,
       todayDividend
     });
   } catch (error) {

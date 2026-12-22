@@ -1,0 +1,176 @@
+#records {
+  margin: 26px 0;
+}
+.recList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+  gap: 12px;
+}
+.recCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid #e0e9fc;
+  border-radius: 20px;
+  background: linear-gradient(140deg, #fff, #edf4ff);
+  overflow-wrap: anywhere;
+}
+.recCard:hover {
+  border-color: #7295fb;
+}
+.recCard span,
+.trail time,
+.recBack,
+.trail a,
+.further a,
+.reading td a {
+  font-weight: 750;
+  color: #2756cd;
+  font-size: 14px;
+}
+.recCard small {
+  margin-top: auto;
+  color: #576982;
+  font-size: 13px;
+}
+.reading {
+  background: #f5f8ff;
+  padding-bottom: 0;
+}
+.reading .nav a:last-child {
+  margin-left: auto;
+}
+.reader {
+  width: min(760px, 92%);
+  margin: 30px auto;
+}
+.recHero,
+.reader .paper {
+  padding: clamp(20px, 5vw, 40px);
+  border-radius: 24px;
+  margin: 18px 0;
+}
+.recHero {
+  background: linear-gradient(125deg, #e2edff, #f1f4ff 74%, #ffe8df);
+}
+.recHero h1 {
+  font-size: clamp(27px, 4.3vw, 40px);
+  max-width: 100%;
+  text-wrap: balance;
+  line-height: 1.28;
+}
+.reader p {
+  line-height: 1.85;
+  color: #344b68;
+  font-size: 17px;
+}
+.recHero p {
+  margin: 18px 0;
+}
+.reader small,
+.reading footer {
+  font-size: 14px;
+  color: #566a85;
+}
+.trail {
+  list-style: none;
+  padding: 0 0 0 20px;
+  border-left: 2px solid #d8e4ff;
+  margin: 26px 0 0 6px;
+}
+.trail li {
+  position: relative;
+}
+.trail li:before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: -28px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #315fe9;
+  border: 2px solid white;
+  box-shadow: 0 0 0 3px #dce6ff;
+}
+.trail li + li {
+  margin-top: 32px;
+}
+.trail h3 {
+  font-size: 22px;
+  margin: 6px 0 1px;
+}
+.trail b {
+  font-size: 14px;
+  color: #566a85;
+}
+.trail a,
+.further a,
+.recBack {
+  display: block;
+  margin-top: 14px;
+}
+.gap {
+  background: #edf3ff;
+  color: #365aac;
+  padding: 5px 10px;
+  font-size: 13px;
+  border-radius: 10px;
+  float: right;
+}
+.reader p + h2 {
+  margin-top: 30px;
+}
+.reader .recCard {
+  margin-top: 16px;
+}
+.reader table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-top: 14px;
+  font-size: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.reader td,
+.reader th {
+  padding: 12px 5px;
+  border-bottom: 1px solid #e5ebf7;
+}
+.reader td:first-child,
+.reader td:nth-child(2) {
+  white-space: nowrap;
+}
+.reader td:last-child {
+  word-break: normal;
+}
+@media (max-width: 650px) {
+  #records .recList {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 8px;
+  }
+  #records .recCard {
+    min-width: 77%;
+    scroll-snap-align: start;
+  }
+  .reader p {
+    font-size: 16px;
+  }
+  .reading .nav {
+    gap: 10px;
+    font-size: 14px;
+  }
+  .reader table,
+  .reader td a {
+    font-size: 12px;
+  }
+  .recHero small {
+    font-size: 12px;
+  }
+  .trail time {
+    font-size: 13px;
+  }
+}

@@ -10,7 +10,7 @@ import {
   Image,
   FlatList,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { ipoOfferingAPI } from '../services/api';
 
 const IPOListScreen = ({ navigation }) => {
@@ -229,7 +229,7 @@ const IPOListScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   header: {
     flexDirection: 'row',
@@ -258,14 +258,14 @@ const styles = StyleSheet.create({
   },
   tabActive: {
     borderBottomWidth: 2,
-    borderBottomColor: '#3182F6',
+    borderBottomColor: '#2767ec',
   },
   tabText: {
     fontSize: 15,
-    color: '#666',
+    color: '#53647b',
   },
   tabTextActive: {
-    color: '#3182F6',
+    color: '#2767ec',
     fontWeight: '600',
   },
   loadingContainer: {
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#999',
+    color: '#718096',
   },
   listContent: {
     padding: 16,
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   },
   issuerCategory: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   statusBadge: {
     paddingHorizontal: 12,
@@ -330,14 +330,14 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     fontWeight: '500',
   },
   statusTextActive: {
     color: '#00C471',
   },
   cardBody: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
     borderRadius: 12,
     padding: 14,
     marginBottom: 16,
@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
   },
   infoLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   infoValue: {
     fontSize: 14,
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
   },
   competitionLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   competitionRate: {
     fontSize: 24,
@@ -381,7 +381,7 @@ const styles = StyleSheet.create({
   },
   timeText: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   progressContainer: {
     height: 4,

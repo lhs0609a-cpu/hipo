@@ -18,4 +18,6 @@ router.get('/orders/my', auth, merchandiseController.getMyOrders);
 // 주문 상태 업데이트 (크리에이터용)
 router.patch('/orders/:orderId/status', auth, merchandiseController.updateOrderStatus);
 
+router.get('/:merchandiseId', auth, merchandiseController.getMerchandise);
+
 module.exports = router;

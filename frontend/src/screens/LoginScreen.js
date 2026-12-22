@@ -1,9 +1,10 @@
+import {Clay} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import { Linking } from 'react-native';
 import api from '../api/client';
 import { API_URL } from '../config';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
 
 const notify = (title, message) => Platform.OS === 'web' ? window.alert(`${title}\n${message}`) : Alert.alert(title, message);
@@ -45,7 +46,7 @@ export default function LoginScreen({ navigation }) {
             </View>
 
             <View style={styles.intro}>
-              <View style={styles.spark}><Ionicons name="sparkles" size={20} color="#2F6BFF" /></View>
+              <Clay name="face0" size={85} style={{marginBottom:12}} />
               <Text style={styles.title}>다시 만나서 반가워요</Text>
               <Text style={styles.subtitle}>내가 발견한 사람과 자산의 변화를{`\n`}이어서 확인해보세요.</Text>
             </View>
@@ -87,15 +88,15 @@ const styles = StyleSheet.create({
   nextLabel: { marginTop: 18 },
   inputWrap: { height: 58, paddingHorizontal: 17, borderRadius: 17, backgroundColor: '#F4F6F8', flexDirection: 'row', alignItems: 'center', gap: 11, borderWidth: 1, borderColor: '#F4F6F8' },
   input: { flex: 1, fontSize: 16, color: '#202B3C', height: '100%' },
-  primary: { height: 58, borderRadius: 18, backgroundColor: '#2F6BFF', alignItems: 'center', justifyContent: 'center', marginTop: 28 },
+  primary: { height: 58, borderRadius: 18, backgroundColor: '#2767ec', alignItems: 'center', justifyContent: 'center', marginTop: 28 },
   primaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   disabled: { opacity: 0.42 },
   pressed: { opacity: 0.78 },
   helpRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 20 },
-  help: { color: '#8B95A1', fontSize: 13, fontWeight: '600' },
-  helpStrong: { color: '#2F6BFF', fontSize: 13, fontWeight: '800' },
+  help: { color: '#68788d', fontSize: 13, fontWeight: '600' },
+  helpStrong: { color: '#2767ec', fontSize: 13, fontWeight: '800' },
   helpDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: '#D1D6DB', marginHorizontal: 10 },
   security: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#F3FAF7', borderRadius: 18, padding: 17, marginTop: 48 },
   securityTitle: { color: '#2D4A3E', fontSize: 13, fontWeight: '800' },
-  securityText: { color: '#72867D', fontSize: 11, marginTop: 3 },
+  securityText: { color: '#72867D', fontSize: 12, marginTop: 3 },
 });

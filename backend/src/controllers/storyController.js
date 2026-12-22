@@ -9,7 +9,7 @@ exports.createStory = async (req, res) => {
     const { imageUrl } = req.body;
     const userId = req.user.id;
 
-    if (!imageUrl) {
+    if (typeof imageUrl !== 'string' || !/^https:\/\/[^\s]+$/i.test(imageUrl) || imageUrl.length > 255) {
       return res.status(400).json({ error: '이미지가 필요합니다' });
     }
 
@@ -108,17 +108,16 @@ exports.viewStory = async (req, res) => {
     }
 
     // 조회수 증가 (중복 체크는 story_views 테이블로 처리)
-    const [view, created] = await sequelize.models.StoryView.findOrCreate({
+    const [view, created] = await sequelize.models.story_views.findOrCreate({
       where: {
-        storyId,
-        userId
+        story_id: storyId,
+        user_id: userId
       }
     });
 
     if (created) {
-      await story.update({
-        viewsCount: story.viewsCount + 1
-      });
+      await story.increment('viewsCount');
+      await story.reload();
     }
 
     res.json({ story });

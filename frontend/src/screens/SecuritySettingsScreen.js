@@ -12,7 +12,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { securityAPI } from '../services/api';
 
 const SecuritySettingsScreen = ({ navigation }) => {
@@ -425,7 +425,7 @@ const SecuritySettingsScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -441,7 +441,7 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#e9eef5',
   },
   headerTitle: {
     fontSize: 18,
@@ -457,7 +457,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     paddingVertical: 12,
   },
   settingItem: {
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
   },
   settingDesc: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   verifiedText: {
     color: '#00C853',
@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
   },
   modalDesc: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     marginBottom: 24,
   },
@@ -539,7 +539,7 @@ const styles = StyleSheet.create({
   },
   secretText: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     marginBottom: 16,
     fontFamily: 'monospace',
@@ -557,13 +557,13 @@ const styles = StyleSheet.create({
   },
   limitOptionText: {
     fontSize: 14,
-    color: '#333',
+    color: '#243248',
   },
   modalButtons: {
     flexDirection: 'row',
     gap: 12,
   },
-  cancelButton: {
+  cancelButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     backgroundColor: '#f0f0f0',
     padding: 16,
@@ -572,11 +572,11 @@ const styles = StyleSheet.create({
   },
   cancelButtonText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
-  confirmButton: {
+  confirmButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',

@@ -4,6 +4,7 @@ import {
   Text,
   FlatList,
   TouchableOpacity,
+  TextInput,
   StyleSheet,
   ActivityIndicator,
   Image,
@@ -17,6 +18,22 @@ const { width, height } = Dimensions.get('window');
 
 const StoryScreen = ({ navigation }) => {
   const { isAuthenticated } = useAuth();
+  const [imageUrl, setImageUrl] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [problem, setProblem] = useState('');
+  const publish = async () => {
+    if (!/^https:\/\/\S+$/i.test(imageUrl.trim())) return setProblem('https 이미지 주소를 입력하세요.');
+    if (imageUrl.trim().length > 255) return setProblem('이미지 주소는 255자까지 입력할 수 있어요.');
+    try {
+      await storyAPI.create({ imageUrl: imageUrl.trim() });
+      setCreating(false);
+      setProblem('');
+      setImageUrl('');
+      await fetchStories();
+    } catch {
+      setProblem('스토리를 등록하지 못했어요.');
+    }
+  };
   const [stories, setStories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedStory, setSelectedStory] = useState(null);
@@ -29,7 +46,11 @@ const StoryScreen = ({ navigation }) => {
   const fetchStories = async () => {
     try {
       const response = await storyAPI.getAll();
-      setStories(response.data.stories || []);
+      setStories(
+        (response.data.stories || []).flatMap((group) =>
+          group.stories.map((s) => ({ ...s, user: group.author, image: s.imageUrl })),
+        ),
+      );
     } catch (error) {
       console.error('Error fetching stories:', error);
     } finally {
@@ -40,7 +61,7 @@ const StoryScreen = ({ navigation }) => {
   const handleStoryPress = (story, index) => {
     setSelectedStory(story);
     setStoryIndex(index);
-    storyAPI.view(story.id).catch(() => {});
+    storyAPI.view(story.id).catch(() => setProblem('스토리 조회를 기록하지 못했어요.'));
   };
 
   const handleNextStory = () => {
@@ -48,17 +69,14 @@ const StoryScreen = ({ navigation }) => {
       const nextIndex = storyIndex + 1;
       setStoryIndex(nextIndex);
       setSelectedStory(stories[nextIndex]);
-      storyAPI.view(stories[nextIndex].id).catch(() => {});
+      storyAPI.view(stories[nextIndex].id).catch(() => setProblem('스토리 조회를 기록하지 못했어요.'));
     } else {
       setSelectedStory(null);
     }
   };
 
   const renderStoryItem = ({ item, index }) => (
-    <TouchableOpacity
-      style={styles.storyItem}
-      onPress={() => handleStoryPress(item, index)}
-    >
+    <TouchableOpacity style={styles.storyItem} onPress={() => handleStoryPress(item, index)}>
       <View style={[styles.storyRing, item.viewed ? styles.viewedRing : styles.unviewedRing]}>
         <View style={styles.storyAvatar}>
           {item.user?.profileImage ? (
@@ -91,7 +109,7 @@ const StoryScreen = ({ navigation }) => {
       </View>
 
       {isAuthenticated && (
-        <TouchableOpacity style={styles.addStoryButton}>
+        <TouchableOpacity onPress={() => setCreating(!creating)} style={styles.addStoryButton}>
           <View style={styles.addStoryIcon}>
             <Text style={styles.plusIcon}>+</Text>
           </View>
@@ -99,10 +117,25 @@ const StoryScreen = ({ navigation }) => {
         </TouchableOpacity>
       )}
 
+      {creating && (
+        <View style={{ padding: 16 }}>
+          <TextInput
+            placeholder="https 이미지 주소"
+            autoCapitalize="none"
+            style={{ padding: 12 }}
+            value={imageUrl}
+            onChangeText={setImageUrl}
+          />
+          <TouchableOpacity onPress={publish}>
+            <Text style={{ padding: 12, color: '#2161ce' }}>24시간 스토리 게시</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {!!problem && <Text style={{ padding: 12 }}>{problem}</Text>}
       <FlatList
         data={stories}
         renderItem={renderStoryItem}
-        keyExtractor={(item) => item.id?.toString()}
+        keyExtractor={(item) => String(item.id)}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.storiesList}
@@ -113,16 +146,8 @@ const StoryScreen = ({ navigation }) => {
         }
       />
 
-      <Modal
-        visible={!!selectedStory}
-        animationType="fade"
-        onRequestClose={() => setSelectedStory(null)}
-      >
-        <TouchableOpacity
-          style={styles.storyModal}
-          activeOpacity={1}
-          onPress={handleNextStory}
-        >
+      <Modal visible={!!selectedStory} animationType="fade" onRequestClose={() => setSelectedStory(null)}>
+        <TouchableOpacity style={styles.storyModal} activeOpacity={1} onPress={handleNextStory}>
           <View style={styles.storyHeader}>
             <View style={styles.storyUserInfo}>
               <View style={styles.storyUserAvatar}>
@@ -153,10 +178,7 @@ const StoryScreen = ({ navigation }) => {
             {stories.map((_, i) => (
               <View
                 key={i}
-                style={[
-                  styles.progressSegment,
-                  i <= storyIndex && styles.progressSegmentActive,
-                ]}
+                style={[styles.progressSegment, i <= storyIndex && styles.progressSegmentActive]}
               />
             ))}
           </View>
@@ -169,7 +191,7 @@ const StoryScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -177,7 +199,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     paddingTop: 50,
     paddingBottom: 20,
     paddingHorizontal: 20,
@@ -187,10 +209,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#fff',
   },
-  addStoryButton: {
-    alignItems: 'center',
-    padding: 16,
-  },
+  addStoryButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center', padding: 16 },
   addStoryIcon: {
     width: 64,
     height: 64,
@@ -202,11 +221,11 @@ const styles = StyleSheet.create({
   },
   plusIcon: {
     fontSize: 32,
-    color: '#007AFF',
+    color: '#2767ec',
   },
   addStoryText: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
   },
   storiesList: {
     paddingHorizontal: 16,
@@ -224,7 +243,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   unviewedRing: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
   },
   viewedRing: {
     backgroundColor: '#ccc',
@@ -245,11 +264,11 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#007AFF',
+    color: '#2767ec',
   },
   storyUsername: {
     fontSize: 12,
-    color: '#333',
+    color: '#243248',
     textAlign: 'center',
   },
   emptyContainer: {
@@ -260,11 +279,11 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
   storyModal: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: '#172337',
   },
   storyHeader: {
     flexDirection: 'row',
@@ -290,7 +309,7 @@ const styles = StyleSheet.create({
   storyUserAvatarText: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#007AFF',
+    color: '#2767ec',
   },
   storyUserName: {
     fontSize: 15,

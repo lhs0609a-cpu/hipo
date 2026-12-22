@@ -40,6 +40,9 @@ function loadRoutes() {
 
     // Routes
     app.use('/api/auth', require('./src/routes/auth'));
+    // Both mounts settle exclusively against the virtual PO account.
+    app.use('/api/virtual/people', require('./src/routes/people'));
+    app.use('/api/people', require('./src/routes/people'));
     app.use('/api/stocks', require('./src/routes/stock'));
     app.use('/api/posts', require('./src/routes/post'));
     app.use('/api/users', require('./src/routes/user'));
@@ -178,7 +181,9 @@ async function startServer() {
         const orderMatchingService = require('./src/services/orderMatchingService');
 
         // Socket.IO 초기화
-        initSocket(server);
+        const io = initSocket(server);
+        require('./src/services/personExchange').connect(io);
+        if (dbConnected) require('./src/services/personExchange').start();
 
         // 방장 자동 교체 스케줄러 시작
         startAdminScheduler();

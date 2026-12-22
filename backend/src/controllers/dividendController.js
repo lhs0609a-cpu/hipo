@@ -92,7 +92,7 @@ exports.getMyExpectedDividends = async (req, res) => {
         as: 'stock',
         include: [{
           model: User,
-          as: 'creator',
+          as: 'issuer',
           attributes: ['id', 'username', 'displayName', 'profileImage', 'isCreator']
         }]
       }]
@@ -102,33 +102,33 @@ exports.getMyExpectedDividends = async (req, res) => {
       holdings.map(async (holding) => {
         const result = await calculateExpectedDividend(
           holding.stock.userId,
-          holding.quantity
+          holding.shares
         );
 
         return {
           stock: {
             id: holding.stock.id,
             userId: holding.stock.userId,
-            currentPrice: holding.stock.currentPrice
+            currentPrice: holding.stock.sharePrice
           },
           creator: {
-            id: holding.stock.creator.id,
-            username: holding.stock.creator.username,
-            displayName: holding.stock.creator.displayName,
-            profileImage: holding.stock.creator.profileImage,
+            id: holding.stock.issuer.id,
+            username: holding.stock.issuer.username,
+            displayName: holding.stock.issuer.displayName,
+            profileImage: holding.stock.issuer.profileImage,
             trustLevel: result.trustLevel
           },
-          quantity: holding.quantity,
+          quantity: holding.shares,
           creatorId: holding.stock.userId,
-          creatorName: holding.stock.creator.username,
-          displayName: holding.stock.creator.displayName,
-          profileImage: holding.stock.creator.profileImage,
-          shareholding: holding.quantity,
-          purchasePrice: holding.purchasePrice,
-          currentPrice: holding.stock.currentPrice,
-          totalInvestment: holding.quantity * holding.purchasePrice,
-          currentValue: holding.quantity * holding.stock.currentPrice,
-          profitLoss: (holding.stock.currentPrice - holding.purchasePrice) * holding.quantity,
+          creatorName: holding.stock.issuer.username,
+          displayName: holding.stock.issuer.displayName,
+          profileImage: holding.stock.issuer.profileImage,
+          shareholding: holding.shares,
+          purchasePrice: holding.averagePrice,
+          currentPrice: holding.stock.sharePrice,
+          totalInvestment: holding.shares * holding.averagePrice,
+          currentValue: holding.shares * holding.stock.sharePrice,
+          profitLoss: (holding.stock.sharePrice - holding.averagePrice) * holding.shares,
           expectedDividend: result.expectedDailyDividend,
           dividendRate: result.dividendRate,
           ...result

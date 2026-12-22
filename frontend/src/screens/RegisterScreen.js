@@ -1,6 +1,7 @@
+import {Clay} from '../components/Clay';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
 
 const notify = (title, message) => Platform.OS === 'web' ? window.alert(`${title}\n${message}`) : Alert.alert(title, message);
@@ -42,7 +43,7 @@ export default function RegisterScreen({ navigation }) {
           <View style={styles.shell}>
             <View style={styles.nav}><Pressable style={styles.back} onPress={() => navigation.goBack()}><Ionicons name="arrow-back" size={22} color="#202B3C" /></Pressable><Text style={styles.step}>가입하기</Text><View style={styles.back} /></View>
             <View style={styles.progress}><View style={styles.progressOn} /></View>
-            <View style={styles.intro}><Text style={styles.title}>새로운 가능성을{`\n`}만날 준비가 됐나요?</Text><Text style={styles.subtitle}>간단한 정보만 입력하면 10,000 PO로{`\n`}바로 시작할 수 있어요.</Text></View>
+            <View style={styles.intro}><Clay name="face3" size={76} style={{marginBottom:10}}/><Text style={styles.title}>새로운 가능성을{`\n`}만날 준비가 됐나요?</Text><Text style={styles.subtitle}>간단한 정보만 입력하면 10,000 PO로{`\n`}바로 시작할 수 있어요.</Text></View>
 
             <View style={styles.form}>
               <Field label="이메일" icon="mail-outline" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" hint={/^\S+@\S+\.\S+$/.test(email) ? '사용할 수 있는 이메일이에요' : '이메일 형식을 확인해주세요'} ok={/^\S+@\S+\.\S+$/.test(email)} />
@@ -76,7 +77,7 @@ const styles = StyleSheet.create({
   back: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   step: { color: '#202B3C', fontSize: 15, fontWeight: '800' },
   progress: { height: 3, backgroundColor: '#EDF0F4', borderRadius: 2 },
-  progressOn: { width: '100%', height: 3, backgroundColor: '#2F6BFF', borderRadius: 2 },
+  progressOn: { width: '100%', height: 3, backgroundColor: '#2767ec', borderRadius: 2 },
   intro: { marginTop: 34 },
   title: { color: '#121926', fontSize: 29, lineHeight: 38, fontWeight: '900', letterSpacing: -1 },
   subtitle: { color: '#6B7684', fontSize: 15, lineHeight: 23, marginTop: 12 },
@@ -85,18 +86,18 @@ const styles = StyleSheet.create({
   label: { color: '#333D4B', fontSize: 13, fontWeight: '800', marginBottom: 9, marginLeft: 2 },
   inputWrap: { height: 57, borderRadius: 17, backgroundColor: '#F4F6F8', paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 11 },
   input: { flex: 1, height: '100%', fontSize: 16, color: '#202B3C' },
-  hint: { color: '#F04452', fontSize: 11, fontWeight: '600', marginTop: 7, marginLeft: 4 },
+  hint: { color: '#F04452', fontSize: 12, fontWeight: '600', marginTop: 7, marginLeft: 4 },
   hintOk: { color: '#20A66A' },
   agreement: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13 },
   checkbox: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: '#D1D6DB', alignItems: 'center', justifyContent: 'center' },
-  checkboxOn: { backgroundColor: '#2F6BFF', borderColor: '#2F6BFF' },
+  checkboxOn: { backgroundColor: '#2767ec', borderColor: '#2767ec' },
   agreementText: { flex: 1, color: '#6B7684', fontSize: 12, fontWeight: '600' },
-  required: { color: '#2F6BFF', fontWeight: '800' },
-  primary: { height: 58, borderRadius: 18, backgroundColor: '#2F6BFF', alignItems: 'center', justifyContent: 'center', marginTop: 13 },
+  required: { color: '#2767ec', fontWeight: '800' },
+  primary: { height: 58, borderRadius: 18, backgroundColor: '#2767ec', alignItems: 'center', justifyContent: 'center', marginTop: 13 },
   primaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   disabled: { opacity: 0.4 },
   pressed: { opacity: 0.78 },
   loginLink: { alignItems: 'center', paddingTop: 21 },
-  loginText: { color: '#8B95A1', fontSize: 13, fontWeight: '600' },
-  loginStrong: { color: '#2F6BFF', fontWeight: '800' },
+  loginText: { color: '#68788d', fontSize: 13, fontWeight: '600' },
+  loginStrong: { color: '#2767ec', fontWeight: '800' },
 });

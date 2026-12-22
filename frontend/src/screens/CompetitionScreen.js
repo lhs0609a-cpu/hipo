@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -182,7 +183,7 @@ export default function CompetitionScreen({ navigation }) {
       <ScrollView style={styles.content}>
         {competitions.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>🏆</Text>
+            <ClayEmoji style={styles.emptyIcon}>🏆</ClayEmoji>
             <Text style={styles.emptyText}>
               {selectedTab === 'ongoing'
                 ? '진행중인 대회가 없습니다'
@@ -472,7 +473,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.text,
   },
-  joinButton: {
+  joinButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     paddingVertical: 12,
     borderRadius: 8,
@@ -501,7 +502,7 @@ const styles = StyleSheet.create({
   myRankCard: {
     flexDirection: 'row',
     backgroundColor: COLORS.primary + '10',
-    borderRadius: 8,
+    borderRadius: 18,
     padding: 12,
     marginTop: 12,
   },

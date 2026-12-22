@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -8,13 +9,16 @@ import {
   RefreshControl,
   ActivityIndicator,
   Image,
+  Linking,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { eventAPI, newsAPI } from '../services/api';
 import { COLORS } from '../constants/colors';
 
 const EventScreen = ({ navigation }) => {
   const [events, setEvents] = useState([]);
+  const [expanded, setExpanded] = useState(null);
+  const [newsError, setNewsError] = useState('');
   const [news, setNews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -25,12 +29,23 @@ const EventScreen = ({ navigation }) => {
     try {
       setError(null);
       const [eventsRes, newsRes] = await Promise.all([
-        eventAPI.getAll().catch(() => ({ data: { events: [] } })),
-        newsAPI.getAll().catch(() => ({ data: { news: [] } }))
+        eventAPI.getAll(),
+        newsAPI
+          .getAll()
+          .catch((error) => ({ problem: error.response?.data?.error || '뉴스를 불러올 수 없습니다.' })),
       ]);
 
       setEvents(eventsRes.data?.events || eventsRes.data || []);
-      setNews(newsRes.data?.news || newsRes.data || []);
+      setNewsError(newsRes.problem || '');
+      setNews(
+        (newsRes.data?.articles || []).map((item) => ({
+          ...item,
+          id: item.url,
+          category: item.source?.name || '뉴스',
+          summary: item.description,
+          date: item.publishedAt?.slice(0, 10),
+        })),
+      );
     } catch (err) {
       console.error('Error fetching data:', err);
       setError('데이터를 불러오는데 실패했습니다');
@@ -65,9 +80,12 @@ const EventScreen = ({ navigation }) => {
   };
 
   const renderEventItem = ({ item }) => (
-    <TouchableOpacity style={styles.eventCard}>
+    <TouchableOpacity
+      onPress={() => setExpanded(expanded === item.id ? null : item.id)}
+      style={styles.eventCard}
+    >
       <View style={styles.eventImagePlaceholder}>
-        <Text style={styles.eventEmoji}>🎉</Text>
+        <ClayEmoji style={styles.eventEmoji}>🎉</ClayEmoji>
       </View>
       <View style={styles.eventContent}>
         <View style={styles.eventHeader}>
@@ -78,7 +96,7 @@ const EventScreen = ({ navigation }) => {
           )}
         </View>
         <Text style={styles.eventTitle}>{item.title}</Text>
-        <Text style={styles.eventDescription} numberOfLines={2}>
+        <Text style={styles.eventDescription} numberOfLines={expanded === item.id ? undefined : 2}>
           {item.description}
         </Text>
         <Text style={styles.eventDate}>
@@ -89,7 +107,10 @@ const EventScreen = ({ navigation }) => {
   );
 
   const renderNewsItem = ({ item }) => (
-    <TouchableOpacity style={styles.newsCard}>
+    <TouchableOpacity
+      onPress={() => Linking.openURL(item.url).catch(() => setError('뉴스를 열 수 없습니다.'))}
+      style={styles.newsCard}
+    >
       <View style={styles.newsHeader}>
         <View style={[styles.categoryBadge, { backgroundColor: getCategoryColor(item.category) }]}>
           <Text style={styles.categoryText}>{item.category}</Text>
@@ -135,17 +156,13 @@ const EventScreen = ({ navigation }) => {
           style={[styles.tab, activeTab === 'events' && styles.activeTab]}
           onPress={() => setActiveTab('events')}
         >
-          <Text style={[styles.tabText, activeTab === 'events' && styles.activeTabText]}>
-            이벤트
-          </Text>
+          <Text style={[styles.tabText, activeTab === 'events' && styles.activeTabText]}>이벤트</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'news' && styles.activeTab]}
           onPress={() => setActiveTab('news')}
         >
-          <Text style={[styles.tabText, activeTab === 'news' && styles.activeTabText]}>
-            뉴스
-          </Text>
+          <Text style={[styles.tabText, activeTab === 'news' && styles.activeTabText]}>뉴스</Text>
         </TouchableOpacity>
       </View>
 
@@ -155,12 +172,10 @@ const EventScreen = ({ navigation }) => {
           renderItem={renderEventItem}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.listContainer}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>🎈</Text>
+              <ClayEmoji style={styles.emptyIcon}>🎈</ClayEmoji>
               <Text style={styles.emptyText}>진행 중인 이벤트가 없습니다</Text>
             </View>
           }
@@ -171,13 +186,11 @@ const EventScreen = ({ navigation }) => {
           renderItem={renderNewsItem}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.listContainer}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>📰</Text>
-              <Text style={styles.emptyText}>뉴스가 없습니다</Text>
+              <ClayEmoji style={styles.emptyIcon}>📰</ClayEmoji>
+              <Text style={styles.emptyText}>{newsError || '뉴스가 없습니다'}</Text>
             </View>
           }
         />
@@ -252,12 +265,12 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   activeTab: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
   },
   tabText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#666',
+    color: '#53647b',
   },
   activeTabText: {
     color: '#fff',
@@ -306,22 +319,22 @@ const styles = StyleSheet.create({
   eventTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 8,
   },
   eventDescription: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     lineHeight: 20,
     marginBottom: 8,
   },
   eventDate: {
     fontSize: 13,
-    color: '#999',
+    color: '#718096',
   },
   newsCard: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 12,
     shadowColor: '#000',
@@ -348,17 +361,17 @@ const styles = StyleSheet.create({
   },
   newsDate: {
     fontSize: 13,
-    color: '#999',
+    color: '#718096',
   },
   newsTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
     marginBottom: 6,
   },
   newsSummary: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     lineHeight: 20,
   },
   emptyContainer: {
@@ -371,7 +384,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
 });
 

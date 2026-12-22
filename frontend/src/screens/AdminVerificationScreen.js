@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -440,7 +441,7 @@ export default function AdminVerificationScreen({ navigation }) {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>📋</Text>
+              <ClayEmoji style={styles.emptyIcon}>📋</ClayEmoji>
               <Text style={styles.emptyText}>
                 {selectedStatus === 'pending' && '대기 중인 인증 요청이 없습니다'}
                 {selectedStatus === 'approved' && '승인된 인증 요청이 없습니다'}
@@ -522,7 +523,7 @@ const styles = StyleSheet.create({
   statCard: {
     flex: 1,
     backgroundColor: COLORS.background,
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     alignItems: 'center',
   },
@@ -704,7 +705,7 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 12,
   },
-  approveButton: {
+  approveButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     backgroundColor: COLORS.success,
     borderRadius: 12,
@@ -716,7 +717,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
-  rejectButton: {
+  rejectButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     backgroundColor: COLORS.error,
     borderRadius: 12,
@@ -815,7 +816,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     marginBottom: 40,
   },
-  modalButton: {
+  modalButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     padding: 16,
     borderRadius: 12,
@@ -852,7 +853,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: 12,
     padding: 14,
-    fontSize: 15,
+    fontSize: 16,
     color: COLORS.text,
     height: 120,
     textAlignVertical: 'top',
@@ -876,7 +877,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  rejectModalConfirmButton: {
+  rejectModalConfirmButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     padding: 14,
     borderRadius: 12,

@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -96,7 +97,7 @@ const PaymentHistoryScreen = () => {
     <View style={styles.itemCard}>
       <View style={styles.itemHeader}>
         <View style={styles.itemTitleRow}>
-          <Text style={styles.itemIcon}>{getPaymentMethodIcon(item.paymentMethod)}</Text>
+          <ClayEmoji style={styles.itemIcon}>{getPaymentMethodIcon(item.paymentMethod)}</ClayEmoji>
           <View style={styles.itemTitleContainer}>
             <Text style={styles.itemTitle}>포인트 충전</Text>
             <Text style={styles.itemDate}>
@@ -115,14 +116,14 @@ const PaymentHistoryScreen = () => {
 
         {item.bonusAmount > 0 && (
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>보너스</Text>
+            <Text style={styles.detailLabel}>보너스 (출금 불가)</Text>
             <Text style={styles.detailBonus}>+{item.bonusAmount.toLocaleString()}원</Text>
           </View>
         )}
 
         <View style={[styles.detailRow, styles.detailRowTotal]}>
-          <Text style={styles.detailLabelTotal}>받은 금액</Text>
-          <Text style={styles.detailValueTotal}>{item.totalAmount.toLocaleString()}원</Text>
+          <Text style={styles.detailLabelTotal}>결제 원금</Text>
+          <Text style={styles.detailValueTotal}>{item.amount.toLocaleString()}원</Text>
         </View>
 
         <View style={styles.detailRow}>
@@ -158,7 +159,7 @@ const PaymentHistoryScreen = () => {
         </View>
 
         <View style={styles.transactionBalance}>
-          <Text style={styles.balanceLabel}>잔액</Text>
+          <Text style={styles.balanceLabel}>누적 충전 기록 (보너스 포함)</Text>
           <Text style={styles.balanceValue}>
             {item.balanceBefore.toLocaleString()}원 → {item.balanceAfter.toLocaleString()}원
           </Text>
@@ -222,13 +223,13 @@ const PaymentHistoryScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5'
+    backgroundColor: '#f3f5f8'
   },
   tabContainer: {
     flexDirection: 'row',
     backgroundColor: '#FFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0'
+    borderBottomColor: '#e2e8f0'
   },
   tab: {
     flex: 1,
@@ -238,7 +239,7 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent'
   },
   tabActive: {
-    borderBottomColor: '#007AFF'
+    borderBottomColor: '#2767ec'
   },
   tabText: {
     fontSize: 15,
@@ -246,7 +247,7 @@ const styles = StyleSheet.create({
     fontWeight: '500'
   },
   tabTextActive: {
-    color: '#007AFF',
+    color: '#2767ec',
     fontWeight: 'bold'
   },
   loadingContainer: {
@@ -289,7 +290,7 @@ const styles = StyleSheet.create({
   itemTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 4
   },
   itemDate: {
@@ -317,12 +318,12 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontSize: 14,
-    color: '#666'
+    color: '#53647b'
   },
   detailValue: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#333'
+    color: '#243248'
   },
   detailBonus: {
     fontSize: 14,
@@ -339,12 +340,12 @@ const styles = StyleSheet.create({
   detailLabelTotal: {
     fontSize: 15,
     fontWeight: 'bold',
-    color: '#333'
+    color: '#243248'
   },
   detailValueTotal: {
     fontSize: 17,
     fontWeight: 'bold',
-    color: '#007AFF'
+    color: '#2767ec'
   },
   detailOrderId: {
     fontSize: 12,
@@ -353,7 +354,7 @@ const styles = StyleSheet.create({
   },
   transactionCard: {
     backgroundColor: '#FFF',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 12
   },
@@ -377,7 +378,7 @@ const styles = StyleSheet.create({
   transactionTitle: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
     marginBottom: 4
   },
   transactionDate: {
@@ -397,11 +398,11 @@ const styles = StyleSheet.create({
   },
   balanceLabel: {
     fontSize: 13,
-    color: '#666'
+    color: '#53647b'
   },
   balanceValue: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     fontFamily: 'monospace'
   },
   emptyContainer: {

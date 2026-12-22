@@ -1,0 +1,54 @@
+{
+  "slug": "jimin",
+  "name": "지민",
+  "alias": "Jimin",
+  "title": "지민 솔로곡과 앨범 순서, FACE에서 MUSE까지",
+  "lead": "지민의 첫 공식 솔로 앨범은 《FACE》, 두 번째는 《MUSE》입니다. 두 앨범 사이에 나온 〈Closer Than This〉는 2023년 12월에 먼저 공개한 팬송으로, 이듬해 《MUSE》에 다시 수록됐습니다.",
+  "sections": [
+    [
+      "타이틀곡 두 곡으로 듣는 변화",
+      "《FACE》의 〈Like Crazy〉에서는 신스와 드럼이 또렷하게 밀고 나갈 때 목소리에 어떤 감정이 남는지 귀 기울여 보세요. 이어 《MUSE》의 〈Who〉를 들으면 자신에게 쏠렸던 시선이 사랑을 찾는 질문으로 옮겨갑니다. 두 앨범의 주제를 짧게 비교하는 순서입니다."
+    ],
+    [
+      "팬송을 먼저 들을까, 마지막에 들을까",
+      "발매 순서가 궁금하다면 두 앨범 사이에 〈Closer Than This〉를 넣으세요. 앨범의 구성을 따라가려면 《MUSE》 1번 〈Rebirth (Intro)〉에서 출발해 6번 〈Who〉를 지나 마지막에 팬송을 들어보세요. 같은 노래가 활동의 중간 지점과 앨범의 끝이라는 두 자리에 놓입니다."
+    ]
+  ],
+  "events": [
+    {
+      "date": "2023-03-24",
+      "work": "FACE",
+      "kind": "첫 공식 솔로 앨범",
+      "note": "자신을 마주하는 과정을 담았습니다. 3월 17일 먼저 나온 〈Set Me Free Pt.2〉와 타이틀곡 〈Like Crazy〉를 구분해 보세요.",
+      "url": "https://weverse.io/bts/notice/12631?hl=ko"
+    },
+    {
+      "date": "2023-12-22",
+      "work": "Closer Than This",
+      "kind": "디지털 싱글",
+      "note": "팬들에게 전하는 마음과 약속을 노래한 곡입니다. 첫 발매 연도를 찾을 때는 싱글 공지를 기준으로 보면 됩니다.",
+      "url": "https://weverse.io/bts/notice/16757?hl=ko"
+    },
+    {
+      "date": "2024-07-19",
+      "work": "MUSE",
+      "kind": "두 번째 솔로 앨범",
+      "note": "영감을 찾아가는 이야기를 일곱 곡으로 풀었습니다. 이 가운데 한 곡이 앞서 발표한 팬송입니다.",
+      "url": "https://weverse.io/bts/notice/20329?hl=ko"
+    }
+  ],
+  "extra": [
+    {
+      "title": "FACE 곡 소개",
+      "url": "https://ibighit.com/legacy/jimin/face-ko.html"
+    },
+    {
+      "title": "MUSE 수록 순서",
+      "url": "https://ibighit.com/legacy/jimin/muse-en.html"
+    }
+  ],
+  "next": "jung-kook",
+  "why": "먼저 나온 싱글을 나중에 앨범에 담은 정국의 경우도 살펴보세요.",
+  "checked": "2026-12-22",
+  "description": "지민의 첫 공식 솔로 앨범은 《FACE》, 두 번째는 《MUSE》입니다. 두 앨범 사이에 나온 〈Closer Than This〉는 2023년 12월에 먼저 공개한 팬송으로, 이듬해 《MUSE》에 다시 수록됐습니다. 두 타이틀곡도 비교해 보세요."
+}

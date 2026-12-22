@@ -14,7 +14,7 @@ import {
   FlatList,
   Clipboard,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { viralReferralAPI, inviteLeaderboardAPI, shareAPI } from '../services/api';
 
 const InviteScreen = ({ navigation }) => {
@@ -117,7 +117,7 @@ const InviteScreen = ({ navigation }) => {
     if (rank === 1) return { icon: 'trophy', color: '#FFD700' };
     if (rank === 2) return { icon: 'medal', color: '#C0C0C0' };
     if (rank === 3) return { icon: 'medal', color: '#CD7F32' };
-    return { icon: 'ribbon', color: '#3182F6' };
+    return { icon: 'ribbon', color: '#2767ec' };
   };
 
   const getStatusColor = (status) => {
@@ -289,7 +289,7 @@ const InviteScreen = ({ navigation }) => {
               onPress={() => handleShare('invite')}
             >
               <Ionicons name="chatbubble-ellipses" size={24} color="#000" />
-              <Text style={[styles.shareButtonText, { color: '#000' }]}>카카오톡 공유</Text>
+              <Text style={[styles.shareButtonText, { color: '#172337' }]}>카카오톡 공유</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -475,7 +475,7 @@ const InviteScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -497,7 +497,7 @@ const styles = StyleSheet.create({
   },
   applyCodeText: {
     fontSize: 14,
-    color: '#3182F6',
+    color: '#2767ec',
     fontWeight: '600',
   },
   tabContainer: {
@@ -513,15 +513,15 @@ const styles = StyleSheet.create({
   },
   activeTab: {
     borderBottomWidth: 2,
-    borderBottomColor: '#3182F6',
+    borderBottomColor: '#2767ec',
   },
   tabText: {
     fontSize: 15,
-    color: '#999',
+    color: '#718096',
     fontWeight: '600',
   },
   activeTabText: {
-    color: '#3182F6',
+    color: '#2767ec',
   },
   content: {
     padding: 16,
@@ -552,23 +552,23 @@ const styles = StyleSheet.create({
   rewardDivider: {
     width: 1,
     height: 80,
-    backgroundColor: '#eee',
+    backgroundColor: '#e9eef5',
     marginHorizontal: 16,
   },
   rewardLabel: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginTop: 8,
     marginBottom: 8,
   },
   rewardValue: {
     fontSize: 14,
-    color: '#333',
+    color: '#243248',
     marginBottom: 2,
   },
   highlight: {
     fontWeight: '700',
-    color: '#3182F6',
+    color: '#2767ec',
   },
   vipReward: {
     flexDirection: 'row',
@@ -594,13 +594,13 @@ const styles = StyleSheet.create({
   },
   codeLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 12,
   },
   codeBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
     paddingHorizontal: 24,
     paddingVertical: 16,
     borderRadius: 12,
@@ -633,7 +633,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#00C471',
   },
   linkButton: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
   },
   shareButtonText: {
     fontSize: 16,
@@ -649,12 +649,12 @@ const styles = StyleSheet.create({
   stockShareTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#3182F6',
+    color: '#2767ec',
     marginBottom: 8,
   },
   stockShareDesc: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 16,
   },
   stockPreview: {
@@ -681,7 +681,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 14,
     borderRadius: 8,
     gap: 8,
@@ -711,11 +711,11 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#3182F6',
+    color: '#2767ec',
   },
   statLabel: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginTop: 4,
   },
   referralItem: {
@@ -730,7 +730,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -750,7 +750,7 @@ const styles = StyleSheet.create({
   },
   referralDate: {
     fontSize: 13,
-    color: '#999',
+    color: '#718096',
   },
   referralStatus: {
     alignItems: 'flex-end',
@@ -768,7 +768,7 @@ const styles = StyleSheet.create({
   commissionText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#3182F6',
+    color: '#2767ec',
   },
   leaderboardHeader: {
     marginBottom: 16,
@@ -780,7 +780,7 @@ const styles = StyleSheet.create({
   },
   leaderboardPeriod: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   prizeCard: {
     flexDirection: 'row',
@@ -801,11 +801,11 @@ const styles = StyleSheet.create({
   },
   prizeAmount: {
     fontSize: 13,
-    color: '#3182F6',
+    color: '#2767ec',
     fontWeight: '700',
   },
   myRankCard: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     borderRadius: 16,
     padding: 20,
     marginBottom: 16,
@@ -837,7 +837,7 @@ const styles = StyleSheet.create({
   myRankItem: {
     backgroundColor: '#E8F3FF',
     borderWidth: 1,
-    borderColor: '#3182F6',
+    borderColor: '#2767ec',
   },
   rankBadge: {
     width: 40,
@@ -849,7 +849,7 @@ const styles = StyleSheet.create({
   rankNumber: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#666',
+    color: '#53647b',
   },
   leaderboardInfo: {
     flex: 1,
@@ -861,7 +861,7 @@ const styles = StyleSheet.create({
   },
   leaderboardCount: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   rewardBadge: {
     backgroundColor: '#FFF5E0',
@@ -880,7 +880,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#999',
+    color: '#718096',
     marginTop: 16,
   },
   emptySubtext: {
@@ -907,7 +907,7 @@ const styles = StyleSheet.create({
   },
   modalDesc: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 20,
@@ -926,7 +926,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
   },
-  cancelButton: {
+  cancelButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     backgroundColor: '#f0f0f0',
     padding: 16,
@@ -935,11 +935,11 @@ const styles = StyleSheet.create({
   },
   cancelButtonText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
-  confirmButton: {
+  confirmButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',

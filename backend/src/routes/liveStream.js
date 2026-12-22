@@ -22,6 +22,7 @@ router.post('/:streamId/end', auth, liveStreamController.endLiveStream);
 router.delete('/:streamId', auth, liveStreamController.deleteLiveStream);
 
 // 시청자 수 업데이트
-router.put('/:streamId/viewers', liveStreamController.updateViewerCount);
+router.post('/:streamId/join', auth, liveStreamController.getLiveStream);
+router.post('/:streamId/leave', auth, liveStreamController.leave);
 
 module.exports = router;

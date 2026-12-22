@@ -11,7 +11,7 @@ import {
   TextInput,
   Modal,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { ipoAPI } from '../services/api';
 
 const IPOManagementScreen = ({ navigation }) => {
@@ -304,7 +304,7 @@ const IPOManagementScreen = ({ navigation }) => {
               </View>
               <View style={styles.benefitContent}>
                 <Text style={styles.benefitTitle}>가치 상승</Text>
-                <Text style={styles.benefitDesc}>활동에 따라 주가가 상승하고 모두가 이익을 얻습니다</Text>
+                <Text style={styles.benefitDesc}>가상 PO로 거래하며 가격 하락으로 손실이 생기거나 매도 주문이 체결되지 않을 수 있어요.</Text>
               </View>
             </View>
             <View style={styles.benefitItem}>
@@ -701,7 +701,7 @@ const IPOManagementScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -752,13 +752,13 @@ const styles = StyleSheet.create({
   },
   stockPrice: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   upgradeButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 14,
     borderRadius: 8,
     marginTop: 16,
@@ -770,7 +770,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   requirementsBox: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
     borderRadius: 8,
     padding: 16,
     marginTop: 16,
@@ -787,7 +787,7 @@ const styles = StyleSheet.create({
   },
   requirementLabel: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   requirementValue: {
     fontSize: 14,
@@ -796,7 +796,7 @@ const styles = StyleSheet.create({
   lockupCard: {
     flexDirection: 'row',
     backgroundColor: '#FFF5F5',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 16,
     alignItems: 'center',
@@ -813,11 +813,11 @@ const styles = StyleSheet.create({
   },
   lockupDesc: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   lockupAmount: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
     marginTop: 4,
   },
   section: {
@@ -838,13 +838,13 @@ const styles = StyleSheet.create({
   },
   statItem: {
     width: '47%',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
     padding: 16,
     borderRadius: 12,
   },
   statLabel: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 8,
   },
   statValue: {
@@ -879,7 +879,7 @@ const styles = StyleSheet.create({
   },
   menuDesc: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
   },
   modalOverlay: {
     flex: 1,
@@ -900,7 +900,7 @@ const styles = StyleSheet.create({
   },
   modalDesc: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 20,
@@ -923,7 +923,7 @@ const styles = StyleSheet.create({
   estimatedAmount: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#3182F6',
+    color: '#2767ec',
     textAlign: 'center',
     marginBottom: 16,
   },
@@ -932,7 +932,7 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 8,
   },
-  cancelButton: {
+  cancelButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     backgroundColor: '#f0f0f0',
     padding: 16,
@@ -941,11 +941,11 @@ const styles = StyleSheet.create({
   },
   cancelButtonText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
-  confirmButton: {
+  confirmButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',
@@ -980,14 +980,14 @@ const styles = StyleSheet.create({
   },
   notListedDesc: {
     fontSize: 15,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 24,
   },
   eligibilityPreview: {
     width: '100%',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
     borderRadius: 12,
     padding: 16,
     marginBottom: 20,
@@ -1001,7 +1001,7 @@ const styles = StyleSheet.create({
   eligibilityLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
   },
   eligibilityPercent: {
     fontSize: 20,
@@ -1009,7 +1009,7 @@ const styles = StyleSheet.create({
   },
   progressBarContainer: {
     height: 8,
-    backgroundColor: '#e0e0e0',
+    backgroundColor: '#e2e8f0',
     borderRadius: 4,
     overflow: 'hidden',
     marginBottom: 10,
@@ -1026,14 +1026,14 @@ const styles = StyleSheet.create({
   },
   notEligibleText: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
   },
   checkEligibilityButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     paddingHorizontal: 28,
     paddingVertical: 16,
     borderRadius: 12,
@@ -1080,7 +1080,7 @@ const styles = StyleSheet.create({
   },
   benefitDesc: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     lineHeight: 18,
   },
 });

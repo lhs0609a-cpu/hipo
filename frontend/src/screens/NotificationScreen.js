@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -139,7 +140,10 @@ const NotificationScreen = ({ navigation }) => {
           styles.notificationItem,
           !item.isRead && styles.unreadItem,
         ]}
-        onPress={() => handleMarkAsRead(item.id)}
+        onPress={() => {
+          handleMarkAsRead(item.id);
+          if (['discovery','person_open'].includes(item.type) && item.relatedId) navigation.navigate('People',{pageId:item.relatedId});
+        }}
       >
         <View style={styles.iconContainer}>
           <Text style={styles.notificationIcon}>
@@ -177,7 +181,7 @@ const NotificationScreen = ({ navigation }) => {
           <Text style={styles.headerTitle}>알림</Text>
         </View>
         <View style={styles.loginRequiredContainer}>
-          <Text style={styles.loginRequiredIcon}>🔔</Text>
+          <ClayEmoji style={styles.loginRequiredIcon}>🔔</ClayEmoji>
           <Text style={styles.loginRequiredTitle}>로그인이 필요합니다</Text>
           <Text style={styles.loginRequiredText}>
             알림을 확인하려면{'\n'}로그인해주세요.
@@ -251,7 +255,7 @@ const NotificationScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -259,7 +263,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     paddingTop: 50,
     paddingBottom: 20,
     paddingHorizontal: 20,
@@ -307,7 +311,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -320,7 +324,7 @@ const styles = StyleSheet.create({
   },
   notificationTitle: {
     fontSize: 15,
-    color: '#333',
+    color: '#243248',
     marginBottom: 4,
   },
   unreadText: {
@@ -328,19 +332,19 @@ const styles = StyleSheet.create({
   },
   notificationMessage: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     lineHeight: 20,
   },
   notificationTime: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
     marginTop: 6,
   },
   unreadDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     marginLeft: 8,
   },
   emptyContainer: {
@@ -353,12 +357,12 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 8,
   },
   emptySubtext: {
     fontSize: 14,
-    color: '#999',
+    color: '#718096',
   },
   loginRequiredContainer: {
     flex: 1,
@@ -373,18 +377,18 @@ const styles = StyleSheet.create({
   loginRequiredTitle: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 12,
   },
   loginRequiredText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 30,
   },
   loginButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     paddingVertical: 14,
     paddingHorizontal: 60,
     borderRadius: 10,
@@ -406,13 +410,13 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 20,
   },
   retryButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     paddingVertical: 12,
     paddingHorizontal: 30,
     borderRadius: 8,

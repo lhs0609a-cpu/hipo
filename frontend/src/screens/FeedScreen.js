@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -9,6 +10,8 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  Share,
+  Platform,
   Image,
 } from 'react-native';
 import { postAPI } from '../services/api';
@@ -18,6 +21,21 @@ import { useSocket } from '../contexts/SocketContext';
 const FeedScreen = ({ navigation }) => {
   const { isAuthenticated, user } = useAuth();
   const { socket, isConnected } = useSocket();
+  const [shareNote, setShareNote] = useState('');
+  const sharePost = async (item) => {
+    const message = [item.content, item.imageUrl].filter(Boolean).join('\n');
+    if (!message) return;
+    try {
+      if (Platform.OS !== 'web') await Share.share({ message });
+      else if (navigator.share) await navigator.share({ text: message });
+      else {
+        await navigator.clipboard.writeText(message);
+        setShareNote('게시물을 복사했어요.');
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') setShareNote('공유하지 못했어요. 브라우저 권한을 확인하세요.');
+    }
+  };
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -76,14 +94,10 @@ const FeedScreen = ({ navigation }) => {
 
   const handleCreatePost = async () => {
     if (!isAuthenticated) {
-      Alert.alert(
-        '로그인 필요',
-        '게시물을 작성하려면 로그인이 필요합니다.',
-        [
-          { text: '취소', style: 'cancel' },
-          { text: '로그인', onPress: () => navigation.navigate('Login') },
-        ]
-      );
+      Alert.alert('로그인 필요', '게시물을 작성하려면 로그인이 필요합니다.', [
+        { text: '취소', style: 'cancel' },
+        { text: '로그인', onPress: () => navigation.navigate('Login') },
+      ]);
       return;
     }
 
@@ -108,14 +122,10 @@ const FeedScreen = ({ navigation }) => {
 
   const handleLike = async (postId, isLiked) => {
     if (!isAuthenticated) {
-      Alert.alert(
-        '로그인 필요',
-        '좋아요를 하려면 로그인이 필요합니다.',
-        [
-          { text: '취소', style: 'cancel' },
-          { text: '로그인', onPress: () => navigation.navigate('Login') },
-        ]
-      );
+      Alert.alert('로그인 필요', '좋아요를 하려면 로그인이 필요합니다.', [
+        { text: '취소', style: 'cancel' },
+        { text: '로그인', onPress: () => navigation.navigate('Login') },
+      ]);
       return;
     }
 
@@ -126,16 +136,18 @@ const FeedScreen = ({ navigation }) => {
         await postAPI.like(postId);
       }
       // Update local state
-      setPosts(posts.map(post => {
-        if (post.id === postId) {
-          return {
-            ...post,
-            isLiked: !isLiked,
-            likeCount: isLiked ? post.likeCount - 1 : post.likeCount + 1,
-          };
-        }
-        return post;
-      }));
+      setPosts(
+        posts.map((post) => {
+          if (post.id === postId) {
+            return {
+              ...post,
+              isLiked: !isLiked,
+              likeCount: isLiked ? post.likeCount - 1 : post.likeCount + 1,
+            };
+          }
+          return post;
+        }),
+      );
     } catch (error) {
       console.error('Error toggling like:', error);
     }
@@ -149,9 +161,7 @@ const FeedScreen = ({ navigation }) => {
       <View style={styles.postItem}>
         <View style={styles.postHeader}>
           <View style={styles.authorAvatar}>
-            <Text style={styles.avatarText}>
-              {authorName.charAt(0).toUpperCase()}
-            </Text>
+            <Text style={styles.avatarText}>{authorName.charAt(0).toUpperCase()}</Text>
           </View>
           <View style={styles.authorInfo}>
             <Text style={styles.authorName}>{authorName}</Text>
@@ -161,15 +171,10 @@ const FeedScreen = ({ navigation }) => {
 
         <Text style={styles.postContent}>{item.content}</Text>
 
-        {item.image && (
-          <Image source={{ uri: item.image }} style={styles.postImage} />
-        )}
+        {item.image && <Image source={{ uri: item.image }} style={styles.postImage} />}
 
         <View style={styles.postActions}>
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={() => handleLike(item.id, item.isLiked)}
-          >
+          <TouchableOpacity style={styles.actionButton} onPress={() => handleLike(item.id, item.isLiked)}>
             <Text style={styles.actionIcon}>{item.isLiked ? '❤️' : '🤍'}</Text>
             <Text style={styles.actionText}>{item.likeCount || 0}</Text>
           </TouchableOpacity>
@@ -178,11 +183,11 @@ const FeedScreen = ({ navigation }) => {
             style={styles.actionButton}
             onPress={() => navigation.navigate('PostDetail', { postId: item.id })}
           >
-            <Text style={styles.actionIcon}>💬</Text>
+            <ClayEmoji style={styles.actionIcon}>💬</ClayEmoji>
             <Text style={styles.actionText}>{item.commentCount || 0}</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.actionButton}>
+          <TouchableOpacity style={styles.actionButton} onPress={() => sharePost(item)}>
             <Text style={styles.actionIcon}>🔗</Text>
             <Text style={styles.actionText}>공유</Text>
           </TouchableOpacity>
@@ -261,17 +266,20 @@ const FeedScreen = ({ navigation }) => {
         </View>
       )}
 
+      {!!shareNote && (
+        <Text accessibilityLiveRegion="polite" style={{ padding: 10 }}>
+          {shareNote}
+        </Text>
+      )}
       <FlatList
         data={posts}
         renderItem={renderPostItem}
         keyExtractor={(item) => item.id?.toString()}
         contentContainerStyle={styles.listContainer}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>📝</Text>
+            <ClayEmoji style={styles.emptyIcon}>📝</ClayEmoji>
             <Text style={styles.emptyText}>아직 게시물이 없습니다</Text>
             <Text style={styles.emptySubtext}>첫 번째 게시물을 작성해보세요!</Text>
           </View>
@@ -284,7 +292,7 @@ const FeedScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -292,7 +300,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     paddingTop: 50,
     paddingBottom: 20,
     paddingHorizontal: 20,
@@ -311,18 +319,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: '#e9eef5',
   },
   postInput: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
     borderRadius: 12,
     padding: 12,
-    fontSize: 15,
+    fontSize: 16,
     minHeight: 60,
     textAlignVertical: 'top',
   },
   postButton: {
-    backgroundColor: '#007AFF',
+    minHeight: 44,
+    justifyContent: 'center',
+    backgroundColor: '#2767ec',
     borderRadius: 8,
     padding: 12,
     alignItems: 'center',
@@ -359,7 +369,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -375,16 +385,16 @@ const styles = StyleSheet.create({
   authorName: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
   },
   postTime: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
     marginTop: 2,
   },
   postContent: {
     fontSize: 15,
-    color: '#333',
+    color: '#243248',
     lineHeight: 22,
   },
   postImage: {
@@ -411,7 +421,7 @@ const styles = StyleSheet.create({
   },
   actionText: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   emptyContainer: {
     alignItems: 'center',
@@ -423,12 +433,12 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 8,
   },
   emptySubtext: {
     fontSize: 14,
-    color: '#999',
+    color: '#718096',
   },
   errorContainer: {
     flex: 1,
@@ -442,13 +452,13 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 20,
   },
   retryButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     paddingVertical: 12,
     paddingHorizontal: 30,
     borderRadius: 8,

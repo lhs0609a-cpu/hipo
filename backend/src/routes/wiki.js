@@ -1,0 +1,330 @@
+const { randomUUID } = require('node:crypto');
+const { Op } = require('sequelize');
+const { WikiEntry: Entry, User, PersonPage: Page } = require('../models');
+const seeds = require('../data/wiki.json');
+const { changeBalance } = require('../services/poAccountService');
+const newest = [
+  ['createdAt', 'DESC'],
+  ['id', 'DESC'],
+];
+const approved = { kind: 'edit', state: 'approved' };
+const uuid = (s) => typeof s === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s);
+const day = () => new Date(Date.now() + 32400000).toISOString().slice(0, 10);
+const plain = (v) => (v == null ? null : v);
+module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => {
+  const get = (path, fn) =>
+    router.get(
+      '/wiki/' + path,
+      optionalAuth,
+      (_, res, next) => {
+        res.set('Cache-Control', 'private, no-store');
+        next();
+      },
+      route(fn),
+    );
+  const write = (path, fn, admin = false) => post('/wiki/:slug/' + path, fn, admin);
+  async function state(slug, opt = {}) {
+    check(Object.hasOwn(seeds, slug), '등록된 기록이 아닙니다.', 404);
+    const [latest, policy] = await Promise.all([
+      Entry.findOne({ where: { slug, ...approved }, order: [['version', 'DESC']], ...opt }),
+      Entry.findOne({ where: { slug, kind: 'policy' }, ...opt }),
+    ]);
+    return {
+      slug,
+      blocks: latest?.data.blocks || seeds[slug].blocks,
+      version: latest?.version || 1,
+      locked: !!policy?.data.locked,
+      pageId: policy?.data.pageId || null,
+      policy,
+    };
+  }
+  const checkVersion = (body, s) =>
+    check(
+      body.version === s.version,
+      '다른 편집이 먼저 반영됐어요. 새 문서를 확인한 뒤 다시 제안해 주세요.',
+      409,
+    );
+  const recent = async (userId, kind, opt) => {
+    const n = await Entry.count({
+      where: { authorId: userId, kind, createdAt: { [Op.gt]: new Date(Date.now() - 60000) } },
+      ...opt,
+    });
+    check(n < 8, '잠시 후 다시 시도하세요.', 429);
+  };
+  async function snapshot(slug, version, opt = {}) {
+    if (version === 1) return seeds[slug].blocks;
+    check(Number.isInteger(version) && version > 1, '판 번호를 확인하세요.');
+    const entry = await Entry.findOne({ where: { slug, version, ...approved }, ...opt });
+    check(entry, '해당 판을 찾을 수 없어요.', 404);
+    return entry.data.blocks;
+  }
+  function patch(blocks, change) {
+    if (change.restore) return change.restore;
+    if (!change.before) return [...blocks, change.after];
+    return blocks.map((b) => (b.id === change.after.id ? change.after : b));
+  }
+  get('linked/:id', async ({ params }) => {
+    check(uuid(params.id), '인물 주소가 잘못됐어요.');
+    const policy = await Entry.findOne({ where: { uniqueKey: 'page:' + params.id, kind: 'policy' } });
+    return { slug: policy?.slug || null };
+  });
+  get(':slug', async ({ params: { slug }, user, query }) => {
+    const s = await state(slug),
+      admin = user?.role === 'admin';
+    if (query.version) return { blocks: await snapshot(slug, Number(query.version)) };
+    const where = { slug };
+    const [edits, queue, comments, page] = await Promise.all([
+      Entry.findAll({
+        where: { ...where, ...approved },
+        order: [['version', 'DESC']],
+        attributes: ['id', 'authorId', 'version', 'updatedAt', 'rewardKey', 'data'],
+      }),
+      !user
+        ? []
+        : Entry.findAll({
+            where: {
+              ...where,
+              ...(admin ? { state: 'pending' } : { authorId: user.id, state: ['pending', 'rejected'] }),
+            },
+            order: newest,
+            limit: 100,
+          }),
+      Entry.findAll({ where: { slug, kind: 'talk', state: 'visible' }, order: newest, limit: 80 }),
+      s.pageId && Page.findOne({ where: { id: s.pageId, state: 'active' }, attributes: ['id', 'name'] }),
+    ]);
+    const ids = [...new Set([...edits, ...queue, ...comments].map((e) => e.authorId))];
+    const authors = new Map(
+      (await User.findAll({ where: { id: ids }, attributes: ['id', 'username'] })).map((u) => [
+        u.id,
+        u.username,
+      ]),
+    );
+    const by = (e) => ({
+      id: e.id,
+      author: authors.get(e.authorId) || '탈퇴 회원',
+      mine: e.authorId === user?.id,
+    });
+    const counts = new Map();
+    for (const e of edits)
+      if (!e.data.restoreVersion) counts.set(e.authorId, (counts.get(e.authorId) || 0) + 1);
+    const ranking = [...counts]
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, count]) => ({ author: authors.get(id) || '탈퇴 회원', count }));
+    return {
+      version: s.version,
+      blocks: s.blocks,
+      locked: s.locked,
+      admin,
+      member: !!user,
+      pageId: page?.id || null,
+      ranking,
+      history: edits.map((e) => ({
+        ...by(e),
+        version: e.version,
+        date: e.updatedAt,
+        reason: e.data.reason,
+        before: plain(e.data.before),
+        after: plain(e.data.after),
+        restoreVersion: e.data.restoreVersion || null,
+        reward: e.rewardKey ? 10 : 0,
+      })),
+      queue: queue.map((e) => ({
+        ...by(e),
+        kind: e.kind,
+        state: e.state,
+        base: e.base,
+        note: e.note,
+        data: e.data,
+      })),
+      comments: comments.map((e) => ({ ...by(e), text: e.data.text, date: e.createdAt })),
+    };
+  });
+  write('suggest', async ({ params: { slug }, user, body }, opt) => {
+    const s = await state(slug, opt);
+    check(!s.locked, '보호 중인 기록입니다. 토론에 의견을 남겨 주세요.', 403);
+    checkVersion(body, s);
+    await recent(user.id, 'edit', opt);
+    const reason = clean(body.reason, 200);
+    let data = { reason },
+      key;
+    if (body.restoreVersion != null) {
+      check(body.restoreVersion < s.version, '이전 판을 지정하세요.');
+      const restore = await snapshot(slug, body.restoreVersion, opt);
+      check(JSON.stringify(restore) !== JSON.stringify(s.blocks), '현재 판과 같습니다.');
+      data = { reason, restoreVersion: body.restoreVersion, restore };
+      key = 'restore';
+    } else {
+      const before = body.blockId ? s.blocks.find((b) => b.id === body.blockId) : null;
+      check(!body.blockId || before, '존재하지 않는 문단입니다.', 409);
+      const type = before?.type || body.type;
+      check(
+        ['section', 'event', 'media', 'related'].includes(type) || (before && type === 'lead'),
+        '자료 유형을 확인하세요.',
+      );
+      const after = {
+        id: before?.id || randomUUID(),
+        type,
+        title: type === 'lead' ? '소개' : type === 'related' ? '관련 인물' : clean(body.title, 100),
+        text: clean(body.text, 2400),
+        source: link(body.source),
+      };
+      if (type === 'event') {
+        const date = clean(body.date, 10);
+        check(
+          /^\d{4}-\d\d-\d\d$/.test(date) &&
+            Number.isFinite(Date.parse(date)) &&
+            new Date(date).toISOString().slice(0, 10) === date &&
+            date <= day(),
+          '지난 활동의 실제 날짜를 입력해 주세요.',
+        );
+        after.date = date;
+        after.category = clean(body.category, 40);
+      }
+      if (type === 'media') {
+        after.media = link(body.media);
+        after.rights = clean(body.rights, 200);
+      }
+      if (type === 'related') {
+        check(Object.hasOwn(seeds, body.related) && body.related !== slug, '다른 인물 기록을 선택하세요.');
+        after.related = body.related;
+        after.title = seeds[body.related].name;
+      }
+      check(!before || Object.keys(after).some((k) => before[k] !== after[k]), '달라진 내용이 없습니다.');
+      check(
+        !s.blocks.some(
+          (b) =>
+            b.id !== after.id &&
+            (b.text === after.text || (b.title === after.title && b.date === after.date)),
+        ),
+        '같은 자료가 이미 있습니다.',
+        409,
+      );
+      check(before || s.blocks.length < 200, '한 문서에 담을 수 있는 자료 수를 넘었습니다.');
+      data = { reason, before, after };
+      key = before?.id || type;
+    }
+    await Entry.create(
+      {
+        slug,
+        authorId: user.id,
+        base: s.version,
+        state: 'pending',
+        kind: 'edit',
+        data,
+        uniqueKey: 'pending:' + slug + ':' + user.id + ':' + key,
+      },
+      opt,
+    );
+    return { message: '검토를 요청했어요. 승인되면 기록에 반영됩니다.' };
+  });
+  write('discuss', async ({ params: { slug }, body, user }, opt) => {
+    await state(slug, opt);
+    const flag = body.kind === 'report',
+      kind = flag ? 'report' : 'talk';
+    await recent(user.id, kind, opt);
+    const data = { text: clean(body.text, flag ? 500 : 1200) };
+    if (flag && body.target) {
+      const comment = await Entry.findOne({
+        where: { slug, id: body.target, kind: 'talk', state: 'visible' },
+        ...opt,
+      });
+      check(comment, '이미 삭제된 토론입니다.', 404);
+      data.target = comment.id;
+      data.comment = comment.data.text;
+    }
+    await Entry.create({ slug, kind, state: flag ? 'pending' : 'visible', authorId: user.id, data }, opt);
+    return { message: flag ? '신고를 접수했어요.' : '토론에 의견을 남겼어요.' };
+  });
+  write('remove', async ({ params: { slug }, body, user }, opt) => {
+    const row = await Entry.findOne({ where: { slug, id: body.id, kind: 'talk', state: 'visible' }, ...opt });
+    check(row && (row.authorId === user.id || user.role === 'admin'), '삭제 권한이 없습니다.', 403);
+    await row.update({ state: 'hidden' }, opt);
+    return { message: '삭제했어요.' };
+  });
+  write(
+    'policy',
+    async ({ params: { slug }, body, user }, opt) => {
+      const s = await state(slug, opt),
+        pageId = body.pageId || null;
+      check(typeof body.locked === 'boolean', '보호 여부를 지정하세요.');
+      if (pageId) {
+        check(uuid(pageId), '인물 ID를 확인하세요.');
+        const page = await Page.findOne({ where: { id: pageId, state: 'active' }, ...opt });
+        check(
+          page && [seeds[slug].name, seeds[slug].alias].includes(page.name),
+          '같은 활동명의 공개 인물만 연결할 수 있습니다.',
+        );
+      }
+      const data = { locked: body.locked, pageId },
+        uniqueKey = pageId ? 'page:' + pageId : 'policy:' + slug;
+      if (s.policy) await s.policy.update({ data, authorId: user.id, uniqueKey }, opt);
+      else
+        await Entry.create(
+          { slug, kind: 'policy', authorId: user.id, state: 'private', data, uniqueKey },
+          opt,
+        );
+      return { message: '문서 보호와 연결 설정을 저장했어요.' };
+    },
+    true,
+  );
+  write(
+    'moderate',
+    async ({ params: { slug }, user, body }, opt) => {
+      const s = await state(slug, opt);
+      const entry = await Entry.findOne({ where: { slug, id: body.id, state: 'pending' }, ...opt });
+      check(entry, '이미 처리된 요청입니다.', 409);
+      check(entry.authorId !== user.id, '자신의 요청은 직접 심사할 수 없습니다.', 403);
+      const { approve } = body;
+      check(typeof approve === 'boolean', '심사 결과를 선택하세요.');
+      const fields = {
+        state: approve ? 'approved' : 'rejected',
+        reviewerId: user.id,
+        note: clean(body.note, 250),
+        uniqueKey: null,
+      };
+      if (approve && entry.kind === 'edit') {
+        check(!s.locked, '보호를 해제한 뒤 승인하세요.', 409);
+        checkVersion({ version: entry.base }, s);
+        fields.version = s.version + 1;
+        fields.data = { ...entry.data, blocks: patch(s.blocks, entry.data) };
+        delete fields.data.restore;
+        if (!entry.data.restoreVersion && body.reward === true) {
+          const rewardKey = 'day:' + day() + ':' + entry.authorId;
+          check(
+            !(await Entry.findOne({ where: { rewardKey }, ...opt })),
+            '오늘 이미 보상받은 회원입니다. 보상 없이 승인하세요.',
+            409,
+          );
+          await changeBalance(entry.authorId, 10, opt.transaction, {
+            description: '인물 기록 기여 · ' + seeds[slug].name,
+            relatedId: entry.id,
+          });
+          fields.rewardKey = rewardKey;
+        }
+      }
+      if (approve && entry.kind === 'report') {
+        if (entry.data.target)
+          await Entry.update(
+            { state: 'hidden' },
+            { where: { slug, id: entry.data.target, kind: 'talk' }, ...opt },
+          );
+        else if (s.policy) await s.policy.update({ data: { ...s.policy.data, locked: true } }, opt);
+        else
+          await Entry.create(
+            {
+              slug,
+              kind: 'policy',
+              state: 'private',
+              authorId: user.id,
+              data: { locked: true },
+              uniqueKey: 'policy:' + slug,
+            },
+            opt,
+          );
+      }
+      await entry.update(fields, opt);
+      return { message: approve ? '승인했어요.' : '반려했어요.' };
+    },
+    true,
+  );
+};

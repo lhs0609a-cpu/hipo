@@ -1,4 +1,4 @@
-const { LiveStream, User } = require('../models');
+const { LiveViewer, LiveStream, User } = require('../models');
 const { canAccessContentTier } = require('../utils/contentTierHelper');
 const { getShareholding } = require('../utils/shareholderHelper');
 const { Op } = require('sequelize');
@@ -9,14 +9,15 @@ const { Op } = require('sequelize');
 exports.createLiveStream = async (req, res) => {
   try {
     const userId = req.user.id;
-    const {
-      title,
-      description,
-      scheduledAt,
-      accessTier = 'PUBLIC',
-      thumbnailUrl
-    } = req.body;
+    const { title, description, scheduledAt, accessTier = 'PUBLIC', thumbnailUrl } = req.body;
 
+    if (
+      req.body.streamUrl &&
+      (typeof req.body.streamUrl !== 'string' ||
+        req.body.streamUrl.length > 255 ||
+        !/^https:\/\/[^\s]+$/i.test(req.body.streamUrl))
+    )
+      return res.status(400).json({ error: '방송 주소를 확인하세요.' });
     if (!title) {
       return res.status(400).json({ error: '제목이 필요합니다.' });
     }
@@ -37,9 +38,10 @@ exports.createLiveStream = async (req, res) => {
       scheduledAt: scheduledAt || new Date(),
       accessTier,
       thumbnailUrl,
+      streamUrl: req.body.streamUrl || null,
       streamKey,
       status: scheduledAt ? 'scheduled' : 'live',
-      startedAt: scheduledAt ? null : new Date()
+      startedAt: scheduledAt ? null : new Date(),
     });
 
     const liveStreamWithUser = await LiveStream.findByPk(liveStream.id, {
@@ -47,9 +49,9 @@ exports.createLiveStream = async (req, res) => {
         {
           model: User,
           as: 'streamer',
-          attributes: ['id', 'username', 'profilePicture']
-        }
-      ]
+          attributes: ['id', 'username', 'profileImage'],
+        },
+      ],
     });
 
     res.status(201).json(liveStreamWithUser);
@@ -80,12 +82,12 @@ exports.getLiveStreams = async (req, res) => {
         {
           model: User,
           as: 'streamer',
-          attributes: ['id', 'username', 'profilePicture']
-        }
+          attributes: ['id', 'username', 'profileImage'],
+        },
       ],
       order: [['createdAt', 'DESC']],
       limit: parseInt(limit),
-      offset
+      offset,
     });
 
     // 각 라이브 스트림에 대한 접근 권한 확인
@@ -116,9 +118,9 @@ exports.getLiveStreams = async (req, res) => {
           hasAccess,
           // 접근 불가능한 경우 스트리밍 URL 숨김
           streamUrl: hasAccess ? stream.streamUrl : null,
-          streamKey: (hasAccess && stream.userId === userId) ? stream.streamKey : null
+          streamKey: hasAccess && stream.userId === userId ? stream.streamKey : null,
         };
-      })
+      }),
     );
 
     res.json({
@@ -127,8 +129,8 @@ exports.getLiveStreams = async (req, res) => {
         total: count,
         page: parseInt(page),
         limit: parseInt(limit),
-        totalPages: Math.ceil(count / limit)
-      }
+        totalPages: Math.ceil(count / limit),
+      },
     });
   } catch (error) {
     console.error('라이브 스트림 목록 조회 오류:', error);
@@ -149,9 +151,9 @@ exports.getLiveStream = async (req, res) => {
         {
           model: User,
           as: 'streamer',
-          attributes: ['id', 'username', 'profilePicture']
-        }
-      ]
+          attributes: ['id', 'username', 'profileImage'],
+        },
+      ],
     });
 
     if (!liveStream) {
@@ -178,21 +180,27 @@ exports.getLiveStream = async (req, res) => {
         error: '이 라이브 스트림에 접근할 수 없습니다.',
         accessTier: liveStream.accessTier,
         currentShares: shareholding,
-        requiredInfo: liveStream.accessTier === 'MAJOR_SHAREHOLDER'
-          ? '대주주 (1,000주 이상) 필요'
-          : `${liveStream.accessTier} 티어 필요`
+        requiredInfo:
+          liveStream.accessTier === 'MAJOR_SHAREHOLDER'
+            ? '대주주 (1,000주 이상) 필요'
+            : `${liveStream.accessTier} 티어 필요`,
       });
     }
 
-    // 조회수 증가
-    if (liveStream.status === 'live') {
-      await liveStream.increment('totalViews');
+    if (req.method === 'POST') {
+      if (liveStream.status !== 'live' || !liveStream.streamUrl)
+        return res.status(409).json({ error: '현재 시청 가능한 방송이 아닙니다.' });
+      const [, created] = await LiveViewer.findOrCreate({ where: { streamId, userId } });
+      if (created) await liveStream.increment(['totalViews', 'viewerCount']);
+      await liveStream.reload();
     }
 
     res.json({
       ...liveStream.toJSON(),
+      mine: liveStream.userId === userId,
+      joined: !!(await LiveViewer.findOne({ where: { streamId, userId } })),
       hasAccess,
-      streamKey: liveStream.userId === userId ? liveStream.streamKey : null
+      streamKey: liveStream.userId === userId ? liveStream.streamKey : null,
     });
   } catch (error) {
     console.error('라이브 스트림 조회 오류:', error);
@@ -247,6 +255,7 @@ exports.endLiveStream = async (req, res) => {
       return res.status(403).json({ error: '권한이 없습니다.' });
     }
 
+    await LiveViewer.destroy({ where: { streamId } });
     liveStream.status = 'ended';
     liveStream.endedAt = new Date();
     liveStream.viewerCount = 0;
@@ -307,5 +316,19 @@ exports.updateViewerCount = async (req, res) => {
   } catch (error) {
     console.error('시청자 수 업데이트 오류:', error);
     res.status(500).json({ error: '시청자 수 업데이트 중 오류가 발생했습니다.' });
+  }
+};
+
+exports.leave = async (req, res, next) => {
+  try {
+    const { streamId } = req.params;
+    const removed = await LiveViewer.destroy({ where: { streamId, userId: req.user.id } });
+    if (removed)
+      await LiveStream.decrement('viewerCount', {
+        where: { id: streamId, status: 'live', viewerCount: { [Op.gt]: 0 } },
+      });
+    res.json({ joined: false });
+  } catch (e) {
+    next(e);
   }
 };

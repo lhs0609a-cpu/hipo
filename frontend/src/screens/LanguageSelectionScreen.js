@@ -100,19 +100,19 @@ const styles = StyleSheet.create({
   },
   header: {
     padding: 20,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: '#e2e8f0',
   },
   headerTitle: {
     fontSize: 24,
     fontWeight: 'bold',
     marginBottom: 8,
-    color: '#000',
+    color: '#172337',
   },
   headerSubtitle: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   languageList: {
     padding: 16,
@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 16,
     marginBottom: 12,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
     borderRadius: 12,
     borderWidth: 2,
     borderColor: 'transparent',
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   languageName: {
     fontSize: 18,
     fontWeight: '500',
-    color: '#333',
+    color: '#243248',
   },
   languageNameActive: {
     color: '#2e7d32',
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
     textAlign: 'center',
     lineHeight: 18,
   },

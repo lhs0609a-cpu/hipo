@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState } from 'react';
 import {
   View,
@@ -128,7 +129,7 @@ export default function CreatePostScreen({ navigation }) {
             <Image source={{ uri: image.uri }} style={styles.selectedImage} />
           ) : (
             <View style={styles.imagePlaceholder}>
-              <Text style={styles.imagePlaceholderIcon}>📷</Text>
+              <ClayEmoji style={styles.imagePlaceholderIcon}>📷</ClayEmoji>
               <Text style={styles.imagePlaceholderText}>사진 추가</Text>
             </View>
           )}
@@ -303,7 +304,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     backgroundColor: COLORS.surface,
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: 2,
     borderColor: COLORS.border,
     marginBottom: 12,

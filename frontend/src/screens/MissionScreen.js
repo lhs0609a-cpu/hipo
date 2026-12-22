@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -14,6 +15,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 const MissionScreen = ({ navigation }) => {
   const { isAuthenticated } = useAuth();
+  const [bonusReceived, setBonusReceived] = useState(false);
   const [missions, setMissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -29,7 +31,24 @@ const MissionScreen = ({ navigation }) => {
   const fetchMissions = async () => {
     try {
       const response = await missionAPI.getAll();
-      setMissions(response.data.missions || []);
+      const m = response.data.mission;
+      if (!m) return;
+      setMissions(
+        [
+          ['login', '출석 체크', m.loginCompleted],
+          ['post', '게시물 1개 작성', m.postCompleted],
+          ['comment', '댓글 3개 작성', m.commentCompleted],
+          ['trade', '주식 1주 매수', m.stockPurchaseCompleted],
+          ['invite', '친구 초대', m.referralCompleted],
+        ].map(([type, title, done]) => ({
+          id: type,
+          type,
+          title,
+          currentProgress: done ? 1 : 0,
+          isClaimed: done,
+        })),
+      );
+      setBonusReceived(m.bonusReceived);
     } catch (error) {
       console.error('Error fetching missions:', error);
     } finally {
@@ -40,7 +59,8 @@ const MissionScreen = ({ navigation }) => {
 
   const handleClaimReward = async (missionId) => {
     try {
-      await missionAPI.claimReward(missionId);
+      if (missionId === 'login') await missionAPI.checkIn();
+      else await missionAPI.claimBonus();
       Alert.alert('성공', '보상을 받았습니다!');
       fetchMissions();
     } catch (error) {
@@ -79,23 +99,18 @@ const MissionScreen = ({ navigation }) => {
     return (
       <View style={[styles.missionCard, isCompleted && styles.completedCard]}>
         <View style={styles.missionIcon}>
-          <Text style={styles.iconText}>{getMissionIcon(item.type)}</Text>
+          <ClayEmoji style={styles.iconText}>{getMissionIcon(item.type)}</ClayEmoji>
         </View>
 
         <View style={styles.missionContent}>
           <Text style={styles.missionTitle}>{item.title}</Text>
-          <Text style={styles.missionDescription}>{item.description}</Text>
 
           <View style={styles.progressContainer}>
             <View style={styles.progressBar}>
               <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
             </View>
-            <Text style={styles.progressText}>{progress}/{target}</Text>
-          </View>
-
-          <View style={styles.rewardRow}>
-            <Text style={styles.rewardText}>
-              🎁 {(item.rewardAmount || 0).toLocaleString()} {item.rewardType === 'point' ? '포인트' : '원'}
+            <Text style={styles.progressText}>
+              {progress}/{target}
             </Text>
           </View>
         </View>
@@ -107,13 +122,10 @@ const MissionScreen = ({ navigation }) => {
             isClaimed && styles.claimedButton,
           ]}
           onPress={() => handleClaimReward(item.id)}
-          disabled={!isCompleted || isClaimed}
+          disabled={item.type !== 'login' || isClaimed}
         >
-          <Text style={[
-            styles.claimButtonText,
-            !isCompleted && styles.claimButtonTextDisabled,
-          ]}>
-            {isClaimed ? '완료' : isCompleted ? '받기' : '진행중'}
+          <Text style={[styles.claimButtonText, !isCompleted && styles.claimButtonTextDisabled]}>
+            {isClaimed ? '완료' : item.type === 'login' ? '출석' : '진행 중'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -135,15 +147,10 @@ const MissionScreen = ({ navigation }) => {
           <Text style={styles.headerTitle}>데일리 미션</Text>
         </View>
         <View style={styles.loginRequiredContainer}>
-          <Text style={styles.loginRequiredIcon}>🎯</Text>
+          <ClayEmoji style={styles.loginRequiredIcon}>🎯</ClayEmoji>
           <Text style={styles.loginRequiredTitle}>로그인이 필요합니다</Text>
-          <Text style={styles.loginRequiredText}>
-            미션을 확인하려면{'\n'}로그인해주세요.
-          </Text>
-          <TouchableOpacity
-            style={styles.loginButton}
-            onPress={() => navigation.navigate('Login')}
-          >
+          <Text style={styles.loginRequiredText}>미션을 확인하려면{'\n'}로그인해주세요.</Text>
+          <TouchableOpacity style={styles.loginButton} onPress={() => navigation.navigate('Login')}>
             <Text style={styles.loginButtonText}>로그인하기</Text>
           </TouchableOpacity>
         </View>
@@ -151,7 +158,7 @@ const MissionScreen = ({ navigation }) => {
     );
   }
 
-  const completedCount = missions.filter(m => (m.currentProgress || 0) >= (m.targetProgress || 1)).length;
+  const completedCount = missions.filter((m) => (m.currentProgress || 0) >= (m.targetProgress || 1)).length;
 
   return (
     <View style={styles.container}>
@@ -165,7 +172,7 @@ const MissionScreen = ({ navigation }) => {
             <View
               style={[
                 styles.headerProgressFill,
-                { width: `${(completedCount / missions.length) * 100}%` },
+                { width: `${(completedCount / Math.max(1, missions.length)) * 100}%` },
               ]}
             />
           </View>
@@ -174,15 +181,26 @@ const MissionScreen = ({ navigation }) => {
 
       <FlatList
         data={missions}
+        ListFooterComponent={
+          completedCount === 5 ? (
+            <TouchableOpacity
+              style={{ padding: 16, backgroundColor: '#eaf2ff', borderRadius: 16 }}
+              disabled={bonusReceived}
+              onPress={() => handleClaimReward('bonus')}
+            >
+              <Text style={{ textAlign: 'center', color: '#205aca', fontWeight: '700' }}>
+                {bonusReceived ? '오늘의 보너스 수령 완료' : '전체 달성 보너스 받기'}
+              </Text>
+            </TouchableOpacity>
+          ) : null
+        }
         renderItem={renderMissionItem}
         keyExtractor={(item) => item.id?.toString()}
         contentContainerStyle={styles.listContainer}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={fetchMissions} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={fetchMissions} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>🎯</Text>
+            <ClayEmoji style={styles.emptyIcon}>🎯</ClayEmoji>
             <Text style={styles.emptyText}>오늘의 미션이 없습니다</Text>
           </View>
         }
@@ -194,7 +212,7 @@ const MissionScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -268,12 +286,12 @@ const styles = StyleSheet.create({
   missionTitle: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
     marginBottom: 4,
   },
   missionDescription: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 8,
   },
   progressContainer: {
@@ -284,7 +302,7 @@ const styles = StyleSheet.create({
   progressBar: {
     flex: 1,
     height: 6,
-    backgroundColor: '#eee',
+    backgroundColor: '#e9eef5',
     borderRadius: 3,
     marginRight: 8,
     overflow: 'hidden',
@@ -296,7 +314,7 @@ const styles = StyleSheet.create({
   },
   progressText: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
     minWidth: 40,
   },
   rewardRow: {
@@ -315,7 +333,7 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   claimButtonDisabled: {
-    backgroundColor: '#e0e0e0',
+    backgroundColor: '#e2e8f0',
   },
   claimedButton: {
     backgroundColor: '#4CAF50',
@@ -326,7 +344,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   claimButtonTextDisabled: {
-    color: '#999',
+    color: '#718096',
   },
   emptyContainer: {
     alignItems: 'center',
@@ -338,7 +356,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
   loginRequiredContainer: {
     flex: 1,
@@ -353,12 +371,12 @@ const styles = StyleSheet.create({
   loginRequiredTitle: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 12,
   },
   loginRequiredText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 30,

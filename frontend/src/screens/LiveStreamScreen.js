@@ -1,6 +1,8 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
+  TextInput,
   Text,
   FlatList,
   TouchableOpacity,
@@ -14,18 +16,36 @@ import { useAuth } from '../contexts/AuthContext';
 
 const LiveStreamScreen = ({ navigation }) => {
   const { isAuthenticated } = useAuth();
+  const [title, setTitle] = useState('');
+  const [url, setUrl] = useState('');
+  const [problem, setProblem] = useState('');
+  const start = async () => {
+    if (!title.trim() || !/^https:\/\/\S+$/i.test(url.trim()))
+      return setProblem('방송 제목과 외부 라이브의 https 주소를 입력하세요.');
+    try {
+      const { data } = await liveStreamAPI.create({ title: title.trim(), streamUrl: url.trim() });
+      setTitle('');
+      setUrl('');
+      setProblem('');
+      await fetchStreams();
+      navigation.navigate('LiveStreamDetail', { streamId: data.id });
+    } catch {
+      setProblem('라이브를 등록하지 못했습니다.');
+    }
+  };
   const [streams, setStreams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     fetchStreams();
-  }, []);
+    return navigation.addListener('focus', fetchStreams);
+  }, [navigation]);
 
   const fetchStreams = async () => {
     try {
       const response = await liveStreamAPI.getAll();
-      setStreams(response.data.streams || []);
+      setStreams(response.data.liveStreams || []);
     } catch (error) {
       console.error('Error fetching streams:', error);
     } finally {
@@ -35,7 +55,7 @@ const LiveStreamScreen = ({ navigation }) => {
   };
 
   const renderStreamItem = ({ item }) => {
-    const hostName = item.host?.displayName || item.host?.username || '크리에이터';
+    const hostName = item.streamer?.displayName || item.streamer?.username || '크리에이터';
 
     return (
       <TouchableOpacity
@@ -43,11 +63,11 @@ const LiveStreamScreen = ({ navigation }) => {
         onPress={() => navigation.navigate('LiveStreamDetail', { streamId: item.id })}
       >
         <View style={styles.thumbnailContainer}>
-          {item.thumbnail ? (
-            <Image source={{ uri: item.thumbnail }} style={styles.thumbnail} />
+          {item.thumbnailUrl ? (
+            <Image source={{ uri: item.thumbnailUrl }} style={styles.thumbnail} />
           ) : (
             <View style={styles.thumbnailPlaceholder}>
-              <Text style={styles.thumbnailEmoji}>🎥</Text>
+              <ClayEmoji style={styles.thumbnailEmoji}>🎥</ClayEmoji>
             </View>
           )}
           <View style={styles.liveBadge}>
@@ -60,9 +80,7 @@ const LiveStreamScreen = ({ navigation }) => {
 
         <View style={styles.streamInfo}>
           <View style={styles.hostAvatar}>
-            <Text style={styles.hostAvatarText}>
-              {hostName.charAt(0).toUpperCase()}
-            </Text>
+            <Text style={styles.hostAvatarText}>{hostName.charAt(0).toUpperCase()}</Text>
           </View>
           <View style={styles.streamDetails}>
             <Text style={styles.streamTitle} numberOfLines={2}>
@@ -91,10 +109,26 @@ const LiveStreamScreen = ({ navigation }) => {
       </View>
 
       {isAuthenticated && (
-        <TouchableOpacity style={styles.startStreamButton}>
-          <Text style={styles.startStreamIcon}>📹</Text>
-          <Text style={styles.startStreamText}>라이브 시작하기</Text>
-        </TouchableOpacity>
+        <View style={{ padding: 12 }}>
+          <TextInput
+            style={{ padding: 10 }}
+            placeholder="공개 라이브 제목"
+            value={title}
+            onChangeText={setTitle}
+          />
+          <TextInput
+            style={{ padding: 10 }}
+            placeholder="외부 방송 주소 https://"
+            value={url}
+            onChangeText={setUrl}
+            autoCapitalize="none"
+          />
+          {!!problem && <Text>{problem}</Text>}
+          <TouchableOpacity onPress={start} style={styles.startStreamButton}>
+            <ClayEmoji style={styles.startStreamIcon}>📹</ClayEmoji>
+            <Text style={styles.startStreamText}>라이브 시작하기</Text>
+          </TouchableOpacity>
+        </View>
       )}
 
       <FlatList
@@ -103,12 +137,10 @@ const LiveStreamScreen = ({ navigation }) => {
         keyExtractor={(item) => item.id?.toString()}
         numColumns={2}
         contentContainerStyle={styles.streamsList}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={fetchStreams} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={fetchStreams} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>📺</Text>
+            <ClayEmoji style={styles.emptyIcon}>📺</ClayEmoji>
             <Text style={styles.emptyText}>진행 중인 라이브가 없습니다</Text>
             <Text style={styles.emptySubtext}>나중에 다시 확인해주세요</Text>
           </View>
@@ -121,7 +153,7 @@ const LiveStreamScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -169,7 +201,7 @@ const styles = StyleSheet.create({
     flex: 1,
     margin: 8,
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -188,7 +220,7 @@ const styles = StyleSheet.create({
   thumbnailPlaceholder: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -206,7 +238,7 @@ const styles = StyleSheet.create({
   },
   liveBadgeText: {
     color: '#fff',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: 'bold',
   },
   viewerCount: {
@@ -230,7 +262,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
@@ -246,12 +278,12 @@ const styles = StyleSheet.create({
   streamTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
     marginBottom: 2,
   },
   hostName: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
   },
   emptyContainer: {
     flex: 1,
@@ -265,12 +297,12 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 8,
   },
   emptySubtext: {
     fontSize: 14,
-    color: '#999',
+    color: '#718096',
   },
 });
 

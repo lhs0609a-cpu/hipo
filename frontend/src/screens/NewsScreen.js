@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -273,14 +274,14 @@ export default function NewsScreen({ navigation }) {
             <Text style={styles.actionText}>{item.likesCount || 0}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionButton} disabled={isLocked} onPress={() => navigation.navigate('PostDetail', { postId: item.id })}>
-            <Text style={styles.actionIcon}>💬</Text>
+            <ClayEmoji style={styles.actionIcon}>💬</ClayEmoji>
             <Text style={styles.actionText}>{item.commentsCount || 0}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.actionButton}
             onPress={() => navigation.navigate('Profile', { userId: author.id })}
           >
-            <Text style={styles.actionIcon}>👤</Text>
+            <ClayEmoji style={styles.actionIcon}>👤</ClayEmoji>
             <Text style={styles.actionText}>프로필</Text>
           </TouchableOpacity>
         </View>
@@ -361,7 +362,7 @@ export default function NewsScreen({ navigation }) {
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>📰</Text>
+            <ClayEmoji style={styles.emptyIcon}>📰</ClayEmoji>
             <Text style={styles.emptyText}>
               {selectedTab === 'following' && '팔로우한 사람이 없습니다'}
               {selectedTab === 'popular' && '인기 크리에이터 소식이 없습니다'}
@@ -466,7 +467,7 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
   },
   newsSource: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.textSecondary,
   },
   creatorTag: {
@@ -490,7 +491,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.warning + '40',
   },
   searchKeywordText: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.warning,
     fontWeight: '600',
   },
@@ -592,7 +593,7 @@ const styles = StyleSheet.create({
   },
   shareholdingText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   followingBadge: {
@@ -603,7 +604,7 @@ const styles = StyleSheet.create({
   },
   followingText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   metaRow: {
@@ -618,7 +619,7 @@ const styles = StyleSheet.create({
   },
   trustText: {
     color: '#FFFFFF',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   timestamp: {

@@ -20,7 +20,7 @@ api.interceptors.request.use(
     }
     return config;
   },
-  (error) => Promise.reject(error)
+  (error) => Promise.reject(error),
 );
 
 // Response interceptor - handle errors
@@ -32,7 +32,7 @@ api.interceptors.response.use(
       await AsyncStorage.removeItem('user');
     }
     return Promise.reject(error);
-  }
+  },
 );
 
 // Auth APIs
@@ -100,9 +100,8 @@ export const postAPI = {
 export const storyAPI = {
   getAll: () => api.get('/stories'),
   create: (data) => api.post('/stories', data),
-  view: (id) => api.post(`/stories/${id}/view`),
+  view: (id) => api.get(`/stories/${id}`),
   delete: (id) => api.delete(`/stories/${id}`),
-  getViewers: (id) => api.get(`/stories/${id}/viewers`),
 };
 
 // Message APIs
@@ -136,7 +135,7 @@ export const walletAPI = {
   getBalance: () => api.get('/wallet/balance'),
   getTransactions: () => api.get('/wallet/transactions'),
   transfer: (recipient, amount) => api.post('/wallet/transfer', { recipient, amount }),
-  deposit: (amount) => api.post('/wallet/deposit', { amount }),
+  deposit: (amount, requestId) => api.post('/wallet/deposit', { amount, requestId }),
   withdraw: (amount, bankInfo = {}) => api.post('/wallet/withdraw', { amount, ...bankInfo }),
 };
 
@@ -145,11 +144,9 @@ export const liveStreamAPI = {
   getAll: () => api.get('/live-streams'),
   getById: (id) => api.get(`/live-streams/${id}`),
   create: (data) => api.post('/live-streams', data),
-  end: (id) => api.put(`/live-streams/${id}/end`),
+  end: (id) => api.post(`/live-streams/${id}/end`),
   join: (id) => api.post(`/live-streams/${id}/join`),
   leave: (id) => api.post(`/live-streams/${id}/leave`),
-  sendChat: (id, message) => api.post(`/live-streams/${id}/chat`, { message }),
-  donate: (id, amount) => api.post(`/live-streams/${id}/donate`, { amount }),
 };
 
 // NFT APIs
@@ -157,7 +154,7 @@ export const nftAPI = {
   getAll: () => api.get('/nfts'),
   getById: (id) => api.get(`/nfts/${id}`),
   getMyNFTs: () => api.get('/nfts/my'),
-  buy: (id) => api.post(`/nfts/${id}/buy`),
+  buy: (id, listing) => api.post(`/nfts/${id}/buy`, { listingId: listing.id, price: listing.price }),
   sell: (id, price) => api.post(`/nfts/${id}/sell`, { price }),
 };
 
@@ -166,21 +163,20 @@ export const merchandiseAPI = {
   getAll: () => api.get('/merchandises'),
   getById: (id) => api.get(`/merchandises/${id}`),
   purchase: (id, data) => api.post(`/merchandises/${id}/purchase`, data),
-  getMyOrders: () => api.get('/merchandises/orders'),
+  getMyOrders: () => api.get('/merchandises/orders/my'),
 };
 
 // Dividend APIs
 export const dividendAPI = {
   getHistory: () => api.get('/dividend/history'),
-  getUpcoming: () => api.get('/dividend/upcoming'),
-  getByStock: (stockId) => api.get(`/dividend/stock/${stockId}`),
+  getUpcoming: () => api.get('/dividend/schedule'),
 };
 
 // Daily Mission APIs
 export const missionAPI = {
-  getAll: () => api.get('/daily-missions'),
-  complete: (id) => api.post(`/daily-missions/${id}/complete`),
-  claimReward: (id) => api.post(`/daily-missions/${id}/claim`),
+  getAll: () => api.get('/daily-missions/today'),
+  checkIn: () => api.post('/daily-missions/checkin'),
+  claimBonus: () => api.post('/daily-missions/bonus'),
 };
 
 // Stock Alert APIs
@@ -200,31 +196,28 @@ export const rankingAPI = {
 
 // Search APIs
 export const searchAPI = {
-  search: (query) => api.get(`/search?q=${query}`),
-  searchUsers: (query) => api.get(`/search/users?q=${query}`),
-  searchStocks: (query) => api.get(`/search/stocks?q=${query}`),
-  searchPosts: (query) => api.get(`/search/posts?q=${query}`),
+  search: (q) => api.get('/search', { params: { q } }),
+  searchUsers: (q) => api.get('/search', { params: { q, type: 'users' } }),
+  searchStocks: (q) => api.get('/search', { params: { q, type: 'stocks' } }),
+  searchPosts: (q) => api.get('/search', { params: { q, type: 'posts' } }),
 };
 
 // Bookmark APIs
 export const bookmarkAPI = {
   getAll: () => api.get('/bookmarks'),
-  add: (postId) => api.post('/bookmarks', { postId }),
-  remove: (postId) => api.delete(`/bookmarks/${postId}`),
+  toggle: (postId) => api.post(`/bookmarks/${postId}`),
 };
 
 // Event APIs
 export const eventAPI = {
   getAll: () => api.get('/events'),
-  getById: (id) => api.get(`/events/${id}`),
-  participate: (id) => api.post(`/events/${id}/participate`),
+
+  purchaseTicket: (id, data) => api.post(`/events/${id}/purchase-ticket`, data),
 };
 
 // News APIs
 export const newsAPI = {
-  getAll: () => api.get('/news'),
-  getById: (id) => api.get(`/news/${id}`),
-  getByCategory: (category) => api.get(`/news/category/${category}`),
+  getAll: () => api.get('/news/my-creators'),
 };
 
 // Badge APIs
@@ -235,8 +228,8 @@ export const badgeAPI = {
 
 // Referral APIs
 export const referralAPI = {
-  getCode: () => api.get('/referrals/code'),
-  apply: (code) => api.post('/referrals/apply', { code }),
+  getCode: () => api.post('/referrals/code'),
+  apply: (referralCode) => api.post('/referrals/register', { referralCode }),
   getStats: () => api.get('/referrals/stats'),
 };
 
@@ -244,14 +237,14 @@ export const referralAPI = {
 export const pollAPI = {
   getAll: () => api.get('/polls'),
   vote: (id, optionId) => api.post(`/polls/${id}/vote`, { optionId }),
-  getResults: (id) => api.get(`/polls/${id}/results`),
+  getResults: (id) => api.get(`/polls/${id}`),
 };
 
 // Q&A APIs
 export const qaAPI = {
-  getAll: () => api.get('/qa'),
-  create: (data) => api.post('/qa', data),
-  answer: (id, content) => api.post(`/qa/${id}/answer`, { content }),
+  getAll: () => api.get('/qa/my-questions'),
+  create: (data) => api.post('/qa/questions', data),
+  answer: (id, answer) => api.post(`/qa/questions/${id}/answer`, { answer }),
 };
 
 // Competition APIs
@@ -266,7 +259,7 @@ export const competitionAPI = {
 export const fanMeetingAPI = {
   getAll: () => api.get('/fan-meetings'),
   getById: (id) => api.get(`/fan-meetings/${id}`),
-  reserve: (id) => api.post(`/fan-meetings/${id}/reserve`),
+  reserve: (id) => api.post(`/fan-meetings/${id}/enter`),
 };
 
 // Strategy APIs
@@ -279,22 +272,15 @@ export const strategyAPI = {
 
 // Chat APIs
 export const chatAPI = {
-  getRooms: () => api.get('/chat/rooms'),
-  getMessages: (roomId) => api.get(`/chat/rooms/${roomId}/messages`),
+  getRooms: () => api.get('/communities'),
+  getMessages: (id) => api.get(`/chat/${id}/messages`),
   sendMessage: (roomId, content) => api.post(`/chat/rooms/${roomId}/messages`, { content }),
 };
 
 // Verification APIs
 export const verificationAPI = {
   requestVerification: (data) => api.post('/verification/request', data),
-  getStatus: () => api.get('/verification/status'),
-};
-
-// Payment APIs
-export const paymentAPI = {
-  getPaymentMethods: () => api.get('/payment/methods'),
-  addPaymentMethod: (data) => api.post('/payment/methods', data),
-  processPayment: (data) => api.post('/payment/process', data),
+  getStatus: () => api.get('/verification/my-status'),
 };
 
 // Feedback APIs
@@ -401,7 +387,8 @@ export const preIPOAPI = {
   // 투자 자격 확인
   checkEligibility: (roundId) => api.get(`/pre-ipo/rounds/${roundId}/eligibility`),
   // Pre-IPO 투자
-  invest: (roundId, shares, inviteCode) => api.post(`/pre-ipo/rounds/${roundId}/invest`, { shares, inviteCode }),
+  invest: (roundId, shares, inviteCode) =>
+    api.post(`/pre-ipo/rounds/${roundId}/invest`, { shares, inviteCode }),
   // 투자 취소
   cancelInvestment: (investmentId) => api.delete(`/pre-ipo/investments/${investmentId}`),
   // 라운드 투자자 목록 (발행자/관리자)
@@ -423,7 +410,8 @@ export const watchlistAPI = {
   getAll: () => api.get('/watchlist'),
   add: (stockId, notes) => api.post('/watchlist', { stockId, notes }),
   remove: (stockId) => api.delete(`/watchlist/${stockId}`),
-  setAlert: (stockId, priceAlert, alertCondition) => api.put(`/watchlist/${stockId}/alert`, { priceAlert, alertCondition }),
+  setAlert: (stockId, priceAlert, alertCondition) =>
+    api.put(`/watchlist/${stockId}/alert`, { priceAlert, alertCondition }),
   updateNote: (stockId, notes) => api.put(`/watchlist/${stockId}/note`, { notes }),
   check: (stockId) => api.get(`/watchlist/check/${stockId}`),
   getCategories: () => api.get('/watchlist/categories'),
@@ -433,16 +421,20 @@ export const watchlistAPI = {
 // PO Wallet APIs (PO 충전)
 export const poWalletAPI = {
   getBalance: () => api.get('/wallet/po/balance'),
-  charge: (amount, paymentMethod, paymentId) => api.post('/wallet/po/charge', { amount, paymentMethod, paymentId }),
-  convert: (amount, bankName, accountNumber, accountHolder) => api.post('/wallet/po/convert', { amount, bankName, accountNumber, accountHolder }),
-  getHistory: (type, page = 1, limit = 20) => api.get(`/wallet/po/history?type=${type}&page=${page}&limit=${limit}`),
+  charge: (amount, paymentMethod, paymentId, requestId) =>
+    api.post('/wallet/po/charge', { amount, paymentMethod, paymentId, requestId }),
+  convert: (amount, bankName, accountNumber, accountHolder, requestId) =>
+    api.post('/wallet/po/convert', { amount, bankName, accountNumber, accountHolder, requestId }),
+  getHistory: (type, page = 1, limit = 20) =>
+    api.get(`/wallet/po/history?type=${type}&page=${page}&limit=${limit}`),
   getProducts: () => api.get('/wallet/po/products'),
 };
 
 // Advanced Dividend APIs (배당 고급)
 export const advancedDividendAPI = {
   getSchedule: () => api.get('/dividend/schedule'),
-  setReinvestment: (stockId, enabled, percentage) => api.post('/dividend/reinvestment', { stockId, enabled, percentage }),
+  setReinvestment: (stockId, enabled, percentage) =>
+    api.post('/dividend/reinvestment', { stockId, enabled, percentage }),
   updateRate: (newRate) => api.put('/dividend/rate', { newRate }),
   paySpecial: (amount, reason) => api.post('/dividend/special', { amount, reason }),
   getStats: (period = '30d') => api.get(`/dividend/stats?period=${period}`),
@@ -452,11 +444,14 @@ export const advancedDividendAPI = {
 export const adminAPI = {
   getDashboard: () => api.get('/admin/dashboard'),
   getUsers: (params) => api.get('/admin/users', { params }),
-  sanctionUser: (userId, action, reason, duration) => api.post(`/admin/users/${userId}/sanction`, { action, reason, duration }),
+  sanctionUser: (userId, action, reason, duration) =>
+    api.post(`/admin/users/${userId}/sanction`, { action, reason, duration }),
   getStocks: (params) => api.get('/admin/stocks', { params }),
-  updateStockStatus: (stockId, status, reason) => api.patch(`/admin/stocks/${stockId}/status`, { status, reason }),
+  updateStockStatus: (stockId, status, reason) =>
+    api.patch(`/admin/stocks/${stockId}/status`, { status, reason }),
   getPendingIPOs: () => api.get('/admin/ipo/pending'),
-  reviewIPO: (stockId, approved, reason, initialPrice, lockupDays) => api.post(`/admin/ipo/${stockId}/review`, { approved, reason, initialPrice, lockupDays }),
+  reviewIPO: (stockId, approved, reason, initialPrice, lockupDays) =>
+    api.post(`/admin/ipo/${stockId}/review`, { approved, reason, initialPrice, lockupDays }),
   getAnomalyAlerts: (page = 1) => api.get(`/admin/anomaly-alerts?page=${page}`),
   createAnnouncement: (title, content, type) => api.post('/admin/announcements', { title, content, type }),
 };
@@ -503,7 +498,8 @@ export const tierAPI = {
   // 티어별 통계 조회
   getStatistics: () => api.get('/tiers/statistics'),
   // 티어별 주식 목록 조회
-  getStocksByTier: (tier, params) => api.get(`/tiers/stocks${tier ? '/' + tier : ''}`, { params }),
+  getStocksByTier: (tier, params) =>
+    tier ? api.get(`/tiers/stocks/${tier}`, { params }) : api.get('/tiers/stocks', { params }),
   // 티어 랭킹 조회
   getRanking: (params) => api.get('/tiers/ranking', { params }),
   // 특정 티어 혜택 정보
@@ -525,18 +521,22 @@ export const shareholderCommunityAPI = {
   getMyCommunities: () => api.get('/shareholder-community/my'),
   getByStock: (stockId) => api.get(`/shareholder-community/stock/${stockId}`),
   getDetail: (communityId) => api.get(`/shareholder-community/${communityId}`),
-  updateSettings: (communityId, settings) => api.put(`/shareholder-community/${communityId}/settings`, settings),
+  updateSettings: (communityId, settings) =>
+    api.put(`/shareholder-community/${communityId}/settings`, settings),
   getStats: (communityId) => api.get(`/shareholder-community/${communityId}/stats`),
 
   // 멤버 관리
   join: (communityId) => api.post(`/shareholder-community/${communityId}/join`),
   leave: (communityId) => api.post(`/shareholder-community/${communityId}/leave`),
   getMembers: (communityId, params) => api.get(`/shareholder-community/${communityId}/members`, { params }),
-  warnMember: (communityId, userId, reason) => api.post(`/shareholder-community/${communityId}/members/${userId}/warn`, { reason }),
-  banMember: (communityId, userId, reason, hours) => api.post(`/shareholder-community/${communityId}/members/${userId}/ban`, { reason, hours }),
+  warnMember: (communityId, userId, reason) =>
+    api.post(`/shareholder-community/${communityId}/members/${userId}/warn`, { reason }),
+  banMember: (communityId, userId, reason, hours) =>
+    api.post(`/shareholder-community/${communityId}/members/${userId}/ban`, { reason, hours }),
 
   // 채팅
-  sendMessage: (communityId, content, isVipRoom = false) => api.post(`/shareholder-community/${communityId}/messages`, { content, isVipRoom }),
+  sendMessage: (communityId, content, isVipRoom = false) =>
+    api.post(`/shareholder-community/${communityId}/messages`, { content, isVipRoom }),
   getMessages: (communityId, params) => api.get(`/shareholder-community/${communityId}/messages`, { params }),
   getPinnedMessages: (communityId) => api.get(`/shareholder-community/${communityId}/messages/pinned`),
   pinMessage: (messageId) => api.post(`/shareholder-community/messages/${messageId}/pin`),

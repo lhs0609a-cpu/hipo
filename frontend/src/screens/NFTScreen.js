@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -12,6 +13,7 @@ import {
 import { nftAPI } from '../services/api';
 
 const NFTScreen = ({ navigation }) => {
+  const [unavailable, setUnavailable] = useState(false);
   const [nfts, setNfts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -19,15 +21,17 @@ const NFTScreen = ({ navigation }) => {
 
   useEffect(() => {
     fetchNFTs();
-  }, [activeTab]);
+    return navigation.addListener('focus', fetchNFTs);
+  }, [navigation, activeTab]);
 
   const fetchNFTs = async () => {
     try {
-      const response = activeTab === 'my'
-        ? await nftAPI.getMyNFTs()
-        : await nftAPI.getAll();
+      const response = activeTab === 'my' ? await nftAPI.getMyNFTs() : await nftAPI.getAll();
+      setUnavailable(false);
       setNfts(response.data.nfts || []);
     } catch (error) {
+      setUnavailable(true);
+      setNfts([]);
       console.error('Error fetching NFTs:', error);
     } finally {
       setLoading(false);
@@ -41,11 +45,11 @@ const NFTScreen = ({ navigation }) => {
       onPress={() => navigation.navigate('NFTDetail', { nftId: item.id })}
     >
       <View style={styles.nftImageContainer}>
-        {item.image ? (
-          <Image source={{ uri: item.image }} style={styles.nftImage} />
+        {item.imageUrl ? (
+          <Image source={{ uri: item.imageUrl }} style={styles.nftImage} />
         ) : (
           <View style={styles.nftImagePlaceholder}>
-            <Text style={styles.nftEmoji}>🎨</Text>
+            <ClayEmoji style={styles.nftEmoji}>🎨</ClayEmoji>
           </View>
         )}
         {item.rarity && (
@@ -56,12 +60,14 @@ const NFTScreen = ({ navigation }) => {
       </View>
 
       <View style={styles.nftInfo}>
-        <Text style={styles.nftName} numberOfLines={1}>{item.name}</Text>
+        <Text style={styles.nftName} numberOfLines={1}>
+          {item.name}
+        </Text>
         <Text style={styles.nftCreator}>
           by {item.creator?.displayName || item.creator?.username || '크리에이터'}
         </Text>
         <View style={styles.nftPriceRow}>
-          <Text style={styles.nftPrice}>{(item.price || 0).toLocaleString()}원</Text>
+          <Text style={styles.nftPrice}>{item.price ? item.price.toLocaleString() + ' PO' : '보유 중'}</Text>
           {item.isOnSale && (
             <View style={styles.saleBadge}>
               <Text style={styles.saleText}>판매중</Text>
@@ -92,17 +98,13 @@ const NFTScreen = ({ navigation }) => {
           style={[styles.tab, activeTab === 'market' && styles.activeTab]}
           onPress={() => setActiveTab('market')}
         >
-          <Text style={[styles.tabText, activeTab === 'market' && styles.activeTabText]}>
-            마켓플레이스
-          </Text>
+          <Text style={[styles.tabText, activeTab === 'market' && styles.activeTabText]}>마켓플레이스</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'my' && styles.activeTab]}
           onPress={() => setActiveTab('my')}
         >
-          <Text style={[styles.tabText, activeTab === 'my' && styles.activeTabText]}>
-            내 NFT
-          </Text>
+          <Text style={[styles.tabText, activeTab === 'my' && styles.activeTabText]}>내 NFT</Text>
         </TouchableOpacity>
       </View>
 
@@ -112,14 +114,16 @@ const NFTScreen = ({ navigation }) => {
         keyExtractor={(item) => item.id?.toString()}
         numColumns={2}
         contentContainerStyle={styles.nftList}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={fetchNFTs} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={fetchNFTs} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>🖼️</Text>
+            <ClayEmoji style={styles.emptyIcon}>🖼️</ClayEmoji>
             <Text style={styles.emptyText}>
-              {activeTab === 'my' ? '보유한 NFT가 없습니다' : 'NFT가 없습니다'}
+              {unavailable
+                ? '목록을 불러오지 못했어요. 아래로 당겨 다시 시도하세요.'
+                : activeTab === 'my'
+                  ? '보유한 NFT가 없습니다'
+                  : 'NFT가 없습니다'}
             </Text>
           </View>
         }
@@ -131,7 +135,7 @@ const NFTScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -173,7 +177,7 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#666',
+    color: '#53647b',
   },
   activeTabText: {
     color: '#fff',
@@ -233,7 +237,7 @@ const styles = StyleSheet.create({
   },
   rarityText: {
     color: '#fff',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: 'bold',
   },
   nftInfo: {
@@ -242,11 +246,11 @@ const styles = StyleSheet.create({
   nftName: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
   },
   nftCreator: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
     marginTop: 2,
   },
   nftPriceRow: {
@@ -268,7 +272,7 @@ const styles = StyleSheet.create({
   },
   saleText: {
     color: '#fff',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   emptyContainer: {
@@ -283,7 +287,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
 });
 

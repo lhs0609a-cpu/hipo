@@ -5,6 +5,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { Payment, WalletTransaction, User } = require('../models');
 const tossPaymentService = require('../services/tossPaymentService');
 const { sequelize } = require('../config/database');
+const fundedWallet = require('../services/fundedWallet');
 const tradingTransaction = require('../services/tradingTransaction');
 const { checkoutUrl, installCheckout } = require('../services/paymentCheckout');
 
@@ -103,9 +104,9 @@ async function confirmCharge(req, res) {
     }
 
     if (payment.status === 'COMPLETED' && payment.paymentKey === paymentKey && payment.amount === amount) {
-      const user = await User.findByPk(userId, { transaction });
+      const funds = await fundedWallet.balance(userId,transaction);
       await transaction.commit();
-      return res.json({ success: true, message: '이미 충전이 완료된 결제입니다', payment, newBalance: user.balance });
+      return res.json({ success: true, message: '이미 충전이 완료된 결제입니다', payment, newBalance: funds.cashKRW });
     }
     if (!['PENDING', 'FAILED'].includes(payment.status)) {
       await transaction.rollback();
@@ -169,6 +170,9 @@ async function confirmCharge(req, res) {
       completedAt: new Date()
     }, { transaction });
 
+    await fundedWallet.confirmed(payment, transaction);
+    const funds = await fundedWallet.balance(userId, transaction);
+
     // WalletTransaction 기록 (충전)
     await WalletTransaction.create({
       userId,
@@ -206,9 +210,9 @@ async function confirmCharge(req, res) {
 
     res.json({
       success: true,
-      message: `${payment.totalAmount.toLocaleString()}원이 충전되었습니다!`,
+      message: `${payment.amount.toLocaleString()}원이 충전되었습니다!`,
       payment,
-      newBalance: balanceAfter
+      newBalance: funds.cashKRW
     });
   } catch (error) {
     if (transaction && !transaction.finished) await transaction.rollback();
@@ -319,13 +323,14 @@ router.get('/my-wallet-transactions', authenticateToken, async (req, res) => {
 router.get('/my-balance', authenticateToken, async (req, res) => {
   try {
     const user = await User.findByPk(req.user.id, {
-      attributes: ['id', 'username', 'balance']
+      attributes: ['id', 'username']
     });
 
+    const funds = await fundedWallet.summary(user.id);
+    const balance = funds.blocked ? 0 : funds.cashKRW;
     res.json({
-      success: true,
-      balance: user.balance || 0,
-      user
+      success: true, balance, blocked: funds.blocked,
+      user: {...user.toJSON(), balance}
     });
   } catch (error) {
     console.error('잔액 조회 오류:', error);

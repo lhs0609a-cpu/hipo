@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -155,7 +156,7 @@ export default function MyInvestmentsScreen({ navigation }) {
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>📊</Text>
+            <ClayEmoji style={styles.emptyIcon}>📊</ClayEmoji>
             <Text style={styles.emptyText}>보유 중인 주식이 없습니다</Text>
             <Text style={styles.emptySubtext}>
               홈 화면에서 마음에 드는 주식을 구매해보세요

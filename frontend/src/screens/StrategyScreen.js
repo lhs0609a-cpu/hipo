@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -200,7 +201,7 @@ export default function StrategyScreen({ navigation }) {
       <ScrollView style={styles.content}>
         {strategies.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>📊</Text>
+            <ClayEmoji style={styles.emptyIcon}>📊</ClayEmoji>
             <Text style={styles.emptyText}>
               {selectedTab === 'my'
                 ? '작성한 전략이 없습니다'
@@ -507,7 +508,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   badgeText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
@@ -533,7 +534,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.border,
   },
   statLabel: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.textSecondary,
     marginBottom: 4,
   },
@@ -559,7 +560,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.text,
   },
-  followButton: {
+  followButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     paddingVertical: 10,
     borderRadius: 8,
@@ -649,7 +650,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: 8,
     padding: 12,
-    fontSize: 14,
+    fontSize: 16,
     color: COLORS.text,
   },
   textarea: {
@@ -707,7 +708,7 @@ const styles = StyleSheet.create({
   switchThumbActive: {
     transform: [{ translateX: 22 }],
   },
-  createButton: {
+  createButton: { minHeight: 44, justifyContent: 'center',
     backgroundColor: COLORS.primary,
     paddingVertical: 16,
     borderRadius: 8,

@@ -1,9 +1,10 @@
+import {Clay} from '../components/Clay';
 import React,{useState,useCallback,useMemo,useRef} from 'react';
 import {View,Text,Pressable,ScrollView,RefreshControl,StyleSheet,Image,Share,Platform,ActivityIndicator} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useFocusEffect} from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Ionicons} from '@expo/vector-icons';
+import {Ionicons} from '../components/Clay';
 import api from '../api/client';
 import {getMyHoldings} from '../api/stocks';
 import {walletAPI} from '../services/api';
@@ -23,7 +24,7 @@ function score(s,interest){
 }
 function Portrait({stock}){
   return stock.issuer.profileImage?<Image source={{uri:stock.issuer.profileImage}} style={s.avatar}/>:
-    <View style={s.avatar}><Text style={s.name}>{label(stock)?.slice(0,1)}</Text></View>;
+    <Clay seed={label(stock)} size={43}/>;
 }
 function Action({title,onPress,primary}){
   return <Pressable accessibilityRole="button" onPress={onPress} style={({pressed})=>[s.action,primary&&{backgroundColor:'#2365ee'},pressed&&{opacity:0.68}]}>
@@ -55,8 +56,10 @@ export default function HomeScreen({navigation}){
       if(valid()){setStocks(data.stocks);fail(false);}
     }).catch(()=>{if(valid())fail(true);}).finally(()=>{if(valid())loading(false);});
     if(isAuthenticated){
-      Promise.all([walletAPI.getBalance(),getMyHoldings()]).then(([{data},{summary}])=>{
-        if(valid())setAccount({...summary,cash:Number(data.availableBalance),total:Number(data.poBalance??data.balance)+summary.totalValue});
+      Promise.all([walletAPI.getBalance(),getMyHoldings(),api.get('/virtual/people/portfolio').catch(()=>null)]).then(([{data},{summary},people])=>{
+        const personReserved=people?.data.bids?.reduce((sum,b)=>sum+b.remaining*b.price,0)||0;
+        const personValue=people?.data.positions.reduce((sum,x)=>sum+x.shares*x.page.price,0);
+        if(valid())setAccount({...summary,cash:Number(data.availableBalance),personValue,personReserved,total:personReserved+Number(data.poBalance??data.balance)+summary.totalValue+(personValue||0)});
       }).catch(()=>{if(valid())setAccount(false);});
       api.get('/stocks/me/discoveries').then(({data})=>{if(valid())save(data.records);}).catch(()=>{if(valid())save(null);});
     }
@@ -83,19 +86,29 @@ export default function HomeScreen({navigation}){
     <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={busy} onRefresh={load}/>}>
       <View style={[s.row,{paddingHorizontal:6,paddingVertical:8}]}>
         <Text style={{flex:1,fontWeight:'900',fontSize:27,letterSpacing:-1.2,color:'#15233b'}}>HIPO<Text style={{color:'#2769f6'}}>.</Text></Text>
-        {['Search','Watchlist','Notification'].map((v,i)=><Pressable key={v} accessibilityLabel={['검색','관심종목','알림'][i]} hitSlop={7} onPress={()=>i?personal(v):go(v)}><Ionicons name={['search-outline','star-outline','notifications-outline'][i]} size={23} color="#34435a"/></Pressable>)}
+        {['Search','Watchlist','Notification'].map((v,i)=><Pressable key={v} accessibilityLabel={['검색','관심종목','알림'][i]} style={{width:40,height:44,alignItems:'center',justifyContent:'center'}} onPress={()=>i?personal(v):go(v)}><Clay name={['search','star','bell'][i]} size={29}/></Pressable>)}
       </View>
-      <View style={s.card}>
-        <Text style={s.meta}>{isAuthenticated?'내 자산  ·  모의투자':'모의투자  ·  현금 교환 불가'}</Text>
+      <View style={[s.card,{shadowColor:'#243a68',shadowOffset:{width:0,height:5},shadowOpacity:.06,shadowRadius:15,elevation:2}]}>
+        <Text style={[s.meta,{fontWeight:'700',color:'#205bd1'}]}>{isAuthenticated?'내 자산  ·  모의투자':'모의투자  ·  현금 교환 불가'}</Text>
         {isAuthenticated ? account?<Pressable onPress={()=>go('Portfolio')} style={{gap:7}}>
           <Text style={s.amount}>{fmt(account.total)} PO ›</Text>
-          <Text style={{color:color(account.profitRate),fontWeight:'700'}}>보유 종목 평가손익 {fmt(account.totalValue-account.totalInvested)} PO ({account.profitRate}%)</Text>
+          <Text style={{color:color(account.profitRate),fontWeight:'700'}}>일반 종목 평가손익 {fmt(account.totalValue-account.totalInvested)} PO ({account.profitRate}%)</Text>
+          {!!account.personReserved&&<Text style={s.meta}>인물 매수 예약금 {fmt(account.personReserved)} PO 포함</Text>}
+          <Text style={s.meta}>{account.personValue==null?'인물 마켓 제외':('인물 마켓 평가액 '+fmt(account.personValue)+' PO')}</Text>
           <Text style={s.meta}>주문 가능 {fmt(account.cash)} PO</Text>
         </Pressable>:<Text onPress={load}>{account===false?'자산 조회 실패 · 다시 시도':'자산 확인 중…'}</Text>:<Text style={s.title}>10,000 PO로 시작하는 첫 투자</Text>}
         <View style={s.row}>
           <Action title={isAuthenticated?'보유 종목':'무료 가입'} primary onPress={()=>go(isAuthenticated?'Portfolio':'Register')}/>
           <Action title={isAuthenticated?'거래 내역':'5일 투자 연습'} onPress={()=>go(isAuthenticated?'TransactionHistory':'Practice')}/>
         </View>
+      </View>
+      <View style={[s.card,{backgroundColor:'#e6eeff'}]}>
+        <Pressable accessibilityRole="button" onPress={()=>go('People')} style={{flexDirection:'row',alignItems:'center'}}>
+          <View style={{flex:1,gap:6}}><Text style={s.title}>인물 마켓  ›</Text>
+          <Text style={s.meta}>성장 기록을 채우고 가상 주식으로 응원하세요.</Text></View>
+          <Clay name="hero" style={{width:'44%',height:100}}/>
+        </Pressable>
+        <Action title="발견자 랭킹과 기여 센터" onPress={()=>go('People',{hub:true})}/>
       </View>
       <View style={s.card}>
         <Text style={s.title}>먼저 발견해 보세요</Text>
@@ -125,10 +138,10 @@ export default function HomeScreen({navigation}){
         </Pressable>)}
         {!list.length&&<Text>주주가 10명 미만인 종목이 없어요.</Text>}
       </View>}
-      {isAuthenticated&&<View style={s.card}><Text style={s.title}>나의 발견 기록</Text>
+      {isAuthenticated&&<View style={s.card}><Text style={s.title}>초기 투자 기록</Text>
         {records===null?<Text onPress={load}>기록 조회 실패 · 재시도</Text>:!records.length?<Text style={s.meta}>처음 매수한 순서는 전량 매도해도 남아요.</Text>:records.slice(0,expanded?records.length:3).map(r=>
           <View key={r.id} style={s.row}><Pressable style={{flex:2}} onPress={()=>detail(r)}><Text style={s.name}>{r.name} · {r.rank}번째 매수자</Text>
-            <Text style={s.meta}>{r.rank===1?'최초 발견자':r.rank<=10?'첫 10인':r.rank<=100?'초기 100인':'발견자'} · {r.date.slice(0,10)}</Text></Pressable>
+            <Text style={s.meta}>{r.rank===1?'첫 투자자':r.rank<=10?'첫 10인':r.rank<=100?'초기 100인':'발견자'} · {r.date.slice(0,10)}</Text></Pressable>
             <Action title="공유" onPress={()=>share(r)}/></View>)}
         {records?.length>3&&<Text onPress={()=>expand(!expanded)}>{expanded?'접기':'기록 전체 보기'}</Text>}
         {!!notice&&<Text>{notice}</Text>}
@@ -150,7 +163,7 @@ const s=StyleSheet.create({
   chip:{paddingHorizontal:14,paddingVertical:10,borderRadius:20,backgroundColor:'#f1f4f8'},
   action:{flex:1,backgroundColor:'#ecf3ff',paddingVertical:14,borderRadius:14,alignItems:'center'},
   title:{fontSize:20,color:'#192539',fontWeight:'800',letterSpacing:-0.6},
-  amount:{fontSize:30,color:'#111f34',fontWeight:'800',letterSpacing:-1},
+  amount:{fontSize:32,color:'#111f34',fontWeight:'800',letterSpacing:-1},
   meta:{fontSize:13,lineHeight:20,color:'#647389'},
   name:{fontSize:16,fontWeight:'700',color:'#253349'},
   avatar:{width:43,height:43,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:'#e4edff'}

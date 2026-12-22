@@ -1,6 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
-import { COLORS } from '../../constants/colors';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 
 const PERIODS = [
   { key: '1D', label: '1일', timeframe: '1h', limit: 24 },
@@ -13,32 +12,18 @@ const PERIODS = [
 export default function TimePeriodSelector({ selected, onChange }) {
   return (
     <View style={styles.container}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {PERIODS.map((period) => (
-          <TouchableOpacity
-            key={period.key}
-            style={[
-              styles.periodButton,
-              selected === period.key && styles.selectedPeriodButton,
-            ]}
-            onPress={() => onChange(period.key, period.timeframe, period.limit)}
-            activeOpacity={0.7}
-          >
-            <Text
-              style={[
-                styles.periodText,
-                selected === period.key && styles.selectedPeriodText,
-              ]}
-            >
-              {period.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      {PERIODS.map((period) => (
+        <TouchableOpacity
+          key={period.key}
+          style={[styles.periodButton, selected === period.key && styles.selectedPeriodButton]}
+          onPress={() => onChange(period.key, period.timeframe, period.limit)}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.periodText, selected === period.key && styles.selectedPeriodText]}>
+            {period.label}
+          </Text>
+        </TouchableOpacity>
+      ))}
     </View>
   );
 }
@@ -51,33 +36,20 @@ export const getPeriodConfig = (periodKey) => {
 
 const styles = StyleSheet.create({
   container: {
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    flexDirection: 'row',
+    backgroundColor: '#f3f6fa',
+    borderRadius: 14,
+    marginHorizontal: 14,
+    padding: 3,
   },
-  scrollContent: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  periodButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: COLORS.background,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginRight: 8,
-  },
+  periodButton: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
   selectedPeriodButton: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    backgroundColor: '#fff',
+    shadowColor: '#385071',
+    shadowOpacity: 0.09,
+    shadowRadius: 4,
+    elevation: 2,
   },
-  periodText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-  },
-  selectedPeriodText: {
-    color: '#FFFFFF',
-  },
+  periodText: { fontSize: 13, fontWeight: '600', color: '#627288' },
+  selectedPeriodText: { color: '#205de3', fontWeight: '800' },
 });

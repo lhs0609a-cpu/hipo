@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -43,7 +44,7 @@ const RankingScreen = ({ navigation }) => {
     if (rank === 1) return { emoji: '🥇', color: '#FFD700' };
     if (rank === 2) return { emoji: '🥈', color: '#C0C0C0' };
     if (rank === 3) return { emoji: '🥉', color: '#CD7F32' };
-    return { emoji: rank.toString(), color: '#666' };
+    return { emoji: rank.toString(), color: '#53647b' };
   };
 
   const renderRankingItem = ({ item, index }) => {
@@ -144,7 +145,7 @@ const RankingScreen = ({ navigation }) => {
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>🏆</Text>
+            <ClayEmoji style={styles.emptyIcon}>🏆</ClayEmoji>
             <Text style={styles.emptyText}>랭킹 데이터가 없습니다</Text>
           </View>
         }
@@ -156,7 +157,7 @@ const RankingScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -198,7 +199,7 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#666',
+    color: '#53647b',
   },
   activeTabText: {
     color: '#fff',
@@ -232,7 +233,7 @@ const styles = StyleSheet.create({
   rankNumber: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#666',
+    color: '#53647b',
   },
   userAvatar: {
     width: 44,
@@ -254,11 +255,11 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
   },
   userStats: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginTop: 2,
   },
   rankValue: {
@@ -267,7 +268,7 @@ const styles = StyleSheet.create({
   valueText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
   },
   changeText: {
     fontSize: 14,
@@ -289,7 +290,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
 });
 

@@ -1,3 +1,11 @@
+function monthColumn(){
+ const date=sequelize.col('created_at');
+ switch(sequelize.getDialect()){
+ case 'sqlite':return sequelize.fn('strftime','%Y-%m',date);
+ case 'postgres':return sequelize.fn('to_char',date,'YYYY-MM');
+ default:return sequelize.fn('DATE_FORMAT',date,'%Y-%m');
+ }
+}
 const { User, Stock, Holding, Transaction, Dividend, PriceHistory, sequelize } = require('../models');
 const { Op } = require('sequelize');
 
@@ -371,12 +379,12 @@ exports.getDividendAnalysis = async (req, res) => {
     // 월별 배당금
     const monthlyDividends = await Dividend.findAll({
       attributes: [
-        [sequelize.fn('DATE_FORMAT', sequelize.col('created_at'), '%Y-%m'), 'month'],
+        [monthColumn(), 'month'],
         [sequelize.fn('SUM', sequelize.col('amount')), 'total']
       ],
       where: { holderId: userId },
-      group: [sequelize.fn('DATE_FORMAT', sequelize.col('created_at'), '%Y-%m')],
-      order: [[sequelize.fn('DATE_FORMAT', sequelize.col('created_at'), '%Y-%m'), 'DESC']],
+      group: [monthColumn()],
+      order: [[monthColumn(), 'DESC']],
       limit: 12
     });
 

@@ -27,4 +27,6 @@ router.get('/:communityId/messages', auth, communityController.getMessages);
 // 메시지 고정/해제 (커뮤니티 소유자 전용)
 router.patch('/messages/:messageId/pin', auth, communityController.togglePinMessage);
 
+router.post('/:communityId/join', auth, communityController.membership(true));
+router.delete('/:communityId/leave', auth, communityController.membership(false));
 module.exports = router;

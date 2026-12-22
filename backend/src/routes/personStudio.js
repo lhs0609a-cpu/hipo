@@ -1,0 +1,348 @@
+const { RATE } = require('../services/personRewards');
+const ex = require('../services/personExchange');
+const { Op } = require('sequelize');
+const {
+  PersonStory: Story,
+  PersonAction: Action,
+  PersonAsset: Asset,
+  PersonMarket: Market,
+  PersonPosition: Position,
+  PersonEntry: Entry,
+} = require('../models');
+const multer = require('multer');
+const economy = require('../services/economyMode');
+const jwt = require('jsonwebtoken');
+const mediaKey = () =>
+  require('crypto').createHmac('sha256', process.env.JWT_SECRET).update('person-media-v1').digest();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 16 * 1024 * 1024, files: 1, fields: 12, fieldSize: 20000 },
+}).single('asset');
+const now = () => Date.now();
+const level = (shares) =>
+  shares >= 500
+    ? 'VIP'
+    : shares >= 100
+      ? '다이아'
+      : shares >= 50
+        ? '골드'
+        : shares >= 10
+          ? '실버'
+          : shares
+            ? '브론즈'
+            : '일반';
+const ownerOnly = (page, user) =>
+  ex.check(page.ownerId === user?.id && !!user, '인증된 본인만 가능합니다.', 403);
+async function viewer(page, userId, opt = {}) {
+  const owner = !!userId && page.ownerId === userId;
+  const pos = userId && (await Position.findOne({ where: { pageId: page.id, userId }, ...opt }));
+  const shares = pos?.shares || 0;
+  const following =
+    !!userId && !!(await Action.findOne({ where: { userId, pageId: page.id, kind: 'follow' }, ...opt }));
+  let days = 0;
+  if (shares) {
+    const rows = await Entry.findAll({
+      where: { pageId: page.id, kind: ['issue','buy','contribution'], [Op.or]: [{ userId }, { sellerId: userId }] },
+      order: [
+        ['createdAt', 'DESC'],
+        ['id', 'DESC'],
+      ],
+      ...opt,
+    });
+    let balance = shares;
+    for (const row of rows) {
+      balance += row.userId === userId ? -row.quantity : row.quantity;
+      if (!balance) {
+        days = Math.floor((now() - row.createdAt) / ex.day);
+        break;
+      }
+    }
+  }
+  return { owner, shares, following, days, level: level(shares) };
+}
+const allowed = (s, v) =>
+  v.owner || ((!s.followers || v.following) && v.shares >= s.minimum && v.days >= s.days);
+function signature(data) {
+  if (data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return 'image/png';
+  if (data.subarray(0, 3).toString('hex') === 'ffd8ff') return 'image/jpeg';
+  if (data.toString('ascii', 4, 8) === 'ftyp')
+    return data.toString('ascii', 8, 11) === 'M4A' ? 'audio/mp4' : 'video/mp4';
+  if (data.subarray(0, 4).toString('hex') === '1a45dfa3') return 'video/webm';
+  if (data.toString('ascii', 0, 3) === 'ID3' || (data[0] === 255 && (data[1] & 224) === 224))
+    return 'audio/mpeg';
+}
+module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, clean, link }) => {
+  const get = (suffix, fn) =>
+    router.get(
+      '/:id/' + suffix,
+      optionalAuth,
+      (req, res, next) => {
+        res.set('Cache-Control', 'private, no-store');
+        next();
+      },
+      route(fn),
+    );
+  get('studio', async ({ user, params }) => {
+    const page = await pageFor(params.id, {}),
+      pageId = page.id;
+    const v = await viewer(page, user?.id);
+    const m = await Market.findByPk(pageId);
+    const followers = await Action.count({ where: { pageId, kind: 'follow' } });
+    const stories = await Story.findAll({
+      where: { pageId, hidden: false },
+      order: [['createdAt', 'DESC']],
+      limit: 100,
+    });
+    const actions = await Action.findAll({
+      where: { pageId, storyId: stories.map((s) => s.id) },
+      order: [['createdAt', 'ASC']],
+    });
+    const feed = stories.map((s) => {
+      const { id, kind, title, minimum, days, followers, createdAt } = s;
+      const meta = { id, kind, title, minimum, days, followers, createdAt };
+      if (!allowed(s, v)) return { ...meta, locked: true };
+      const list = actions.filter((a) => a.storyId === id);
+      const mine = list.find((a) => a.userId === user?.id && a.kind !== 'comment');
+      return {
+        ...meta,
+        body: s.body,
+        mime: s.mime,
+        options: s.options,
+        counts: s.options?.map(
+          (_, i) => list.filter((a) => a.kind === 'vote' && a.text === String(i)).length,
+        ),
+        joined: list.filter((a) => a.kind === 'join').length,
+        mine: mine?.text,
+        comments: list
+          .filter((a) => a.kind === 'comment')
+          .map((a) => ({
+            id: a.id,
+            text: a.text,
+            official: a.userId === page.ownerId,
+            mine: a.userId === user?.id,
+          })),
+        ...(v.owner ? { applicants: list.filter((a) => a.kind === 'join').map((a) => a.userId) } : {}),
+      };
+    });
+    const rewards = await Entry.findAll({
+      where: {
+        pageId,
+        [Op.or]: [{ kind: 'distribution' }, ...(user ? [{ kind: 'reward', userId: user.id }] : [])],
+      },
+      attributes: ['kind', 'gross', 'createdAt'],
+      limit: 30,
+      order: [['createdAt', 'DESC']],
+    });
+    let analytics;
+    if (v.owner) {
+      const users = await ex.holdings(page, {}, 0, now());
+      const holders = [...users.values()].filter((h) => h.shares > 0);
+      const month = new Date(now() + 9 * 3600000);
+      const start = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1) - 9 * 3600000);
+      const where = { pageId, createdAt: { [Op.gte]: start }, kind: ['issue', 'buy'] };
+      analytics = {
+        income: (await Entry.sum('royalty', { where })) || 0,
+        volume: (await Entry.sum('quantity', { where })) || 0,
+        holders: holders.length,
+        newHolders: holders.filter((h) => h.since >= +start).length,
+        days: Math.floor(
+          holders.reduce((n, h) => n + now() - h.since, 0) / Math.max(1, holders.length) / ex.day,
+        ),
+        tiers: [1, 10, 50, 100, 500].map((min) => holders.filter((h) => h.shares >= min).length),
+      };
+    }
+    return {
+      viewer: v,
+      followers,
+      analytics,
+      feed,
+      rewards,
+      rate: RATE,
+      pool: m?.pool || 0,
+      cycle: m?.cycle || 'month',
+      since: m?.since,
+      due: m?.due,
+      perks: m?.perks || [],
+      cap: m?.cap || 100,
+    };
+  });
+  post('/:id/follow', async ({ user, params }, opt) => {
+    const page = await pageFor(params.id, opt);
+    const where = { pageId: page.id, userId: user.id, kind: 'follow' };
+    const item = await Action.findOne({ where, ...opt });
+    if (item) await item.destroy(opt);
+    else await Action.create(where, opt);
+    return { message: item ? '관심 등록 해제' : '관심 등록 완료 · 개장 시 앱 알림으로 알려드려요.' };
+  });
+  post('/:id/settings', async ({ user, params, body }, opt) => {
+    const page = await pageFor(params.id, opt);
+    ownerOnly(page, user);
+    const m = await ex.market(page, opt);
+    await ex.advance(page, m, opt);
+    check(body.rate === undefined || body.rate === RATE, '주주 환원율은 ' + RATE + '%로 고정돼요.');
+    if (body.pay) {
+      const amount = await ex.distribute(page, m, opt, now());
+      check(amount, '지급할 적립금 또는 대상자가 없어요.');
+      return { message: amount + ' PO를 보유 시간에 따라 지급했어요.' };
+    }
+    if (body.expand) {
+      check(
+        ex.phase(page, m) === 'live' && page.issued === m.cap,
+        '정규마켓에서 기존 발행분이 소진되어야 합니다.',
+      );
+      check(!m.expandedAt || now() - m.expandedAt >= 90 * ex.day, '90일에 한 번 추가 발행할 수 있어요.');
+      const n = await Position.count({ where: { pageId: page.id, shares: { [Op.gt]: 0 } }, ...opt });
+      const cap = ex.expansion(n, m.cap);
+      check(cap > m.cap, '주주 수 기준 또는 발행 한도를 확인하세요.');
+      const { PersonReview } = require('../models');
+      const where = { pageId: page.id, authorId: user.id, state: 'pending', kind: 'expand' };
+      check(!(await PersonReview.findOne({ where, ...opt })), '이미 신청했어요.', 409);
+      await PersonReview.create({ ...where, data: { cap, pageName: page.name } }, opt);
+      return { message: '추가 발행 심사 신청 완료 · 승인 후 총 ' + cap + '주' };
+    }
+    const { cycle, perks } = body;
+    check(['month', 'quarter', 'manual'].includes(cycle), '지급 주기를 확인하세요.');
+    check(
+      Array.isArray(perks) &&
+        perks.length <= 6 &&
+        perks.every((s) => typeof s === 'string' && s.length <= 100),
+      '혜택은 각 100자 이내로 입력하세요.',
+    );
+    check(!m.pool || cycle === m.cycle, '누적분 지급 후 주기를 바꾸세요.');
+    await m.update({ cycle, perks, due: ex.periodEnd(cycle) }, opt);
+    return { message: '지급 주기와 혜택을 저장했어요.' };
+  });
+  async function publish({ params, user, body, file }, opt) {
+    const page = await pageFor(params.id, opt);
+    ownerOnly(page, user);
+    const minimum = Number(body.minimum || 0),
+      days = Number(body.days || 0);
+    check(
+      [minimum, days].every((n) => Number.isInteger(n) && n >= 0 && n <= 5000) && (!days || minimum),
+      '보유 수량과 기간을 확인하세요.',
+    );
+    const kind = body.kind || 'post';
+    check(['post', 'poll', 'event', 'live', 'qa', 'goods'].includes(kind), '지원하지 않는 형식입니다.');
+    const options =
+      kind === 'poll'
+        ? clean(body.options, 600)
+            .split('\n')
+            .map((s) => clean(s, 80))
+        : null;
+    if (options) check(options.length >= 2 && options.length <= 8, '선택지는 2~8개입니다.');
+    const mime = file && signature(file.buffer);
+    check(!file || mime, 'JPEG, PNG, MP4, WebM, MP3, M4A 파일만 가능합니다.');
+    const story = await Story.create(
+      {
+        pageId: page.id,
+        title: clean(body.title, 100),
+        body: ['live', 'goods'].includes(kind) ? link(body.body) : clean(body.body, 5000),
+        kind,
+        minimum,
+        days,
+        followers: String(body.followers) === 'true',
+        options,
+        mime,
+      },
+      opt,
+    );
+    if (file) await Asset.create({ id: story.id, bytes: file.buffer }, opt);
+    return { message: '게시했어요.', id: story.id };
+  }
+  post('/:id/stories', publish);
+  router.post(
+    '/:id/upload',
+    auth,
+    async (req, res, next) => {
+      try {
+        ownerOnly(await pageFor(req.params.id, {}), req.user);
+        upload(req, res, (err) =>
+          err || !req.file ? res.status(400).json({ error: '16MB 이하 파일 한 개를 선택하세요.' }) : next(),
+        );
+      } catch (e) {
+        res.status(e.status || 500).json({ error: '업로드 권한을 확인하세요.' });
+      }
+    },
+    route(publish, true),
+  );
+  const storyFor = async (params, userId, opt) => {
+    const page = await pageFor(params.id, opt);
+    const s = await Story.findOne({ where: { id: params.story, pageId: page.id, hidden: false }, ...opt });
+    check(s, '게시물이 없습니다.', 404);
+    const v = await viewer(page, userId, opt);
+    check(allowed(s, v), '보유 조건을 확인하세요.', 403);
+    return { s, v };
+  };
+  post('/:id/stories/:story', async ({ params, user, body }, opt) => {
+    const { s, v } = await storyFor(params, user.id, opt);
+    const { kind } = body;
+    if (kind === 'hide') {
+      check(v.owner, '본인만 삭제 가능합니다.', 403);
+      await s.update({ hidden: true }, opt);
+      await Asset.destroy({ where: { id: s.id }, ...opt });
+      return { message: '삭제했어요.' };
+    }
+    if (kind === 'remove') {
+      const a = await Action.findOne({ where: { id: body.id, storyId: s.id, kind: 'comment' }, ...opt });
+      check(a && (a.userId === user.id || v.owner), '삭제 권한이 없어요.', 403);
+      await a.destroy(opt);
+      return { message: '댓글 삭제 완료' };
+    }
+    const text = kind === 'comment' ? clean(body.text, 400) : String(body.text ?? '신청');
+    check(
+      kind === 'comment' ||
+        (kind === 'vote' && s.kind === 'poll' && s.options.some((_, i) => String(i) === text)) ||
+        (kind === 'join' && s.kind === 'event' && text === '신청'),
+      '응답을 확인하세요.',
+    );
+    await Action.create(
+      {
+        userId: user.id,
+        storyId: s.id,
+        pageId: s.pageId,
+        kind,
+        text,
+        uniqueKey: kind === 'comment' ? null : s.id + ':' + user.id,
+      },
+      opt,
+    );
+    return { message: '등록했어요.' };
+  });
+  get('media/:story', async ({ params, user }) => {
+    const { s } = await storyFor(params, user?.id, {});
+    check(s.mime, '첨부 파일이 없습니다.', 404);
+    const ticket = jwt.sign({ viewer: user?.id || null, asset: s.id }, mediaKey(), {
+      audience: 'person-media',
+      expiresIn: '5m',
+    });
+    return { ticket };
+  });
+  router.get('/:id/file/:story', async (req, res) => {
+    try {
+      check(!economy.enabled() || req.baseUrl === '/api/virtual/people', '가상 모드 전용', 403);
+      const claims = jwt.verify(req.query.ticket, mediaKey(), { audience: 'person-media' });
+      check(claims.asset === req.params.story, '파일이 일치하지 않습니다.', 403);
+      const { s } = await storyFor(req.params, claims.viewer, {});
+      const asset = await Asset.findByPk(s.id);
+      const bytes = asset.bytes,
+        n = bytes.length;
+      res.set({
+        'Content-Type': s.mime,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Accept-Ranges': 'bytes',
+        'Content-Security-Policy': "default-src 'none'; media-src 'self'",
+      });
+      if (req.headers.range) {
+        const range = req.range(n);
+        if (!Array.isArray(range) || range.length !== 1) return res.status(416).end();
+        const { start, end } = range[0];
+        res.status(206).set('Content-Range', 'bytes ' + start + '-' + end + '/' + n);
+        return res.end(bytes.subarray(start, end + 1));
+      }
+      res.end(bytes);
+    } catch (e) {
+      res.status(403).end();
+    }
+  });
+};

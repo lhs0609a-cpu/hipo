@@ -1,5 +1,7 @@
 # HIPO Platform - 미구현 기능 및 TODO
 
+> 2026-09-29 자동 지급·푸시 보완 및 남은 운영 설정은 [최신 작업 보고서](output/function-completion-20260929/README.md)를 참고하세요. [9월 28일 보고서](output/integration-completion/README.md)는 이전 기록이며, 아래 내용은 2026-09-17의 검증 기록입니다.
+
 > **최종 검증: 2026-09-17** (코드 직접 대조)
 >
 > 이전 판(2025-11-02)은 존재하지 않는 `webapp/` 디렉토리와 `C:\Users\u\hipo` 절대경로를

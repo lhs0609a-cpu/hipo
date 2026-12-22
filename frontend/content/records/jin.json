@@ -1,0 +1,54 @@
+{
+  "slug": "jin",
+  "name": "진",
+  "alias": "Jin",
+  "title": "진의 첫 솔로 싱글과 첫 앨범은 언제 나왔을까",
+  "lead": "진의 첫 공식 솔로 싱글 〈The Astronaut〉는 2022년 10월 28일, 첫 솔로 앨범 《Happy》는 2024년 11월 15일에 나왔습니다. 《Echo》는 그다음 해에 나온 미니 2집입니다.",
+  "sections": [
+    [
+      "첫 솔로 발매일을 적을 때 구분할 세 날짜",
+      "활동의 출발점을 적는다면 2022년 싱글을, 첫 앨범의 기념일을 찾는다면 2024년 11월을 보면 됩니다. 《Happy》의 〈I’ll Be There〉는 앨범보다 21일 이른 10월 25일에 공개됐습니다. 10월과 11월이 모두 검색되는 이유예요."
+    ],
+    [
+      "밴드 사운드 안에서 달라지는 목소리",
+      "두 음반을 비교하기에 좋은 출발점은 《Happy》의 〈Running Wild〉입니다. 낮은 음역으로 부르는 부분과 후렴에서 가볍게 올라가는 소리를 따로 들어보세요. 그다음 《Echo》의 〈Don’t Say You Love Me〉를 틀고 같은 밴드 편성 안에서 목소리가 감정을 전달하는 방식에 집중해 보세요."
+    ]
+  ],
+  "events": [
+    {
+      "date": "2022-10-28",
+      "work": "The Astronaut",
+      "kind": "첫 공식 솔로 싱글",
+      "note": "팬들을 향한 애정을 담은 곡입니다. 이때 발표한 작품의 형태는 싱글입니다.",
+      "url": "https://weverse.io/bts/notice/9372?hl=ko"
+    },
+    {
+      "date": "2024-11-15",
+      "work": "Happy",
+      "kind": "첫 솔로 앨범",
+      "note": "여섯 곡을 수록했습니다. 먼저 나온 〈I’ll Be There〉와 타이틀곡 〈Running Wild〉를 함께 들을 수 있습니다.",
+      "url": "https://weverse.io/bts/notice/22954?hl=ko"
+    },
+    {
+      "date": "2025-05-16",
+      "work": "Echo",
+      "kind": "미니 2집",
+      "note": "일상에서 겪는 감정을 밴드 사운드로 풀어낸 일곱 곡이 담겼습니다. 타이틀곡은 〈Don’t Say You Love Me〉입니다.",
+      "url": "https://weverse.io/bts/notice/26386?hl=ko"
+    }
+  ],
+  "extra": [
+    {
+      "title": "Happy 곡 소개",
+      "url": "https://ibighit.com/legacy/jin/happy-ko.html"
+    },
+    {
+      "title": "Echo 곡 소개",
+      "url": "https://ibighit.com/legacy/jin/echo-ko.html"
+    }
+  ],
+  "next": "v",
+  "why": "보컬에 집중해 듣는다면 뷔의 원곡과 피아노 편곡 비교도 추천합니다.",
+  "checked": "2026-12-22",
+  "description": "진의 첫 공식 솔로 싱글 〈The Astronaut〉는 2022년 10월 28일, 첫 솔로 앨범 《Happy》는 2024년 11월 15일에 나왔습니다. 《Echo》는 그다음 해에 나온 미니 2집입니다. 선공개 곡의 날짜도 함께 확인하세요."
+}

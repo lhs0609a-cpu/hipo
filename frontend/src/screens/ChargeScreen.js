@@ -148,7 +148,7 @@ const ChargeScreen = ({ navigation }) => {
             styles.totalAmountText,
             isSelected && styles.totalAmountTextSelected
           ]}>
-            실제: {bonus.totalAmount.toLocaleString()}원
+            전환 가능 원금 {option.amount.toLocaleString()}원
           </Text>
         )}
       </TouchableOpacity>
@@ -202,7 +202,7 @@ const ChargeScreen = ({ navigation }) => {
                   보너스: +{bonus.bonusAmount.toLocaleString()}원 ({bonus.bonusRate}%)
                 </Text>
                 <Text style={styles.customTotalText}>
-                  실제 받는 금액: {bonus.totalAmount.toLocaleString()}원
+                  전환 가능 원금 {selectedAmountValue.toLocaleString()}원
                 </Text>
               </>
             )}
@@ -220,13 +220,13 @@ const ChargeScreen = ({ navigation }) => {
           </View>
           {bonus.bonusAmount > 0 && (
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>보너스 ({bonus.bonusRate}%)</Text>
+              <Text style={styles.summaryLabel}>보너스 ({bonus.bonusRate}%, 전환·출금 불가)</Text>
               <Text style={styles.summaryBonus}>+{bonus.bonusAmount.toLocaleString()}원</Text>
             </View>
           )}
           <View style={[styles.summaryRow, styles.summaryRowTotal]}>
-            <Text style={styles.summaryLabelTotal}>받는 금액</Text>
-            <Text style={styles.summaryValueTotal}>{bonus.totalAmount.toLocaleString()}원</Text>
+            <Text style={styles.summaryLabelTotal}>전환 가능 원금</Text>
+            <Text style={styles.summaryValueTotal}>{selectedAmountValue.toLocaleString()}원</Text>
           </View>
         </View>
       )}
@@ -290,10 +290,10 @@ const ChargeScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5'
+    backgroundColor: '#f3f5f8'
   },
   balanceCard: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2767ec',
     margin: 16,
     padding: 24,
     borderRadius: 16,
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 12
   },
   amountGrid: {
@@ -332,21 +332,21 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 12,
     borderWidth: 2,
-    borderColor: '#E0E0E0',
+    borderColor: '#e2e8f0',
     position: 'relative'
   },
   amountOptionSelected: {
-    borderColor: '#007AFF',
+    borderColor: '#2767ec',
     backgroundColor: '#F0F7FF'
   },
   amountLabel: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 4
   },
   amountLabelSelected: {
-    color: '#007AFF'
+    color: '#2767ec'
   },
   bonusBadge: {
     position: 'absolute',
@@ -359,16 +359,16 @@ const styles = StyleSheet.create({
   },
   bonusBadgeText: {
     color: '#FFF',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: 'bold'
   },
   totalAmountText: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
     marginTop: 4
   },
   totalAmountTextSelected: {
-    color: '#007AFF'
+    color: '#2767ec'
   },
   customInput: {
     backgroundColor: '#FFF',
@@ -376,10 +376,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     fontSize: 16,
     borderWidth: 2,
-    borderColor: '#E0E0E0'
+    borderColor: '#e2e8f0'
   },
   customInputActive: {
-    borderColor: '#007AFF'
+    borderColor: '#2767ec'
   },
   customAmountInfo: {
     marginTop: 12,
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   },
   customAmountText: {
     fontSize: 14,
-    color: '#333',
+    color: '#243248',
     marginBottom: 4
   },
   customBonusText: {
@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
   },
   customTotalText: {
     fontSize: 16,
-    color: '#007AFF',
+    color: '#2767ec',
     fontWeight: 'bold'
   },
   summaryCard: {
@@ -410,12 +410,12 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E0E0E0'
+    borderColor: '#e2e8f0'
   },
   summaryTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 16
   },
   summaryRow: {
@@ -425,12 +425,12 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: 14,
-    color: '#666'
+    color: '#53647b'
   },
   summaryValue: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#333'
+    color: '#243248'
   },
   summaryBonus: {
     fontSize: 14,
@@ -441,17 +441,17 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E0E0E0'
+    borderTopColor: '#e2e8f0'
   },
   summaryLabelTotal: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333'
+    color: '#243248'
   },
   summaryValueTotal: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#007AFF'
+    color: '#2767ec'
   },
   paymentMethodsCard: {
     backgroundColor: '#FFF',
@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
   paymentMethodsTitle: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 12
   },
   paymentMethodsGrid: {
@@ -472,12 +472,12 @@ const styles = StyleSheet.create({
   },
   paymentMethod: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginRight: 16,
     marginBottom: 8
   },
-  chargeButton: {
-    backgroundColor: '#007AFF',
+  chargeButton: { minHeight: 44, justifyContent: 'center',
+    backgroundColor: '#2767ec',
     marginHorizontal: 16,
     padding: 18,
     borderRadius: 12,
@@ -500,10 +500,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E0E0E0'
+    borderColor: '#e2e8f0'
   },
   historyButtonText: {
-    color: '#007AFF',
+    color: '#2767ec',
     fontSize: 14,
     fontWeight: '600'
   },
@@ -511,17 +511,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF9E6',
     marginHorizontal: 16,
     padding: 16,
-    borderRadius: 12
+    borderRadius: 18
   },
   noticeTitle: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
     marginBottom: 8
   },
   noticeText: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 4,
     lineHeight: 18
   }

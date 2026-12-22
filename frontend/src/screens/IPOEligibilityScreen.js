@@ -11,7 +11,7 @@ import {
   Modal,
   TextInput,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { ipoAPI } from '../services/api';
 
 const IPOEligibilityScreen = ({ navigation }) => {
@@ -498,7 +498,7 @@ const IPOEligibilityScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -535,12 +535,12 @@ const styles = StyleSheet.create({
   },
   alreadyListedDesc: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     marginBottom: 30,
   },
   manageButton: {
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     paddingHorizontal: 32,
     paddingVertical: 16,
     borderRadius: 12,
@@ -596,7 +596,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   notEligibleText: {
-    color: '#666',
+    color: '#53647b',
     fontSize: 14,
     textAlign: 'center',
   },
@@ -634,16 +634,16 @@ const styles = StyleSheet.create({
   requirementCurrent: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#3182F6',
+    color: '#2767ec',
   },
   requirementDivider: {
     fontSize: 16,
-    color: '#999',
+    color: '#718096',
     marginHorizontal: 8,
   },
   requirementRequired: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
   requirementStatus: {
     fontSize: 18,
@@ -662,12 +662,12 @@ const styles = StyleSheet.create({
   },
   progressBarSmall: {
     height: '100%',
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     borderRadius: 3,
   },
   remainingText: {
     fontSize: 13,
-    color: '#999',
+    color: '#718096',
   },
   actionButton: {
     flexDirection: 'row',
@@ -677,7 +677,7 @@ const styles = StyleSheet.create({
   },
   actionButtonText: {
     fontSize: 14,
-    color: '#3182F6',
+    color: '#2767ec',
     fontWeight: '500',
   },
   tipItem: {
@@ -691,14 +691,14 @@ const styles = StyleSheet.create({
   tipText: {
     flex: 1,
     fontSize: 14,
-    color: '#333',
+    color: '#243248',
     lineHeight: 20,
   },
   applyButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 18,
     borderRadius: 12,
     gap: 10,
@@ -729,7 +729,7 @@ const styles = StyleSheet.create({
   },
   modalDesc: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 20,
@@ -741,7 +741,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 8,
-    color: '#333',
+    color: '#243248',
   },
   input: {
     borderWidth: 1,
@@ -764,12 +764,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   categoryChipActive: {
-    backgroundColor: '#3182F6',
-    borderColor: '#3182F6',
+    backgroundColor: '#2767ec',
+    borderColor: '#2767ec',
   },
   categoryChipText: {
     fontSize: 14,
-    color: '#666',
+    color: '#53647b',
   },
   categoryChipTextActive: {
     color: '#fff',
@@ -783,19 +783,19 @@ const styles = StyleSheet.create({
   },
   estimateLabel: {
     fontSize: 13,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 4,
   },
   estimateValue: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#3182F6',
+    color: '#2767ec',
   },
   modalButtons: {
     flexDirection: 'row',
     gap: 12,
   },
-  cancelButton: {
+  cancelButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
     backgroundColor: '#f0f0f0',
     padding: 16,
@@ -804,12 +804,12 @@ const styles = StyleSheet.create({
   },
   cancelButtonText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
     fontWeight: '500',
   },
-  confirmButton: {
+  confirmButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
-    backgroundColor: '#3182F6',
+    backgroundColor: '#2767ec',
     padding: 16,
     borderRadius: 10,
     alignItems: 'center',

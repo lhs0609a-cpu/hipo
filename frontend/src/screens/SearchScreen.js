@@ -1,12 +1,6 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  TextInput,
-} from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, TextInput } from 'react-native';
 import { searchAPI } from '../services/api';
 import { COLORS } from '../constants/colors';
 import { LoadingState, NoResultsState, ErrorState } from '../components/StateDisplay';
@@ -18,9 +12,7 @@ const SearchScreen = ({ navigation }) => {
   const [activeTab, setActiveTab] = useState('all');
   const [hasSearched, setHasSearched] = useState(false);
   const [error, setError] = useState(null);
-  const [recentSearches, setRecentSearches] = useState([
-    '비트코인', '테슬라', '애플', '삼성전자',
-  ]);
+  const [recentSearches, setRecentSearches] = useState([]);
 
   const handleSearch = async (searchQuery = query) => {
     if (!searchQuery.trim()) return;
@@ -30,11 +22,12 @@ const SearchScreen = ({ navigation }) => {
     setError(null);
     try {
       const response = await searchAPI.search(searchQuery);
-      setResults(response.data || { users: [], stocks: [], posts: [] });
+      const list = (key) => (Array.isArray(response.data?.[key]) ? response.data[key] : []);
+      setResults({ users: list('users'), stocks: list('stocks'), posts: list('posts') });
 
       // 최근 검색어에 추가
-      setRecentSearches(prev => {
-        const filtered = prev.filter(s => s !== searchQuery);
+      setRecentSearches((prev) => {
+        const filtered = prev.filter((s) => s !== searchQuery);
         return [searchQuery, ...filtered].slice(0, 10);
       });
     } catch (err) {
@@ -77,7 +70,7 @@ const SearchScreen = ({ navigation }) => {
         <Text style={styles.resultTitle}>
           {item.issuer?.displayName || item.issuer?.username || item.name}
         </Text>
-        <Text style={styles.resultSubtitle}>{(item.sharePrice || 0).toLocaleString()}원</Text>
+        <Text style={styles.resultSubtitle}>{(item.sharePrice || 0).toLocaleString()} PO</Text>
       </View>
       <Text style={styles.resultType}>주식</Text>
     </TouchableOpacity>
@@ -89,13 +82,13 @@ const SearchScreen = ({ navigation }) => {
       onPress={() => navigation.navigate('PostDetail', { postId: item.id })}
     >
       <View style={[styles.userAvatar, { backgroundColor: '#FF9800' }]}>
-        <Text style={styles.avatarText}>📝</Text>
+        <ClayEmoji style={styles.avatarText}>📝</ClayEmoji>
       </View>
       <View style={styles.resultInfo}>
-        <Text style={styles.resultTitle} numberOfLines={1}>{item.content}</Text>
-        <Text style={styles.resultSubtitle}>
-          {item.author?.displayName || item.author?.username}
+        <Text style={styles.resultTitle} numberOfLines={1}>
+          {item.content}
         </Text>
+        <Text style={styles.resultSubtitle}>{item.author?.displayName || item.author?.username}</Text>
       </View>
       <Text style={styles.resultType}>게시물</Text>
     </TouchableOpacity>
@@ -104,14 +97,14 @@ const SearchScreen = ({ navigation }) => {
   const getFilteredResults = () => {
     if (activeTab === 'all') {
       return [
-        ...results.users.map(u => ({ ...u, type: 'user' })),
-        ...results.stocks.map(s => ({ ...s, type: 'stock' })),
-        ...results.posts.map(p => ({ ...p, type: 'post' })),
+        ...results.users.map((u) => ({ ...u, type: 'user' })),
+        ...results.stocks.map((s) => ({ ...s, type: 'stock' })),
+        ...results.posts.map((p) => ({ ...p, type: 'post' })),
       ];
     }
-    if (activeTab === 'users') return results.users.map(u => ({ ...u, type: 'user' }));
-    if (activeTab === 'stocks') return results.stocks.map(s => ({ ...s, type: 'stock' }));
-    if (activeTab === 'posts') return results.posts.map(p => ({ ...p, type: 'post' }));
+    if (activeTab === 'users') return results.users.map((u) => ({ ...u, type: 'user' }));
+    if (activeTab === 'stocks') return results.stocks.map((s) => ({ ...s, type: 'stock' }));
+    if (activeTab === 'posts') return results.posts.map((p) => ({ ...p, type: 'post' }));
     return [];
   };
 
@@ -148,7 +141,7 @@ const SearchScreen = ({ navigation }) => {
           accessibilityLabel="검색"
           accessibilityRole="button"
         >
-          <Text style={styles.searchButtonText}>🔍</Text>
+          <ClayEmoji style={styles.searchButtonText}>🔍</ClayEmoji>
         </TouchableOpacity>
       </View>
 
@@ -173,11 +166,7 @@ const SearchScreen = ({ navigation }) => {
           <LoadingState message="검색 중..." />
         </View>
       ) : error ? (
-        <ErrorState
-          title="검색 오류"
-          description={error}
-          onRetry={() => handleSearch()}
-        />
+        <ErrorState title="검색 오류" description={error} onRetry={() => handleSearch()} />
       ) : hasSearched && !hasResults ? (
         <NoResultsState
           searchTerm={query}
@@ -195,7 +184,7 @@ const SearchScreen = ({ navigation }) => {
         />
       ) : (
         <View style={styles.recentContainer}>
-          <Text style={styles.recentTitle}>최근 검색어</Text>
+          {recentSearches.length > 0 && <Text style={styles.recentTitle}>최근 검색어</Text>}
           <View style={styles.recentTags}>
             {recentSearches.map((search, index) => (
               <TouchableOpacity
@@ -203,7 +192,7 @@ const SearchScreen = ({ navigation }) => {
                 style={styles.recentTag}
                 onPress={() => {
                   setQuery(search);
-                  handleSearch();
+                  handleSearch(search);
                 }}
               >
                 <Text style={styles.recentTagText}>{search}</Text>
@@ -211,10 +200,17 @@ const SearchScreen = ({ navigation }) => {
             ))}
           </View>
 
-          <Text style={styles.trendingTitle}>인기 검색어</Text>
+          <Text style={styles.trendingTitle}>추천 검색어</Text>
           <View style={styles.trendingList}>
-            {['1. 크리에이터A', '2. 신규상장', '3. 배당주', '4. 성장주', '5. IPO'].map((item, index) => (
-              <TouchableOpacity key={index} style={styles.trendingItem}>
+            {['크리에이터', '신규상장', '배당주', '성장주', 'IPO'].map((item, index) => (
+              <TouchableOpacity
+                key={index}
+                onPress={() => {
+                  setQuery(item);
+                  handleSearch(item);
+                }}
+                style={styles.trendingItem}
+              >
                 <Text style={styles.trendingText}>{item}</Text>
               </TouchableOpacity>
             ))}

@@ -39,8 +39,9 @@ export default function PreIPODetailScreen({ route, navigation }) {
   const fetchRoundDetail = useCallback(async () => {
     try {
       const response = await preIPOAPI.getRoundDetail(roundId);
-      if (response.data.success) {
-        setRound(response.data.round);
+      const detail=response.data.round??response.data;
+      if (detail?.id===roundId) {
+        setRound(detail);
       }
     } catch (error) {
       console.error('라운드 상세 조회 오류:', error);
@@ -55,8 +56,8 @@ export default function PreIPODetailScreen({ route, navigation }) {
     if (!user) return;
     try {
       const response = await preIPOAPI.checkEligibility(roundId);
-      if (response.data.success) {
-        setEligibility(response.data);
+      if (response.data) {
+        setEligibility({...response.data,isEligible:response.data.eligible??response.data.isEligible});
       }
     } catch (error) {
       console.error('자격 확인 오류:', error);
@@ -68,7 +69,7 @@ export default function PreIPODetailScreen({ route, navigation }) {
     try {
       const response = await walletAPI.getBalance();
       if (response.data) {
-        setUserBalance(response.data.balance || 0);
+        setUserBalance(response.data.availableBalance ?? 0);
       }
     } catch (error) {
       console.error('잔액 조회 오류:', error);
@@ -144,7 +145,7 @@ export default function PreIPODetailScreen({ route, navigation }) {
       vip_only: { text: 'VIP 전용', color: '#9C27B0', icon: '💎' },
       invited_only: { text: '초대 전용', color: '#FF9800', icon: '🎟️' },
     };
-    return badges[type] || { text: type, color: '#666', icon: '📌' };
+    return badges[type] || { text: type, color: '#53647b', icon: '📌' };
   };
 
   const calculateInvestment = () => {
@@ -157,7 +158,7 @@ export default function PreIPODetailScreen({ route, navigation }) {
     let isEarlyBird = false;
     if (round?.earlyBirdBonus > 0 && round?.earlyBirdLimit > round?.currentInvestors) {
       isEarlyBird = true;
-      discount = totalAmount * (round.earlyBirdBonus / 100);
+      discount = totalAmount - shares * Math.floor(pricePerShare * (1 - round.earlyBirdBonus / 100));
     }
 
     return {
@@ -203,10 +204,10 @@ export default function PreIPODetailScreen({ route, navigation }) {
     try {
       const response = await preIPOAPI.invest(roundId, shares, inviteCode || undefined);
 
-      if (response.data.success) {
+      if (response.data.investment) {
         Alert.alert(
           '투자 완료',
-          `${formatNumber(shares)}주 투자가 완료되었습니다.\n${response.data.isEarlyBird ? '🎉 얼리버드 혜택이 적용되었습니다!' : ''}`,
+          `${formatNumber(shares)}주 투자가 완료되었습니다.\n${response.data.summary?.isEarlyBird ? '🎉 얼리버드 혜택이 적용되었습니다!' : ''}`,
           [
             {
               text: '확인',
@@ -321,12 +322,12 @@ export default function PreIPODetailScreen({ route, navigation }) {
           <View style={styles.priceGrid}>
             <View style={styles.priceCard}>
               <Text style={styles.priceLabel}>Pre-IPO 가격</Text>
-              <Text style={styles.priceValue}>{formatNumber(round.pricePerShare)}원</Text>
+              <Text style={styles.priceValue}>{formatNumber(round.pricePerShare)} PO</Text>
             </View>
             {round.expectedIPOPrice && (
               <View style={styles.priceCard}>
                 <Text style={styles.priceLabel}>예상 공모가</Text>
-                <Text style={styles.expectedPrice}>{formatNumber(round.expectedIPOPrice)}원</Text>
+                <Text style={styles.expectedPrice}>{formatNumber(round.expectedIPOPrice)} PO</Text>
                 {round.discountRate && (
                   <Text style={styles.discountBadge}>-{round.discountRate}% 할인</Text>
                 )}
@@ -376,7 +377,7 @@ export default function PreIPODetailScreen({ route, navigation }) {
               <Text style={styles.statLabel}>투자자</Text>
             </View>
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{formatNumber(round.totalRaised)}원</Text>
+              <Text style={styles.statValue}>{formatNumber(round.totalRaised)} PO</Text>
               <Text style={styles.statLabel}>모금액</Text>
             </View>
             <View style={styles.statItem}>
@@ -451,7 +452,7 @@ export default function PreIPODetailScreen({ route, navigation }) {
       <View style={styles.bottomBar}>
         <View style={styles.balanceInfo}>
           <Text style={styles.balanceLabel}>보유 잔액</Text>
-          <Text style={styles.balanceValue}>{formatNumber(userBalance)}원</Text>
+          <Text style={styles.balanceValue}>{formatNumber(userBalance)} PO</Text>
         </View>
         <TouchableOpacity
           style={[styles.investButton, !canInvest() && styles.investButtonDisabled]}
@@ -480,7 +481,7 @@ export default function PreIPODetailScreen({ route, navigation }) {
 
             <View style={styles.modalInfo}>
               <Text style={styles.modalInfoLabel}>주당 가격</Text>
-              <Text style={styles.modalInfoValue}>{formatNumber(round.pricePerShare)}원</Text>
+              <Text style={styles.modalInfoValue}>{formatNumber(round.pricePerShare)} PO</Text>
             </View>
 
             <View style={styles.inputContainer}>
@@ -526,17 +527,17 @@ export default function PreIPODetailScreen({ route, navigation }) {
             <View style={styles.calculation}>
               <View style={styles.calcRow}>
                 <Text style={styles.calcLabel}>투자 금액</Text>
-                <Text style={styles.calcValue}>{formatNumber(investment.totalAmount)}원</Text>
+                <Text style={styles.calcValue}>{formatNumber(investment.totalAmount)} PO</Text>
               </View>
               {investment.isEarlyBird && investment.discount > 0 && (
                 <View style={styles.calcRow}>
                   <Text style={styles.calcLabelDiscount}>얼리버드 할인</Text>
-                  <Text style={styles.calcValueDiscount}>-{formatNumber(investment.discount)}원</Text>
+                  <Text style={styles.calcValueDiscount}>-{formatNumber(investment.discount)} PO</Text>
                 </View>
               )}
               <View style={[styles.calcRow, styles.calcTotal]}>
                 <Text style={styles.calcLabelTotal}>최종 결제 금액</Text>
-                <Text style={styles.calcValueTotal}>{formatNumber(investment.finalAmount)}원</Text>
+                <Text style={styles.calcValueTotal}>{formatNumber(investment.finalAmount)} PO</Text>
               </View>
             </View>
 
@@ -591,7 +592,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   backButton: {
     padding: 4,
@@ -619,7 +620,7 @@ const styles = StyleSheet.create({
     height: 70,
     borderRadius: 35,
     marginRight: 16,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
   },
   issuerInfo: {
     flex: 1,
@@ -692,7 +693,7 @@ const styles = StyleSheet.create({
   priceCard: {
     flex: 1,
     backgroundColor: '#252525',
-    borderRadius: 8,
+    borderRadius: 18,
     padding: 12,
     marginRight: 8,
     alignItems: 'center',
@@ -723,7 +724,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   conditionLabel: {
     fontSize: 14,
@@ -753,7 +754,7 @@ const styles = StyleSheet.create({
   },
   progressBar: {
     height: 10,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     borderRadius: 5,
     overflow: 'hidden',
   },
@@ -766,7 +767,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: '#243248',
   },
   statItem: {
     alignItems: 'center',
@@ -782,7 +783,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   earlyBirdCard: {
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     alignItems: 'center',
   },
@@ -808,7 +809,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   scheduleLabel: {
     fontSize: 14,
@@ -824,7 +825,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#4CAF5020',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 18,
   },
   eligibleIcon: {
     fontSize: 20,
@@ -840,7 +841,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#f4433620',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 18,
   },
   ineligibleIcon: {
     fontSize: 20,
@@ -854,7 +855,7 @@ const styles = StyleSheet.create({
   alreadyInvestedCard: {
     backgroundColor: '#2196F320',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 18,
     marginTop: 8,
   },
   alreadyInvestedText: {
@@ -868,7 +869,7 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: '#1e1e1e',
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: '#243248',
   },
   balanceInfo: {
     flex: 1,
@@ -919,7 +920,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
     marginBottom: 16,
   },
   modalInfoLabel: {
@@ -961,7 +962,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   quickButton: {
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -1018,9 +1019,9 @@ const styles = StyleSheet.create({
   modalButtons: {
     flexDirection: 'row',
   },
-  cancelButton: {
+  cancelButton: { minHeight: 44, justifyContent: 'center',
     flex: 1,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     paddingVertical: 14,
     borderRadius: 8,
     marginRight: 8,
@@ -1030,7 +1031,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#fff',
   },
-  confirmButton: {
+  confirmButton: { minHeight: 44, justifyContent: 'center',
     flex: 2,
     backgroundColor: '#4CAF50',
     paddingVertical: 14,

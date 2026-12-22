@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -18,7 +19,8 @@ const MerchandiseScreen = ({ navigation }) => {
 
   useEffect(() => {
     fetchProducts();
-  }, []);
+    return navigation.addListener('focus', fetchProducts);
+  }, [navigation,]);
 
   const fetchProducts = async () => {
     try {
@@ -38,8 +40,8 @@ const MerchandiseScreen = ({ navigation }) => {
       onPress={() => navigation.navigate('MerchandiseDetail', { productId: item.id })}
     >
       <View style={styles.productImageContainer}>
-        {item.image ? (
-          <Image source={{ uri: item.image }} style={styles.productImage} />
+        {item.imageUrl ? (
+          <Image source={{ uri: item.imageUrl }} style={styles.productImage} />
         ) : (
           <View style={styles.productImagePlaceholder}>
             <Text style={styles.productEmoji}>🛍️</Text>
@@ -50,7 +52,7 @@ const MerchandiseScreen = ({ navigation }) => {
             <Text style={styles.discountText}>-{item.discount}%</Text>
           </View>
         )}
-        {item.stock === 0 && (
+        {item.availableStock === 0 && (
           <View style={styles.soldOutOverlay}>
             <Text style={styles.soldOutText}>품절</Text>
           </View>
@@ -72,7 +74,7 @@ const MerchandiseScreen = ({ navigation }) => {
         </View>
         {item.reviewCount > 0 && (
           <View style={styles.ratingContainer}>
-            <Text style={styles.ratingStar}>⭐</Text>
+            <ClayEmoji style={styles.ratingStar}>⭐</ClayEmoji>
             <Text style={styles.ratingText}>
               {item.rating?.toFixed(1)} ({item.reviewCount})
             </Text>
@@ -120,7 +122,7 @@ const MerchandiseScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#f3f5f8',
   },
   loadingContainer: {
     flex: 1,
@@ -150,7 +152,7 @@ const styles = StyleSheet.create({
     flex: 1,
     margin: 8,
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 18,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -210,13 +212,13 @@ const styles = StyleSheet.create({
   },
   creatorName: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
     marginBottom: 4,
   },
   productName: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#333',
+    color: '#243248',
     marginBottom: 8,
     lineHeight: 20,
   },
@@ -227,13 +229,13 @@ const styles = StyleSheet.create({
   },
   originalPrice: {
     fontSize: 12,
-    color: '#999',
+    color: '#718096',
     textDecorationLine: 'line-through',
   },
   productPrice: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#333',
+    color: '#243248',
   },
   ratingContainer: {
     flexDirection: 'row',
@@ -245,7 +247,7 @@ const styles = StyleSheet.create({
   },
   ratingText: {
     fontSize: 12,
-    color: '#666',
+    color: '#53647b',
     marginLeft: 4,
   },
   emptyContainer: {
@@ -260,7 +262,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
+    color: '#53647b',
   },
 });
 

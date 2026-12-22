@@ -18,4 +18,7 @@ router.get('/:nftId', auth, nftController.getNFT);
 // NFT 전송 (재판매/선물)
 router.post('/:nftId/transfer', auth, nftController.transferNFT);
 
+router.get('/', auth, nftController.market);
+router.post('/:nftId/buy', auth, nftController.trade(true));
+router.post('/:nftId/sell', auth, nftController.trade(false));
 module.exports = router;

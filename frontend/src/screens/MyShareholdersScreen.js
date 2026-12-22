@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -146,7 +147,7 @@ export default function MyShareholdersScreen({ navigation }) {
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>👥</Text>
+            <ClayEmoji style={styles.emptyIcon}>👥</ClayEmoji>
             <Text style={styles.emptyText}>아직 주주가 없습니다</Text>
             <Text style={styles.emptySubtext}>
               다른 사용자들이 내 주식을 구매하면 여기에 표시됩니다
@@ -270,7 +271,7 @@ const styles = StyleSheet.create({
   },
   trustText: {
     color: '#FFFFFF',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   chevron: {

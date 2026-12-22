@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
@@ -24,7 +25,7 @@ const TIER_INFO = {
   VIP: { badge: '👑', color: '#FFD700', name: 'VIP', gradient: ['#FFD700', '#FFA500'] },
   PREMIUM: { badge: '⭐', color: '#C0C0C0', name: '프리미엄', gradient: ['#C0C0C0', '#A9A9A9'] },
   REGULAR: { badge: '🔹', color: '#CD7F32', name: '일반', gradient: ['#CD7F32', '#8B4513'] },
-  NONE: { badge: '', color: '#666666', name: '비주주', gradient: ['#666666', '#444444'] },
+  NONE: { badge: '', color: '#53647b', name: '비주주', gradient: ['#666666', '#444444'] },
 };
 
 export default function ShareholderCommunityScreen({ route, navigation }) {
@@ -371,13 +372,14 @@ export default function ShareholderCommunityScreen({ route, navigation }) {
     );
   };
 
+  const [expanded,setExpanded] = useState(null);
   const renderNotice = ({ item }) => (
-    <TouchableOpacity style={styles.noticeCard}>
+    <TouchableOpacity onPress={()=>setExpanded(expanded===item.id?null:item.id)} style={styles.noticeCard}>
       <View style={styles.noticeHeader}>
         {item.isPinned && <Text style={styles.pinnedIcon}>📌</Text>}
         <Text style={styles.noticeTitle}>{item.title}</Text>
       </View>
-      <Text style={styles.noticeContent} numberOfLines={2}>{item.content}</Text>
+      <Text style={styles.noticeContent} numberOfLines={expanded===item.id?undefined:2}>{item.content}</Text>
       <View style={styles.noticeFooter}>
         <Text style={styles.noticeAuthor}>{item.author?.displayName || item.author?.username}</Text>
         <Text style={styles.noticeDate}>
@@ -580,7 +582,7 @@ export default function ShareholderCommunityScreen({ route, navigation }) {
               }
               ListEmptyComponent={
                 <View style={styles.emptyMessages}>
-                  <Text style={styles.emptyMessagesIcon}>💬</Text>
+                  <ClayEmoji style={styles.emptyMessagesIcon}>💬</ClayEmoji>
                   <Text style={styles.emptyMessagesText}>
                     {activeTab === 'vip' ? 'VIP 채팅방에 첫 메시지를 남겨보세요!' : '첫 메시지를 남겨보세요!'}
                   </Text>
@@ -687,12 +689,12 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   emptyText: {
-    color: '#999',
+    color: '#718096',
     textAlign: 'center',
     marginBottom: 24,
   },
   backButton: {
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
@@ -788,7 +790,7 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: '#1a1a1a',
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   backBtn: {
     padding: 8,
@@ -854,13 +856,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   leaveBtn: {
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8,
   },
   leaveBtnText: {
-    color: '#999',
+    color: '#718096',
   },
   connectionWarning: {
     backgroundColor: '#FFA500',
@@ -868,7 +870,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   connectionWarningText: {
-    color: '#000',
+    color: '#172337',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -876,7 +878,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: '#1a1a1a',
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   tab: {
     flex: 1,
@@ -934,16 +936,16 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   messageShares: {
-    color: '#666',
-    fontSize: 11,
+    color: '#53647b',
+    fontSize: 12,
   },
   messageText: {
     color: '#ddd',
     lineHeight: 20,
   },
   messageTime: {
-    color: '#666',
-    fontSize: 11,
+    color: '#53647b',
+    fontSize: 12,
     marginTop: 4,
   },
   pinnedBadge: {
@@ -1002,7 +1004,7 @@ const styles = StyleSheet.create({
     padding: 12,
     backgroundColor: '#1a1a1a',
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: '#243248',
   },
   messageInput: {
     flex: 1,
@@ -1021,7 +1023,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   sendButtonDisabled: {
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
   },
   sendButtonText: {
     color: '#fff',
@@ -1032,7 +1034,7 @@ const styles = StyleSheet.create({
   },
   noticeCard: {
     backgroundColor: '#1e1e1e',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 16,
     marginBottom: 12,
   },
@@ -1060,11 +1062,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   noticeAuthor: {
-    color: '#666',
+    color: '#53647b',
     fontSize: 12,
   },
   noticeDate: {
-    color: '#666',
+    color: '#53647b',
     fontSize: 12,
   },
   emptyNotices: {
@@ -1086,7 +1088,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#1e1e1e',
-    borderRadius: 12,
+    borderRadius: 18,
     padding: 12,
     marginBottom: 8,
   },
@@ -1116,7 +1118,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   memberStatText: {
-    color: '#666',
-    fontSize: 11,
+    color: '#53647b',
+    fontSize: 12,
   },
 });

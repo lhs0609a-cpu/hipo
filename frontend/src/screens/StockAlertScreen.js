@@ -1,3 +1,4 @@
+import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -200,7 +201,7 @@ export default function StockAlertScreen({ navigation }) {
         {selectedTab === 'alerts' ? (
           alerts.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>🔔</Text>
+              <ClayEmoji style={styles.emptyIcon}>🔔</ClayEmoji>
               <Text style={styles.emptyText}>설정된 알림이 없습니다</Text>
               <TouchableOpacity style={styles.emptyButton} onPress={() => setShowCreateModal(true)}>
                 <Text style={styles.emptyButtonText}>알림 추가하기</Text>
@@ -231,7 +232,7 @@ export default function StockAlertScreen({ navigation }) {
         ) : (
           watchlist.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>⭐</Text>
+              <ClayEmoji style={styles.emptyIcon}>⭐</ClayEmoji>
               <Text style={styles.emptyText}>워치리스트가 비어있습니다</Text>
             </View>
           ) : (
@@ -496,7 +497,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.textSecondary,
   },
-  deleteButton: {
+  deleteButton: { minHeight: 44,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 8,
@@ -572,7 +573,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: 8,
     padding: 12,
-    fontSize: 14,
+    fontSize: 16,
     color: COLORS.text,
   },
   searchResults: {
@@ -616,7 +617,7 @@ const styles = StyleSheet.create({
   typeButtonTextActive: {
     color: '#FFFFFF',
   },
-  createButton: {
+  createButton: { minHeight: 44, justifyContent: 'center',
     backgroundColor: COLORS.primary,
     paddingVertical: 16,
     borderRadius: 8,

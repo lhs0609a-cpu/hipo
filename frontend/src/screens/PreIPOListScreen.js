@@ -41,7 +41,7 @@ export default function PreIPOListScreen({ navigation }) {
         limit: 20,
       });
 
-      if (response.data.success) {
+      if (Array.isArray(response.data.rounds)) {
         const newRounds = response.data.rounds || [];
         if (isRefresh || currentPage === 1) {
           setRounds(newRounds);
@@ -110,7 +110,7 @@ export default function PreIPOListScreen({ navigation }) {
       vip_only: { text: 'VIP 전용', color: '#9C27B0' },
       invited_only: { text: '초대 전용', color: '#FF9800' },
     };
-    return badges[type] || { text: type, color: '#666' };
+    return badges[type] || { text: type, color: '#53647b' };
   };
 
   const renderRoundCard = ({ item: round }) => {
@@ -152,12 +152,12 @@ export default function PreIPOListScreen({ navigation }) {
         <View style={styles.priceSection}>
           <View style={styles.priceItem}>
             <Text style={styles.priceLabel}>Pre-IPO 가격</Text>
-            <Text style={styles.priceValue}>{formatNumber(round.pricePerShare)}원</Text>
+            <Text style={styles.priceValue}>{formatNumber(round.pricePerShare)} PO</Text>
           </View>
           {round.expectedIPOPrice && (
             <View style={styles.priceItem}>
               <Text style={styles.priceLabel}>예상 공모가</Text>
-              <Text style={styles.expectedPrice}>{formatNumber(round.expectedIPOPrice)}원</Text>
+              <Text style={styles.expectedPrice}>{formatNumber(round.expectedIPOPrice)} PO</Text>
             </View>
           )}
           {round.discountRate && (
@@ -194,7 +194,7 @@ export default function PreIPOListScreen({ navigation }) {
           </View>
           <View style={styles.footerItem}>
             <Text style={styles.footerLabel}>모금액</Text>
-            <Text style={styles.footerValue}>{formatNumber(round.totalRaised)}원</Text>
+            <Text style={styles.footerValue}>{formatNumber(round.totalRaised)} PO</Text>
           </View>
           <View style={styles.footerItem}>
             <Text style={styles.footerLabel}>기간</Text>
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    borderBottomColor: '#243248',
   },
   backButton: {
     padding: 4,
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
   myInvestButton: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     borderRadius: 16,
   },
   myInvestButtonText: {
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     marginRight: 12,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
   },
   issuerName: {
     fontSize: 16,
@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: '#243248',
   },
   priceItem: {
     alignItems: 'center',
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   },
   progressBar: {
     height: 8,
-    backgroundColor: '#333',
+    backgroundColor: '#243248',
     borderRadius: 4,
     overflow: 'hidden',
   },
@@ -509,14 +509,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: '#243248',
   },
   footerItem: {
     marginRight: 16,
   },
   footerLabel: {
-    fontSize: 11,
-    color: '#666',
+    fontSize: 12,
+    color: '#53647b',
   },
   footerValue: {
     fontSize: 13,
@@ -545,7 +545,7 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 12,
   },
   earlyBirdText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: 'bold',
     color: '#fff',
   },

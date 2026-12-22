@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
 import { userAPI } from '../services/api';
 
@@ -51,9 +51,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F7F8FA' },
   header: { padding: 18, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#E5E8EB' },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 18, fontWeight: '800', color: '#191F28' }, spacer: { width: 24 },
-  content: { padding: 20, paddingBottom: 40 }, avatar: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#3182F6', alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginVertical: 18 },
+  content: { padding: 20, paddingBottom: 40 }, avatar: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#2767ec', alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginVertical: 18 },
   avatarText: { color: '#FFFFFF', fontSize: 34, fontWeight: '900' }, label: { fontSize: 14, color: '#4E5968', fontWeight: '700', marginBottom: 8, marginTop: 10 },
   input: { minHeight: 50, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D1D6DB', borderRadius: 13, paddingHorizontal: 14, fontSize: 16, color: '#191F28' },
-  multiline: { minHeight: 112, paddingTop: 14, textAlignVertical: 'top' }, button: { minHeight: 54, borderRadius: 14, backgroundColor: '#3182F6', alignItems: 'center', justifyContent: 'center', marginTop: 28 },
+  multiline: { minHeight: 112, paddingTop: 14, textAlignVertical: 'top' }, button: { minHeight: 54, borderRadius: 14, backgroundColor: '#2767ec', alignItems: 'center', justifyContent: 'center', marginTop: 28 },
   buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' }, disabled: { opacity: 0.55 },
 });
