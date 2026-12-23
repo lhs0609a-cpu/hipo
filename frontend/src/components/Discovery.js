@@ -119,8 +119,8 @@ export function DiscoveryHub({ initial, open, login, authenticated, register }) 
               <View style={s.card}>
                 <Text style={s.title}>기여 보상 안내</Text>
                 <Text style={s.small}>
-                  최초 발견 최대 3주 · 후속 기여는 인물당 총 10주 한도예요. 비어 있던 항목을 처음 채우거나
-                  새로운 사건을 제안하면 운영자 검수 후 1주를 받을 수 있어요.
+                  최초 발견자에게는 발견 기록이 남아요. 계약 확인을 마친 인물만 후속 기여 보상이 있어요. 비어
+                  있던 항목을 처음 채우거나 새로운 사건을 제안하면 운영자 검수 후 1주를 받을 수 있어요.
                 </Text>
                 <Text style={s.small}>
                   남은 발행량 안에서만 배정하며 후속 보상은 인물별 24시간에 한 번이에요. 승인 7일 후 내
@@ -285,9 +285,7 @@ export function Growth({ open, detail, profile, edit, login, submit, busy }) {
       <View style={s.card}>
         <Text style={s.title}>문서 완성도 {data.percent}%</Text>
         {bar(data.percent)}
-        <Text style={s.small}>
-          기여자 {data.contributors}명 · 후속 보상 한도 잔여 {data.slots}주
-        </Text>
+        <Text style={s.small}>기여자 {data.contributors}명</Text>
         {!!data.missing.length && (
           <Text style={s.small}>비어 있는 항목　{data.missing.map((k) => sections[k]).join(' · ')}</Text>
         )}

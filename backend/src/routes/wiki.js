@@ -7,6 +7,8 @@ const newest = [
   ['createdAt', 'DESC'],
   ['id', 'DESC'],
 ];
+const fans = require('../services/personFans');
+const exchange = require('../services/personExchange');
 const approved = { kind: 'edit', state: 'approved' };
 const uuid = (s) => typeof s === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s);
 const day = () => new Date(Date.now() + 32400000).toISOString().slice(0, 10);
@@ -68,6 +70,12 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
     const policy = await Entry.findOne({ where: { uniqueKey: 'page:' + params.id, kind: 'policy' } });
     return { slug: policy?.slug || null };
   });
+  write('fans', async ({ params: { slug }, user, body }, opt) => {
+    const s = await state(slug, opt);
+    const page = s.pageId ? await Page.findOne({ where: { id: s.pageId, state: 'active' }, ...opt }) : null;
+    check(!s.pageId || page, '참여가 일시 중단된 인물입니다.', 409);
+    return fans.set(page, slug, user, body, opt, check);
+  });
   get(':slug', async ({ params: { slug }, user, query }) => {
     const s = await state(slug),
       admin = user?.role === 'admin';
@@ -90,7 +98,11 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
             limit: 100,
           }),
       Entry.findAll({ where: { slug, kind: 'talk', state: 'visible' }, order: newest, limit: 80 }),
-      s.pageId && Page.findOne({ where: { id: s.pageId, state: 'active' }, attributes: ['id', 'name'] }),
+      s.pageId &&
+        Page.findOne({
+          where: { id: s.pageId, state: 'active' },
+          attributes: ['id', 'name', 'ownerId', 'info', 'state'],
+        }),
     ]);
     const ids = [...new Set([...edits, ...queue, ...comments].map((e) => e.authorId))];
     const authors = new Map(
@@ -117,6 +129,9 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
       admin,
       member: !!user,
       pageId: page?.id || null,
+      verified: !!page?.ownerId,
+      marketOpen: !!page && exchange.authorized(page),
+      fans: await fans.stats(page, slug, user?.id),
       ranking,
       history: edits.map((e) => ({
         ...by(e),

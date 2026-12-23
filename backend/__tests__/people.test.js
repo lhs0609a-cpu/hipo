@@ -50,12 +50,21 @@ const profile = () => ({
 });
 const approve = (r, challenge) =>
   send(admin, '/moderate/' + r.id, { action: 'approve', note: '공식 채널 대조', challenge });
-async function publish() {
+async function licensed(id, owner) {
+  const page = await PersonPage.findByPk(id);
+  if (!owner)
+    owner = await User.create({ username: 'owner' + seq, email: key() + '@example.test', password: 'test' });
+  await page.update({ ownerId: owner.id, info: { ...page.info, marketAccess: true } });
+  const m = await engine.market(page, {});
+  await m.update({ opensAt: new Date(Date.now() + engine.day) });
+}
+async function publish(open = false) {
   const data = profile();
   await send(a, '', data).expect(200);
   const page = await PersonPage.findOne({ where: { handle: data.handle } });
   const r = await PersonReview.findOne({ where: { pageId: page.id } });
   await approve(r).expect(200);
+  if (open) await licensed(page.id);
   return page.id;
 }
 const issue = (id, u, quantity) =>
@@ -101,71 +110,133 @@ test('public directory hides pending edits and private challenges, rejects inval
   expect(body.history).toHaveLength(2);
   expect(body.page.bio).toBe('수정');
 });
-test('initial sale, partial resale, seller profit, release on claim, post-verification fees and conservation', async () => {
+test('identity, independent agreement review, fan alerts, revocation and reservation refunds', async () => {
   const id = await publish(),
     url = '/' + id;
+  const balance = (await a.reload()).poBalance;
+  const signup = { kind: 'interest', enabled: true };
+  await send(a, url + '/fans', signup).expect(200);
+  await send(a, url + '/fans', signup).expect(200);
+  await send(a, url + '/fans', { ...signup, kind: 'invite' }).expect(200);
+  expect((await detail(a, id)).body.fans).toMatchObject({ interests: 1, requests: 1, early: true });
+  await issue(id, a, 2).expect(403);
+  await send(a, url + '/offer', {}).expect(403);
+  await send(c, url + '/review', { kind: 'claim' }).expect(200);
+  const claim = await PersonReview.findOne({ where: { pageId: id, kind: 'claim' } });
+  await approve(claim, 'wrong').expect(409);
+  await approve(claim, claim.data.challenge).expect(200);
+  await approve(claim, claim.data.challenge).expect(409);
+  await issue(id, a, 2).expect(403);
+  await send(c, url + '/settings', {}).expect(403);
+  await send(c, url + '/stories', {}).expect(403);
+  expect((await detail(a, id)).body.phase).toBe('wiki');
+  const agreement = {
+    kind: 'license',
+    identityUse: true,
+    simulation: true,
+    terms: 'virtual-v1',
+    reference: 'test-1234',
+  };
+  await send(a, url + '/review', agreement).expect(403);
+  await send(c, url + '/review', { ...agreement, simulation: false }).expect(400);
+  await send(c, url + '/review', agreement).expect(200);
+  const r = await PersonReview.findOne({ where: { pageId: id, kind: 'license' } });
+  const accept = { action: 'approve', note: '확인', reference: agreement.reference, checked: true };
+  await send(admin, '/moderate/' + r.id, { ...accept, reference: 'wrong' }).expect(403);
+  await send(admin, '/moderate/' + r.id, accept).expect(200);
+  expect((await detail(a, id)).body.phase).toBe('opening');
+  expect(JSON.stringify((await detail(a, id)).body)).not.toContain(agreement.reference);
+  expect(
+    await require('../src/models').Notification.count({
+      where: { relatedId: id, userId: a.id, title: '가상 작가 공식 참여' },
+    }),
+  ).toBe(1);
+  await issue(id, a, 2).expect(200);
+  await closeBatch(id);
+  expect((await detail(a, id)).body.phase).toBe('live');
+  await send(a, url + '/offer', { key: key(), quantity: 1, price: 150 }).expect(200);
+  await send(b, url + '/buy', { key: key(), kind: 'buy', price: 80, quantity: 1 }).expect(200);
+  const held = (await b.reload()).poBalance;
+  await send(b, url + '/revoke', {}).expect(403);
+  await send(c, url + '/revoke', {}).expect(200);
+  expect((await b.reload()).poBalance).toBe(held + 80);
+  expect((await a.reload()).poBalance).toBe(balance - 200);
+  expect((await detail(a, id)).body.position).toMatchObject({ shares: 2, reserved: 0 });
+  await issue(id, a, 1).expect(403);
+  await send(admin, url + '/state', { state: 'active' }).expect(200);
+  await issue(id, b, 1).expect(403);
+  await closeBatch(id);
+  expect(await PersonEntry.count({ where: { pageId: id, kind: 'buy' } })).toBe(0);
+});
+test('legacy open bids refund once when consent is missing, without creating trades', async () => {
+  const id = await publish(true);
+  const before = (await b.reload()).poBalance;
+  await issue(id, b, 1).expect(200);
+  expect((await b.reload()).poBalance).toBe(before - 100);
+  const page = await PersonPage.findByPk(id);
+  await page.update({ info: { ...page.info, marketAccess: false } });
+  await engine.releaseLegacyOrders();
+  await engine.releaseLegacyOrders();
+  expect((await b.reload()).poBalance).toBe(before);
+  const entries = await PersonEntry.findAll({ where: { pageId: id } });
+  expect(entries.map((r) => r.kind)).toEqual(['bid']);
+  expect((await PersonBid.findOne({ where: { pageId: id } })).state).toBe('cancelled');
+});
+test('contracted initial sale and partial resale conserve PO including creator pool and fees', async () => {
+  const id = await publish(true),
+    url = '/' + id;
+  const page = await PersonPage.findByPk(id);
+  const creator = await User.findByPk(page.ownerId);
+  const total = async () =>
+    (await a.reload()).poBalance + (await b.reload()).poBalance + (await creator.reload()).poBalance;
+  const initial = await total();
   await issue(id, a, 10).expect(200);
   await closeBatch(id);
-  await send(a, url + '/offer', { key: key(), quantity: 5, price: 150 }).expect(200);
-  await send(a, url + '/offer', { key: key(), quantity: 6, price: 150 }).expect(400);
+  await send(a, url + '/offer', { key: key(), price: 150, quantity: 5 }).expect(200);
+  await send(a, url + '/offer', { key: key(), price: 150, quantity: 6 }).expect(400);
   const offer = await PersonOffer.findOne({ where: { pageId: id } });
   const buy = { key: key(), kind: 'buy', quantity: 2, price: 150, offerId: offer.id };
   await send(a, url + '/buy', buy).expect(409);
-  await send(b, url + '/buy', { ...buy, price: 101 }).expect(409);
   await send(b, url + '/buy', buy).expect(409);
   buy.acknowledgedPrice = 100;
-  const result = await send(b, url + '/buy', buy).expect(200);
-  expect(result.body.remaining).toBe(2);
-  expect((await PersonPage.findByPk(id)).price).toBe(100);
-  await closeBatch(id);
+  await send(b, url + '/buy', buy).expect(200);
+  await send(b, url + '/buy', buy).expect(409);
   expect((await PersonEntry.findOne({ where: { pageId: id, kind: 'buy' } })).toJSON()).toMatchObject({
     gross: 300,
     royalty: 3,
     platform: 3,
     proceeds: 294,
   });
-  await send(b, url + '/buy', buy).expect(409);
-  const pos = await PersonPosition.findOne({ where: { userId: a.id, pageId: id } });
-  expect(pos.toJSON()).toMatchObject({ shares: 8, reserved: 3, cost: 800, realized: 94 });
-  const page = await PersonPage.findByPk(id);
-  expect(page.escrow).toBe(993);
-  await send(c, url + '/review', { kind: 'claim' }).expect(200);
-  const claim = await PersonReview.findOne({ where: { pageId: id, kind: 'claim' } });
-  const anon = await request(app).get('/people' + url);
-  expect(JSON.stringify(anon.body)).not.toContain(claim.data.challenge);
-  await approve(claim, 'wrong').expect(409);
-  await approve(claim, claim.data.challenge).expect(200);
-  await approve(claim, claim.data.challenge).expect(409);
-  expect((await c.reload()).poBalance).toBe(10993);
-  expect((await PersonOffer.findByPk(offer.id)).state).toBe('cancelled');
-  await send(a, url + '/offer', { key: key(), quantity: 5, price: 150 }).expect(200);
-  const second = await PersonOffer.findOne({ where: { pageId: id, state: 'open' } });
-  await send(b, url + '/buy', { ...buy, offerId: second.id, key: key() }).expect(200);
-  expect((await c.reload()).poBalance).toBe(10993);
-  await closeBatch(id);
-  expect((await detail(a, id)).body.phase).toBe('live');
-  expect((await c.reload()).poBalance).toBe(10996);
-  await send(a, url + '/cancel', { offerId: second.id }).expect(200);
-  expect((await pos.reload()).reserved).toBe(0);
-  expect((await page.reload()).escrow).toBe(0);
-  expect((await a.reload()).poBalance + (await b.reload()).poBalance + c.poBalance + page.platform).toBe(
-    30000,
-  );
-  expect(await PersonEntry.count({ where: { pageId: id, kind: 'claim' } })).toBe(1);
-  expect(await CoinTransaction.sum('amount')).toBe(-page.platform);
+  expect((await detail(a, id)).body.position).toMatchObject({
+    shares: 8,
+    reserved: 3,
+    cost: 800,
+    realized: 94,
+  });
+  await send(a, url + '/cancel', { offerId: offer.id }).expect(200);
+  expect((await detail(a, id)).body.position.reserved).toBe(0);
+  await page.reload();
+  expect(page.escrow).toBe(0);
+  expect((await total()) + page.platform + (await PersonMarket.findByPk(id)).pool).toBe(initial);
 });
 test('reservation accounting, concurrent sellout, moderation and real-money isolation', async () => {
-  const id = await publish();
+  const id = await publish(true);
+  const b = await User.create({
+    username: 'buyer' + seq,
+    email: key() + '@example.test',
+    password: 'test',
+    poBalance: 10000,
+  });
   const stock = await Stock.create({ userId: d.id });
   const order = await StockOrder.create({
     targetUserId: d.id,
     userId: b.id,
     stockId: stock.id,
     orderType: 'BUY',
-    quantity: 93,
+    quantity: 99,
     pricePerShare: 100,
     limitPrice: 100,
-    totalAmount: 9300,
+    totalAmount: 9900,
     engineVersion: 2,
     status: 'PENDING',
     orderMode: 'limit',
@@ -194,13 +265,13 @@ test('official page ownership is exclusive and admin review never reveals the pr
   expect(JSON.stringify(adminList.body)).not.toContain(claims[0].data.challenge);
   await approve(claims[0], claims[0].data.challenge).expect(200);
   await approve(claims[1], claims[1].data.challenge).expect(409);
-  await issue(id, { id: claims[0].authorId }, 1).expect(400);
+  await issue(id, { id: claims[0].authorId }, 1).expect(403);
   const other = await publish();
   await send({ id: claims[0].authorId }, '/' + other + '/review', { kind: 'claim' }).expect(409);
 });
 
-test('moderated takedown blocks trades and preserves the option to cancel a listing', async () => {
-  const id = await publish();
+test('moderated takedown blocks trades and automatically cancels outstanding listings', async () => {
+  const id = await publish(true);
   await issue(id, a, 2).expect(200);
   await closeBatch(id);
   await send(a, '/' + id + '/offer', { key: key(), quantity: 2, price: 95 }).expect(200);
@@ -213,22 +284,25 @@ test('moderated takedown blocks trades and preserves the option to cancel a list
     .expect(404);
   const portfolio = await request(app).get('/people/portfolio').set('Authorization', tok(a)).expect(200);
   const offer = portfolio.body.offers.find((x) => x.pageId === id);
+  expect(offer).toBeUndefined();
   await send(b, '/' + id + '/buy', {
     key: key(),
     kind: 'buy',
     quantity: 1,
     price: 95,
-    offerId: offer.id,
+    offerId: 'cancelled',
   }).expect(404);
-  await send(a, '/' + id + '/cancel', { offerId: offer.id }).expect(200);
+  expect(await PersonOffer.count({ where: { pageId: id, state: 'open' } })).toBe(0);
   expect((await PersonPosition.findOne({ where: { pageId: id, userId: a.id } })).reserved).toBe(0);
 });
 test('book crosses only on schedule, modification rolls back, and live execution returns improved price', async () => {
   const id = await publish(),
     url = '/' + id;
+  await licensed(id);
   await issue(id, a, 6).expect(200);
   expect((await detail(a, id)).body.position).toBeNull();
   await closeBatch(id);
+  await PersonMarket.update({ opensAt: new Date(Date.now() + engine.day) }, { where: { pageId: id } });
   const offer = (qty, price) => send(a, url + '/offer', { key: key(), quantity: qty, price });
   const bid = (price, replace) =>
     send(b, url + '/buy', { kind: 'buy', quantity: 3, price, key: key(), replace });
@@ -260,11 +334,10 @@ test('book crosses only on schedule, modification rolls back, and live execution
 test('studio enforces holder access, file revocation on sale, exact pool payout and live matching', async () => {
   const id = await publish(),
     url = '/' + id;
+  await licensed(id, d);
+  await send(d, url + '/settings', { cycle: 'manual', perks: [] }).expect(200);
   await issue(id, a, 4).expect(200);
   await closeBatch(id);
-  await send(d, url + '/review', { kind: 'claim' }).expect(200);
-  const claim = await PersonReview.findOne({ where: { pageId: id, kind: 'claim' } });
-  await approve(claim, claim.data.challenge).expect(200);
   await send(a, url + '/follow', {}).expect(200);
   await closeBatch(id);
   const story = { title: '팬 전용', body: 'private-message', minimum: 4 };
@@ -290,6 +363,9 @@ test('studio enforces holder access, file revocation on sale, exact pool payout 
   await PersonMarket.update({ rate: 100, carry: 99 }, { where: { pageId: id } });
   expect((await get(d, url + '/studio')).body.rate).toBe(30);
   await send(d, url + '/settings', { cycle: 'manual', perks: [] }).expect(200);
+  const firstPool = (await PersonMarket.findByPk(id)).pool;
+  expect(firstPool).toBe(118);
+  await send(d, url + '/settings', { pay: true }).expect(200);
   const previous = (await d.reload()).poBalance;
   const before = (await b.reload()).poBalance;
   await send(a, url + '/offer', { price: 80, quantity: 2, key: key() }).expect(200);
@@ -311,7 +387,7 @@ test('studio enforces holder access, file revocation on sale, exact pool payout 
   await send(d, url + '/settings', { pay: true }).expect(200);
   expect((await d.reload()).poBalance).toBe(0);
   await send(d, url + '/settings', { pay: true }).expect(400);
-  expect(await PersonEntry.sum('gross', { where: { pageId: id, kind: 'reward' } })).toBe(30);
+  expect(await PersonEntry.sum('gross', { where: { pageId: id, kind: 'reward' } })).toBe(firstPool + 30);
   expect((await PersonMarket.findByPk(id)).pool).toBe(0);
 });
 test('weighted distribution uses held time, closes on schedule and does not repeat', async () => {
@@ -319,7 +395,7 @@ test('weighted distribution uses held time, closes on schedule and does not repe
     now = Date.now(),
     start = now - 100000;
   const page = await PersonPage.findByPk(id);
-  await page.update({ ownerId: admin.id });
+  await page.update({ ownerId: admin.id, info: { ...page.info, marketAccess: true } });
   const m = await PersonMarket.create({
     pageId: id,
     cycle: 'quarter',
@@ -351,7 +427,7 @@ test('weighted distribution uses held time, closes on schedule and does not repe
 test('eligibility for polls, duplicates, follows and owner deletion', async () => {
   const owner = await User.create({ username: 'creator2', email: 'creator2@example.com', password: 'test' });
   const page = await PersonPage.findByPk(await publish());
-  await page.update({ ownerId: owner.id });
+  await page.update({ ownerId: owner.id, info: { ...page.info, marketAccess: true } });
   const url = '/' + page.id;
   const poll = await send(owner, url + '/stories', {
     kind: 'poll',
@@ -401,30 +477,23 @@ test('discovery credits reserve unissued supply, mature once and never move the 
         .expect(200)
     ).body;
   expect((await get()).founder.id).toBe(a.id);
-  expect((await detail(a, id)).body.page.remaining).toBe(97);
-  const claim = (u) => send(u, path + '/contribution', { reviewId: registration.id });
-  await claim(a).expect(409);
-  await claim(b).expect(409);
-  const grant = (await registration.reload()).data.grant;
-  await registration.update({
-    data: { ...registration.data, grant: { ...grant, unlockAt: new Date(0).toISOString() } },
+  expect((await detail(a, id)).body.page.remaining).toBe(100);
+  expect((await registration.reload()).data.grant).toBeUndefined();
+  await send(a, path + '/contribution', { reviewId: registration.id }).expect(403);
+  await licensed(id);
+  const partner = await PersonPage.create({
+    handle: profile().handle,
+    name: '작곡가 하람',
+    info: { name: '작곡가 하람' },
+    state: 'active',
   });
-  const attempts = await Promise.all([claim(a), claim(a)]);
-  expect(attempts.map((x) => x.status).sort()).toEqual([200, 409]);
-  const snapshot = (await detail(a, id)).body;
-  expect(snapshot.position.shares).toBe(3);
-  expect(snapshot.page.remaining).toBe(97);
-  expect(snapshot.trades).toEqual([]);
-  expect(snapshot.page.price).toBe(100);
-  expect((await engine.holdings(page, {}, Date.now() - 60000, Date.now() + 10)).get(a.id).shares).toBe(3);
-  const partner = await PersonPage.create({ handle:profile().handle, name:'작곡가 하람', info:{name:'작곡가 하람'},state:'active' });
-  await send(b, path + '/review', { ...data,kind:'edit',version:1 }).expect(409);
-  const edit = { ...data, kind: 'edit', works: '첫 작품', related:'협업 · 작곡가 하람', version: 1 };
+  await send(b, path + '/review', { ...data, kind: 'edit', version: 1 }).expect(409);
+  const edit = { ...data, kind: 'edit', works: '첫 작품', related: '협업 · 작곡가 하람', version: 1 };
   await send(b, path + '/review', edit).expect(200);
   await reward(await PersonReview.findOne({ where: { pageId: id, kind: 'edit' } })).expect(200);
   expect((await get()).percent).toBe(60);
   expect((await get()).related[0].id).toBe(partner.id);
-  await partner.update({state:'paused'});
+  await partner.update({ state: 'paused' });
   expect((await get()).related).toEqual([]);
   expect((await get()).slots).toBe(9);
   const event = {
@@ -445,7 +514,15 @@ test('discovery credits reserve unissued supply, mature once and never move the 
   await reward(await findPending()).expect(409);
   const hub = async () =>
     (await request(app).get('/people/discovery').set('Authorization', tok(a)).expect(200)).body;
-  expect((await hub()).credits.find((x) => x.id === registration.id).claimed).toBe(true);
+  const credit = await PersonReview.findOne({ where: { pageId: id, kind: 'edit', state: 'approved' } });
+  const collect = () => send(b, path + '/contribution', { reviewId: credit.id });
+  await collect().expect(409);
+  await credit.update({
+    data: { ...credit.data, grant: { ...credit.data.grant, unlockAt: new Date(0).toISOString() } },
+  });
+  expect((await Promise.all([collect(), collect()])).map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await detail(b, id)).body.position.shares).toBe(1);
+  expect((await detail(b, id)).body.trades).toEqual([]);
   await send(admin, path + '/state', { state: 'paused' }).expect(200);
   await request(app)
     .get('/people' + path + '/growth')
@@ -453,7 +530,7 @@ test('discovery credits reserve unissued supply, mature once and never move the 
   expect((await hub()).records.some((x) => x.id === id)).toBe(false);
 });
 test('pending initial buys have priority over contribution grants', async () => {
-  const id = await publish();
+  const id = await publish(true);
   const extra = await User.create({
     username: 'extra' + key(),
     email: key() + '@example.test',

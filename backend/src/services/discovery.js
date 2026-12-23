@@ -56,7 +56,8 @@ async function moderate(page, r, withReward, opt, check) {
       409,
     );
   }
-  if (!withReward || !types.includes(r.kind) || page.ownerId === r.authorId) return null;
+  if (!exchange.authorized(page) || !withReward || !types.includes(r.kind) || page.ownerId === r.authorId)
+    return null;
   const founder = r.kind === 'new';
   const granted = previous.filter((x) => x.data.grant);
   const used = granted.filter((x) => x.kind !== 'new').reduce((n, x) => n + x.data.grant.quantity, 0);
@@ -83,6 +84,7 @@ async function moderate(page, r, withReward, opt, check) {
   return { quantity, unlockAt: new Date(Date.now() + 7 * day).toISOString() };
 }
 async function claim(page, user, reviewId, opt, check) {
+  exchange.requireAccess(page);
   const row = await Review.findOne({
     where: { ...publicWhere, id: reviewId, pageId: page.id, authorId: user.id },
     ...opt,

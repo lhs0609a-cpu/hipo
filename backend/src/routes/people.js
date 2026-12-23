@@ -1,3 +1,4 @@
+const fans = require('../services/personFans');
 const discovery = require('../services/discovery');
 const ex = require('../services/personExchange');
 const { PersonMarket: Market, PersonBid: Bid } = require('../models');
@@ -94,6 +95,7 @@ function summary(p, m) {
     handle: p.handle,
     version: p.version,
     verified: !!p.ownerId,
+    marketAccess: ex.authorized(p),
     price: p.price,
     remaining: (m?.cap ?? limit) - p.issued,
     escrow: p.escrow,
@@ -147,7 +149,12 @@ router.get(
       paused: paused.map(summary),
       pending: pending.map((r) => ({
         ...r.toJSON(),
-        data: r.kind === 'claim' ? {} : r.data,
+        data:
+          r.kind === 'claim'
+            ? {}
+            : r.kind === 'license'
+              ? { acceptedAt: r.data.acceptedAt, terms: r.data.terms }
+              : r.data,
         page: summary(byId.get(r.pageId)),
       })),
       platform: (await Page.sum('platform')) || 0,
@@ -256,7 +263,8 @@ router.get(
     });
     return {
       phase,
-      nextAt: m?.nextAt || (phase === 'pre' ? ex.nextBatch() : null),
+      nextAt: ex.authorized(page) ? m?.nextAt : null,
+      fans: await fans.stats(page, null, userId),
       serverTime: snapshot,
       chart: tradesForChart.reverse(),
       estimate: ex.indicative({ bids, asks: offers }, page.price),
@@ -292,14 +300,42 @@ post('/', async ({ user, body }, opt) => {
   await Review.create({ pageId: page.id, authorId: user.id, kind: 'new', data: info }, opt);
   return { message: '인물 등록을 신청했어요. 운영자 승인 후 공개됩니다.' };
 });
+post('/:id/fans', async ({ user, params, body }, opt) =>
+  fans.set(await pageFor(params.id, opt), null, user, body, opt, check),
+);
+post('/:id/revoke', async ({ user, params }, opt) => {
+  const page = await pageFor(params.id, opt, false);
+  check(user.id === page.ownerId || user.role === 'admin', '권한이 없습니다.', 403);
+  const where = { pageId: page.id, kind: 'license', state: ['pending', 'approved'] };
+  const [count] = await Review.update({ state: 'withdrawn', note: '마켓 이용 철회' }, { where, ...opt });
+  check(count, '철회할 계약이나 신청이 없어요.', 409);
+  await page.update({ info: { ...page.info, marketAccess: false } }, opt);
+  await ex.advance(page, await ex.market(page, opt), opt);
+  return { message: '모의 마켓을 닫고 미체결 주문을 반환했어요.' };
+});
 post('/:id/review', async ({ user, body, params }, opt) => {
   const page = await pageFor(params.id, opt);
   const kind = body.kind;
-  check(['edit', 'claim', 'report', 'event'].includes(kind), '신청 종류를 확인하세요.');
+  check(['edit', 'claim', 'report', 'event', 'license'].includes(kind), '신청 종류를 확인하세요.');
   const where = { pageId: page.id, authorId: user.id, kind, state: 'pending' };
   check(!(await Review.findOne({ where, ...opt })), '이미 심사 중입니다.', 409);
   let data;
-  if (kind === 'claim') {
+  if (kind === 'license') {
+    check(page.ownerId === user.id && !ex.authorized(page), '인증된 본인만 신청할 수 있습니다.', 403);
+    check(
+      body.terms === 'virtual-v1' && body.identityUse === true && body.simulation === true,
+      '성명·초상 이용과 모의 마켓 운영 동의가 필요합니다.',
+    );
+    const reference = clean(body.reference, 80);
+    check(/^[A-Za-z0-9_-]{6,80}$/.test(reference), '계약 관리번호를 확인하세요.');
+    data = {
+      reference,
+      terms: body.terms,
+      identityUse: true,
+      simulation: true,
+      acceptedAt: new Date().toISOString(),
+    };
+  } else if (kind === 'claim') {
     check(
       !page.ownerId && !(await Page.findOne({ where: { ownerId: user.id }, ...opt })),
       '이미 인증이 완료된 인물 또는 계정입니다.',
@@ -346,8 +382,16 @@ post(
       check(page.state === 'active', '거래가 중단된 페이지입니다.', 409);
       if (r.kind === 'edit') {
         check(page.version === r.version, '다른 편집이 반영됐습니다. 반려 후 재신청하세요.', 409);
-        await page.update({ info: r.data, name: r.data.name, version: page.version + 1 }, opt);
+        await page.update(
+          {
+            info: { ...r.data, marketAccess: ex.authorized(page) },
+            name: r.data.name,
+            version: page.version + 1,
+          },
+          opt,
+        );
       } else if (r.kind === 'expand') {
+        ex.requireAccess(page);
         const m = await ex.market(page, opt);
         const n = await Position.count({ where: { pageId: page.id, shares: { [Op.gt]: 0 } }, ...opt });
         check(
@@ -362,6 +406,7 @@ post(
         await m.update({ cap: r.data.cap, expandedAt: new Date() }, opt);
       } else if (r.kind === 'report') {
         await page.update({ state: 'paused' }, opt);
+        await ex.clear(page, opt);
       } else if (r.kind === 'claim') {
         check(
           !page.ownerId && body.challenge === r.data.challenge && page.version === r.version,
@@ -373,7 +418,27 @@ post(
           '이미 다른 인물에 연결된 계정입니다.',
           409,
         );
-        await ex.advance(page, await ex.market(page, opt), opt);
+        await ex.clear(page, opt);
+        await page.update({ ownerId: r.authorId, info: { ...page.info, marketAccess: false } }, opt);
+        await Review.update(
+          { state: 'rejected', reviewerId: user.id, note: '다른 계정 인증 완료' },
+          { where: { pageId: page.id, kind: 'claim', state: 'pending', id: { [Op.ne]: r.id } }, ...opt },
+        );
+      } else if (r.kind === 'license') {
+        check(
+          page.ownerId === r.authorId && !ex.authorized(page) && page.version === r.version,
+          '인증 또는 문서 상태가 바뀌었습니다. 재신청이 필요합니다.',
+          409,
+        );
+        check(
+          body.checked === true &&
+            body.reference === r.data.reference &&
+            r.data.terms === 'virtual-v1' &&
+            r.data.identityUse &&
+            r.data.simulation,
+          '별도 체결한 계약서와 이용 범위를 확인하세요.',
+          403,
+        );
         if (page.escrow) {
           const entry = await Entry.create(
             {
@@ -393,12 +458,20 @@ post(
         const m = await ex.market(page, opt);
         await ex.clear(page, opt);
         const opensAt = new Date(Date.now() + ex.day);
-        await m.update({ opensAt, nextAt: opensAt, since: new Date(), due: ex.periodEnd('month') }, opt);
-        await page.update({ ownerId: r.authorId, paid: page.escrow, escrow: 0 }, opt);
-        await Review.update(
-          { state: 'rejected', reviewerId: user.id, note: '다른 계정 인증 완료' },
-          { where: { pageId: page.id, kind: 'claim', state: 'pending', id: { [Op.ne]: r.id } }, ...opt },
+        await m.update(
+          {
+            opensAt,
+            nextAt: opensAt,
+            since: m.pool ? m.since : new Date(),
+            due: ex.periodEnd(m.cycle || 'month'),
+          },
+          opt,
         );
+        await page.update(
+          { info: { ...page.info, marketAccess: true }, paid: page.paid + page.escrow, escrow: 0 },
+          opt,
+        );
+        await fans.notify(page, opt);
       }
     }
     if (approve && ['new', 'edit', 'event'].includes(r.kind)) {
@@ -421,6 +494,7 @@ post(
       '공개 상태를 확인하세요.',
     );
     await page.update({ state: body.state }, opt);
+    if (body.state === 'paused') await ex.clear(page, opt);
     return { message: '상태를 변경했어요.' };
   },
   true,
@@ -451,7 +525,7 @@ async function remove(user, pageId, body, opt) {
 }
 post('/:id/cancel', async ({ user, body, params }, opt) => {
   const page = await pageFor(params.id, opt, false);
-  if (page.state === 'active') await ex.advance(page, await ex.market(page, opt), opt);
+  if (ex.authorized(page)) await ex.advance(page, await ex.market(page, opt), opt);
   await remove(user, page.id, body, opt);
   return { message: '미체결 잔량을 취소했어요.' };
 });
@@ -460,6 +534,7 @@ function order(ask) {
     const page = await pageFor(params.id, opt),
       pageId = page.id,
       userId = user.id;
+    ex.requireAccess(page);
     const m = await ex.market(page, opt);
     await ex.advance(page, m, opt);
     const { price, quantity, kind } = body;
@@ -535,7 +610,7 @@ function order(ask) {
 }
 post('/:id/offer', order(true));
 post('/:id/buy', order(false));
-require('./wiki')({router,optionalAuth,route,post,check,clean,link});
-require('./marketBoard')({router,optionalAuth,route,post,pageFor,check,clean});
+require('./wiki')({ router, optionalAuth, route, post, check, clean, link });
+require('./marketBoard')({ router, optionalAuth, route, post, pageFor, check, clean });
 require('./personStudio')({ router, auth, optionalAuth, route, post, pageFor, check, clean, link });
 module.exports = router;

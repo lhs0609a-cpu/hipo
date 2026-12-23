@@ -31,18 +31,22 @@ const level = (shares) =>
           : shares
             ? '브론즈'
             : '일반';
+const fans = require('../services/personFans');
 const ownerOnly = (page, user) =>
-  ex.check(page.ownerId === user?.id && !!user, '인증된 본인만 가능합니다.', 403);
+  ex.check(ex.authorized(page) && page.ownerId === user?.id && !!user, '인증된 본인만 가능합니다.', 403);
 async function viewer(page, userId, opt = {}) {
   const owner = !!userId && page.ownerId === userId;
   const pos = userId && (await Position.findOne({ where: { pageId: page.id, userId }, ...opt }));
   const shares = pos?.shares || 0;
-  const following =
-    !!userId && !!(await Action.findOne({ where: { userId, pageId: page.id, kind: 'follow' }, ...opt }));
+  const following = !!userId && (await fans.stats(page, null, userId, opt)).following;
   let days = 0;
   if (shares) {
     const rows = await Entry.findAll({
-      where: { pageId: page.id, kind: ['issue','buy','contribution'], [Op.or]: [{ userId }, { sellerId: userId }] },
+      where: {
+        pageId: page.id,
+        kind: ['issue', 'buy', 'contribution'],
+        [Op.or]: [{ userId }, { sellerId: userId }],
+      },
       order: [
         ['createdAt', 'DESC'],
         ['id', 'DESC'],
@@ -87,7 +91,8 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       pageId = page.id;
     const v = await viewer(page, user?.id);
     const m = await Market.findByPk(pageId);
-    const followers = await Action.count({ where: { pageId, kind: 'follow' } });
+    ex.requireAccess(page);
+    const followers = (await fans.stats(page)).interests;
     const stories = await Story.findAll({
       where: { pageId, hidden: false },
       order: [['createdAt', 'DESC']],
@@ -168,11 +173,8 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
   });
   post('/:id/follow', async ({ user, params }, opt) => {
     const page = await pageFor(params.id, opt);
-    const where = { pageId: page.id, userId: user.id, kind: 'follow' };
-    const item = await Action.findOne({ where, ...opt });
-    if (item) await item.destroy(opt);
-    else await Action.create(where, opt);
-    return { message: item ? '관심 등록 해제' : '관심 등록 완료 · 개장 시 앱 알림으로 알려드려요.' };
+    const enabled = !(await fans.stats(page, null, user.id, opt)).following;
+    return fans.set(page, null, user, { kind: 'interest', enabled }, opt, check);
   });
   post('/:id/settings', async ({ user, params, body }, opt) => {
     const page = await pageFor(params.id, opt);
@@ -267,6 +269,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
   );
   const storyFor = async (params, userId, opt) => {
     const page = await pageFor(params.id, opt);
+    ex.requireAccess(page);
     const s = await Story.findOne({ where: { id: params.story, pageId: page.id, hidden: false }, ...opt });
     check(s, '게시물이 없습니다.', 404);
     const v = await viewer(page, userId, opt);

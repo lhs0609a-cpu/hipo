@@ -20,8 +20,14 @@ function check(ok, message, status = 400) {
 function nextBatch(t = Date.now()) {
   return new Date((Math.floor(t / (3 * hour)) + 1) * 3 * hour);
 }
+function authorized(page) {
+  return !!page.ownerId && page.state === 'active' && page.info?.marketAccess === true;
+}
+function requireAccess(page) {
+  check(authorized(page), '본인 인증과 이용 계약 확인 후 모의 마켓이 열립니다.', 403);
+}
 function phase(page, m) {
-  return !page.ownerId ? 'pre' : m?.opensAt ? 'opening' : 'live';
+  return !authorized(page) ? 'wiki' : m?.opensAt ? 'opening' : 'live';
 }
 function periodEnd(cycle, t = Date.now()) {
   if (cycle === 'manual') return null;
@@ -34,7 +40,7 @@ function periodEnd(cycle, t = Date.now()) {
 async function market(page, opt) {
   const [m] = await Market.findOrCreate({
     where: { pageId: page.id },
-    defaults: { since: new Date(), due: page.ownerId ? periodEnd('month') : null },
+    defaults: { since: new Date(), due: authorized(page) ? periodEnd('month') : null },
     ...opt,
   });
   return m;
@@ -111,6 +117,7 @@ function adjustment(userId, amount, entry, description, opt) {
   return changeBalance(userId, amount, opt.transaction, { relatedId: entry.id, description });
 }
 async function fill(page, m, bid, offer, price, quantity, opt) {
+  requireAccess(page);
   const pageId = page.id,
     userId = bid.userId,
     key = 'fill:' + randomUUID();
@@ -202,6 +209,7 @@ async function fill(page, m, bid, offer, price, quantity, opt) {
   );
 }
 async function match(page, m, opt, auction, incoming) {
+  requireAccess(page);
   const orders = await book(page.id, opt);
   for (const bid of orders.issues) await fill(page, m, bid, null, 100, bid.remaining, opt);
   const cross = auction ? indicative(orders, page.price) : null;
@@ -244,6 +252,7 @@ async function holdings(page, opt, from, to) {
   return users;
 }
 async function distribute(page, m, opt, end) {
+  requireAccess(page);
   const since = +m.since;
   let total = 0n,
     amount = m.pool;
@@ -300,10 +309,14 @@ async function distribute(page, m, opt, end) {
   return rows.length ? amount : 0;
 }
 async function advance(page, m, opt, time = Date.now()) {
-  if (page.state !== 'active') return;
+  if (!authorized(page)) {
+    await clear(page, opt);
+    if (m.nextAt || m.opensAt || m.due) await m.update({ nextAt: null, opensAt: null, due: null }, opt);
+    return;
+  }
   while (m.due && +m.due <= time) await distribute(page, m, opt, +m.due);
   if (!m.nextAt || +m.nextAt > time) return;
-  const remaining = await match(page, m, opt, true);
+  await match(page, m, opt, true);
   if (m.opensAt) {
     const { PersonAction, Notification } = require('../models');
     const listeners = await PersonAction.findAll({ where: { pageId: page.id, kind: 'follow' }, ...opt });
@@ -321,7 +334,24 @@ async function advance(page, m, opt, time = Date.now()) {
         opt,
       );
   }
-  await m.update({ opensAt: null, nextAt: !page.ownerId && remaining ? nextBatch(time) : null }, opt);
+  await m.update({ opensAt: null, nextAt: null }, opt);
+}
+// Pre-contract installations can have live orders without a scheduled next auction.
+async function releaseLegacyOrders() {
+  const query = { where: { state: 'open' }, attributes: ['pageId'], group: ['pageId'] };
+  const orders = [...(await Bid.findAll(query)), ...(await Offer.findAll(query))];
+  for (const pageId of new Set(orders.map((row) => row.pageId))) {
+    const t = await transaction();
+    try {
+      const opt = { transaction: t };
+      const page = await Page.findByPk(pageId, opt);
+      if (page && !authorized(page)) await clear(page, opt);
+      await t.commit();
+    } catch (error) {
+      if (!t.finished) await t.rollback();
+      throw error;
+    }
+  }
 }
 async function tick() {
   // Open virtual orders still expire and settle when the paid wallet is enabled.
@@ -345,8 +375,13 @@ async function tick() {
   }
 }
 function start() {
+  let reconciled = false;
   const run = async () => {
     try {
+      if (!reconciled) {
+        await releaseLegacyOrders();
+        reconciled = true;
+      }
       await tick();
     } catch (e) {
       console.error('Person scheduler', e.message);
@@ -384,6 +419,8 @@ module.exports = {
   expansion,
   book,
   nextBatch,
+  authorized,
+  requireAccess,
   phase,
   periodEnd,
   market,
@@ -396,6 +433,7 @@ module.exports = {
   advance,
   start,
   tick,
+  releaseLegacyOrders,
   day,
   check,
 };

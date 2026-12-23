@@ -132,3 +132,33 @@
     font-size: 19px;
   }
 }
+
+.wikiFans img {
+  float: right;
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+}
+.wikiFans h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.wikiFans p {
+  font-weight: 700;
+  color: #254fbd;
+  margin: 8px 0;
+}
+.wikiFans small,
+.wikiFans b {
+  display: block;
+  line-height: 1.6;
+  margin: 6px 0;
+}
+.wikiFans .wikiRow {
+  margin-top: 12px;
+  align-items: center;
+  clear: both;
+}
+.wikiFans a {
+  font-size: 14px;
+}

@@ -125,7 +125,7 @@ module.exports = ({ router, optionalAuth, route, post, pageFor, check, clean }) 
             p,
             markets.find((m) => m.pageId === p.id),
           ),
-          price: p.price,
+          price: ex.authorized(p) ? p.price : null,
         })),
         ...stocks.slice(0, limit).map((s) => ({
           id: s.id,
@@ -202,6 +202,7 @@ module.exports = ({ router, optionalAuth, route, post, pageFor, check, clean }) 
   });
   get('person/:id/reference', async ({ params }) => {
     const page = await pageFor(params.id, {});
+    ex.requireAccess(page);
     const prior = await PersonEntry.findOne({
       where: { pageId: page.id, kind: 'buy', createdAt: { [Op.lt]: tradingDay() } },
       attributes: ['price'],

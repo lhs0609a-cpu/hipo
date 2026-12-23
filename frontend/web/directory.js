@@ -175,8 +175,8 @@ async function profile() {
       return;
     }
   }
-  const [{ page: p, holders }, growth] = await Promise.all([
-    api(people + '/' + id),
+  const [{ page: p, holders, fans }, growth] = await Promise.all([
+    api(people + '/' + id, undefined, true),
     api(people + '/' + id + '/growth'),
   ]);
   document.title = p.name + ' · ' + p.job + ' | HIPO';
@@ -222,10 +222,66 @@ async function profile() {
   side.append(
     el('hr'),
 
-    link('인물 마켓 열기', '/app?person=' + id, 'btn'),
+    p.marketAccess
+      ? link('인물 마켓 열기', '/app?person=' + id, 'btn')
+      : el('p', '본인 인증과 계약 확인 후 모의 마켓이 열려요.'),
     link('기록 추가 · 인증 · 신고', '/app?person=' + id),
   );
   cols.append(bio, side);
+  if (fans) {
+    const controls = el('div', null, 'links'),
+      notice = el('p');
+    notice.setAttribute('role', 'status');
+    const action = (label, kind, enabled) => {
+      const b = el('button', label, 'btn');
+      b.onclick = async () => {
+        if (!token()) return location.assign('/app?person=' + id);
+        b.disabled = true;
+        try {
+          await api(people + '/' + id + '/fans', { kind, enabled }, true);
+          location.reload();
+        } catch (e) {
+          notice.textContent = e.message;
+          b.disabled = false;
+        }
+      };
+      controls.append(b);
+    };
+    action(fans.following ? '관심 해제' : '관심 등록', 'interest', !fans.following);
+    if (!p.verified) action(fans.requested ? '참여 요청 취소' : '공식 참여 요청', 'invite', !fans.requested);
+    const share = el('button', '공유', 'btn');
+    share.onclick = async () => {
+      try {
+        const text = p.name + ' · 공식 참여 요청 ' + fans.requests + '명',
+          url = location.origin + '/person/' + id;
+        if (navigator.share) await navigator.share({ text, url });
+        else {
+          await navigator.clipboard.writeText(text + ' ' + url);
+          notice.textContent = '주소를 복사했어요.';
+        }
+      } catch (e) {
+        if (e.name !== 'AbortError') notice.textContent = '주소창의 링크를 복사해 주세요.';
+      }
+    };
+    controls.append(share);
+    head.append(
+      el(
+        'p',
+        '관심 ' +
+          fans.interests +
+          '명 · 공식 참여 요청 ' +
+          fans.requests +
+          '명' +
+          (fans.early ? ' · 초기 팬' : ''),
+      ),
+      controls,
+      notice,
+    );
+  }
+  if (!p.marketAccess) {
+    view.replaceChildren(head, cols);
+    return;
+  }
   await openMarket(view, 'person', id, { head, cols });
 }
 async function editor() {

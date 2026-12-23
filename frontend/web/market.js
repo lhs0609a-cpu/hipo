@@ -9,7 +9,13 @@ const fmtDate = (d, day = true) =>
     minute: '2-digit',
     hourCycle: 'h23',
   });
-const phaseName = { pre: '일괄 체결', opening: '개장 대기', live: '실시간', halt: '거래 중지' };
+const phaseName = {
+  wiki: '인물 기록',
+  pre: '일괄 체결',
+  opening: '개장 대기',
+  live: '실시간',
+  halt: '거래 중지',
+};
 const pct = (v) => (v == null ? '—' : (v > 0 ? '+' : '') + num(v) + '%');
 const tone = (n) => (n > 0 ? 'rise' : n < 0 ? 'fall' : 'flat');
 function button(text, handler, cls = 'chip') {
@@ -171,7 +177,7 @@ async function loadQuotes(q = '', start = 0) {
         el('small', p.type === 'person' ? p.job : '개인 주식 · @' + p.username),
       );
       value.append(
-        el('strong', num(p.price) + ' PO'),
+        el('strong', p.phase === 'wiki' ? '참여 대기' : num(p.price) + ' PO'),
         el(
           'small',
           p.type === 'stock' && p.phase !== 'halt' ? pct(p.change) : phaseName[p.phase],

@@ -309,7 +309,7 @@
       body.append(section);
     }
     body.append(extra.cloneNode(true));
-    if (state.pageId) {
+    if (state.pageId && state.marketOpen) {
       const market = el('section');
       market.id = 'market';
       market.append(el('h2', '시세 · 주주 소식 · 종목 토론'));
@@ -319,7 +319,7 @@
       frame.src = '/person/' + state.pageId + '?embedded=1';
       market.append(frame, link('전체 화면에서 열기', '/person/' + state.pageId + '?embedded=1'));
       body.append(market);
-    } else {
+    } else if (!state.pageId) {
       const register = el('a', '인물 사전 등록 제안 →');
       register.href = '/write?name=' + encodeURIComponent(registry[slug]);
       body.append(
@@ -474,6 +474,71 @@
       f.append(el('small', '연결을 해제하려면 비워 두세요. 공식 채널과 활동명이 일치하는지 확인하세요.'), b);
     }
   }
+  function fanPanel() {
+    const f = state.fans;
+    const card = el('section', null, 'paper wikiFans');
+    if (!state.marketOpen) card.id = 'market';
+    const art = el('img');
+    art.src = '/clay/people.png';
+    art.alt = '';
+    const title = state.marketOpen
+      ? '공식 참여 중'
+      : state.verified
+        ? '본인 인증 완료 · 계약 확인 전'
+        : '팬이 만드는 인물 기록';
+    card.append(
+      art,
+      el('h2', title),
+      el('p', '관심 ' + f.interests + '명 · 공식 참여 요청 ' + f.requests + '명'),
+    );
+    if (f.early) card.append(el('b', '초기 팬 · 인증 전 참여'));
+    if (!state.marketOpen)
+      card.append(
+        el(
+          'small',
+          state.verified
+            ? '계약 확인 후 모의 마켓이 열려요.'
+            : '요청은 여기에서 집계돼요. 당사자에게 직접 공유해 주세요.',
+        ),
+      );
+    const actions = box(
+      btn(f.following ? '관심 해제' : '관심 등록', () =>
+        submit('fans', { kind: 'interest', enabled: !f.following }, mode),
+      ),
+    );
+    if (!state.verified)
+      actions.append(
+        btn(f.requested ? '참여 요청 취소' : '공식 참여 요청', () =>
+          submit('fans', { kind: 'invite', enabled: !f.requested }, mode),
+        ),
+      );
+    actions.append(
+      btn('공유', async () => {
+        const url = location.origin + location.pathname;
+        const text =
+          document.querySelector('h1').textContent +
+          ' · 관심 ' +
+          f.interests +
+          '명 · 공식 참여 요청 ' +
+          f.requests +
+          '명';
+        if (navigator.share) await navigator.share({ text, url });
+        else {
+          await navigator.clipboard.writeText(text + ' ' + url);
+          feedback('공유 문구를 복사했어요.');
+        }
+      }),
+    );
+    if (!state.verified)
+      actions.append(
+        link(
+          state.pageId ? '본인 인증 안내' : '본인이신가요? 인물 등록',
+          state.pageId ? '/app?person=' + state.pageId : '/write?name=' + encodeURIComponent(registry[slug]),
+        ),
+      );
+    card.append(actions);
+    return card;
+  }
   function render() {
     const toolbar = el('section', null, 'paper wikiTools');
     toolbar.id = 'contribute';
@@ -510,7 +575,7 @@
     else if (mode === 'report' || mode === 'talk') discuss(body);
     else if (mode === 'review') review(body);
     else read(body);
-    mount.replaceChildren(toolbar, body);
+    mount.replaceChildren(toolbar, ...(state.fans && mode === 'read' ? [fanPanel()] : []), body);
   }
   async function load() {
     state = await request();
