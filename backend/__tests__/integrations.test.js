@@ -2,7 +2,7 @@ const request = require('supertest');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const axios = require('axios');
-const { sequelize, User, Stock, Payment, WalletTransaction } = require('../src/models');
+const { sequelize, User, Stock, Payment, Wallet, WalletTransaction } = require('../src/models');
 const toss = require('../src/services/tossPaymentService');
 const identity = require('../src/services/googleIdentity');
 const state = require('../src/services/oauthState');
@@ -74,7 +74,7 @@ test('checkout rejects expired and non-checkout tokens, and tokens cannot authen
   const ticket = new URL(created.body.checkoutUrl).searchParams.get('ticket');
   expect((await request(app).get('/api/payment/my-balance').set('Authorization', `Bearer ${ticket}`)).status).toBe(401);
 });
-test('Google identity rejects unverified email, resolves username collision and creates a stock atomically', async () => {
+test('Google identity rejects unverified email, resolves username collision and credits one wallet without issuing stock', async () => {
   await expect(identity({ id: 'google-1', emails: [{ value: 'spoof@example.com', verified: false }] })).rejects.toThrow();
   const profile = { id: 'google-1', displayName: user.username, emails: [{ value: 'GOOGLE@example.com', verified: true }] };
   const google = await identity(profile);
@@ -83,6 +83,8 @@ test('Google identity rejects unverified email, resolves username collision and 
   expect(google.password).toMatch(/^\$2/);
   expect(await Stock.count({ where: { userId: google.id } })).toBe(0);
   expect((await identity(profile)).id).toBe(google.id);
+  expect(Number((await Wallet.findOne({where:{userId:google.id}})).poBalance)).toBe(Number(google.poBalance));
+  expect(await require('../src/models').CoinTransaction.count({where:{userId:google.id,transactionType:'BONUS'}})).toBe(1);
   const spy = jest.spyOn(User.prototype, 'update').mockRejectedValueOnce(new Error('database unavailable'));
   await expect(identity({ ...profile, emails: [{ value: 'rollback@example.com', verified: true }] })).rejects.toThrow();
   expect(await User.count({ where: { email: 'rollback@example.com' } })).toBe(0);

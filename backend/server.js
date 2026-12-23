@@ -19,7 +19,20 @@ app.use(morgan('dev'));
 // Health check (always available)
 app.get('/health', (req, res) => {
   res.json({ status: 'OK', timestamp: new Date().toISOString(), env: process.env.NODE_ENV,
-    economyMode: require('./src/services/economyMode').enabled() ? 'real_money' : 'virtual', release: '2026-09-29-virtual' });
+    economyMode: require('./src/services/economyMode').enabled() ? 'real_money' : 'virtual', release: process.env.RELEASE_SHA || process.env.FLY_IMAGE_REF || 'local' });
+});
+app.get('/ready',async(req,res)=>{
+ res.set('Cache-Control','no-store');
+ try{
+ const {sequelize,PersonMarket}=require('./src/models');
+ const {Op}=require('sequelize');
+ await sequelize.authenticate();
+ const worker=require('./src/services/personExchange').health();
+ const late=new Date(Date.now()-60000);
+ const overdue=await PersonMarket.count({where:{[Op.or]:[{nextAt:{[Op.lt]:late}},{due:{[Op.lt]:late}}]}});
+ const ready=worker.ready && !overdue;
+ res.status(ready?200:503).json({ready,worker,overdue});
+ }catch{res.status(503).json({ready:false,database:'unavailable'});}
 });
 app.get('/api/economy', (req, res) => res.json({ mode: require('./src/services/economyMode').enabled() ? 'real_money' : 'virtual',
   realMoneyEnabled: require('./src/services/economyMode').enabled(), unit: 'PO' }));

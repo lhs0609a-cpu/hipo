@@ -65,11 +65,15 @@ async function main() {
   assert.equal((await owner.reload()).poBalance, 10000);
   await call(1, url + '/buy', { kind: 'issue', key: randomUUID(), price: 100, quantity: 1 });
   assert.equal((await buyer.reload()).poBalance, 9900);
+  const outstanding = await act(1, 'buy', { id: member.id, key: randomUUID() });
   await page.update({ info: { ...page.info, expiresAt: '2000-01-01T00:00:00Z' } });
   await call(1, url + '/buy', { kind: 'issue', key: randomUUID(), price: 100, quantity: 1 }, 403);
   await ex.tick();
   await ex.tick();
   assert.equal((await buyer.reload()).poBalance, 10000);
+  const history = (await call(1, '/virtual/people/portfolio')).sandboxOrders;
+  assert.equal(history.rows.find((o) => o.id === outstanding.id).state, 'cancelled');
+  assert.equal(await db.StudioRecord.count({ where: { kind: 'journal' } }), 6);
   assert.equal((await page.reload()).info.closure, 'expired');
   await call(2, url + '/finalize', { note: '잔액 확인' });
   await call(2, url + '/finalize', { note: '중복' }, 409);
@@ -81,6 +85,15 @@ async function main() {
   });
   const dupUrl = '/virtual/people/' + duplicate.id;
   await call(1, dupUrl + '/fans', { kind: 'interest', enabled: true });
+  const discussion = await db.WikiEntry.create({
+    slug: duplicate.id,
+    kind: 'talk',
+    state: 'active',
+    authorId: buyer.id,
+    data: {},
+  });
+  await call(2, dupUrl + '/merge', { targetId: page.id, handle: page.handle, note: 'review' }, 409);
+  await discussion.destroy();
   await call(2, dupUrl + '/merge', { targetId: page.id, handle: page.handle, note: '공식 채널 확인' });
   await call(1, dupUrl, null, 404);
   assert.equal((await call(1, url)).fans.interests, 1);

@@ -1,3 +1,4 @@
+import { rememberPerson } from '../navigation/personResume';
 import { Intro, Clay } from '../components/Clay';
 import { DiscoveryHub, Growth } from '../components/Discovery';
 import { useSocket } from '../contexts/SocketContext';
@@ -47,10 +48,23 @@ const kinds = {
   new: '인물 등록',
   edit: '문서 편집',
   claim: '본인 인증',
-  license: '이용 계약 확인',
+  publication: '공개 상태 변경',
+  merge: '병합',
+  liquidity: '체결 방식 변경',
+  finalize: '종료 심사',
+  license: '콘텐츠 운영 · 계약 확인',
+  listing: '최초 발행 심사',
+  content: '콘텐츠 운영 동의',
+  outreach: '초대 관리',
   report: '신고',
 };
-const statuses = { pending: '검토 중', approved: '승인', rejected: '반려', withdrawn: '철회 완료' };
+const statuses = {
+  expired: '기간 만료',
+  pending: '검토 중',
+  approved: '승인',
+  rejected: '반려',
+  withdrawn: '철회 완료',
+};
 const tradeNames = {
   contribution: '기여 보상',
   reward: '주주 리워드',
@@ -129,6 +143,7 @@ function Moderation({ review, send }) {
   const [reward, grant] = useState(true);
   const [note, setNote] = useState('');
   const [challenge, setChallenge] = useState('');
+  const [bind, setBind] = useState(false);
   const { page, kind, data } = review;
   return (
     <View style={s.card}>
@@ -153,6 +168,13 @@ function Moderation({ review, send }) {
           </Text>
         </>
       )}
+      {!!review.wikiCandidate && (
+        <Button
+          label={(bind ? '✓ ' : '') + '동일 인물 확인 · 기존 위키 ' + review.wikiCandidate + ' 연결'}
+          onPress={() => setBind(!bind)}
+        />
+      )}
+      {!!review.note && <Text style={s.hint}>이전 검토 · {review.note}</Text>}
       {data.cap && <Text style={s.body}>총 발행 한도 {data.cap}주로 확대 신청</Text>}
       {data.reason && <Text style={s.body}>{data.reason} · 승인하면 페이지와 거래가 중단됩니다.</Text>}
       {kind === 'claim' && (
@@ -162,6 +184,16 @@ function Moderation({ review, send }) {
           </Text>
           <Field label="공식 채널에 게시된 인증 코드" value={challenge} onChange={setChallenge} />
         </>
+      )}
+      {kind === 'listing' && (
+        <View style={s.card}>
+          <Text style={s.body}>계약 종료 {data.expiresAt} · 최초 배정 한도 10% · 개장 24시간 전 공지</Text>
+          <Button
+            label={checked ? '✓ 발행 조건 확인 완료' : '계약 기간과 참여 수요 확인'}
+            primary={checked}
+            onPress={() => confirm(!checked)}
+          />
+        </View>
       )}
       {kind === 'license' && (
         <>
@@ -177,7 +209,7 @@ function Moderation({ review, send }) {
             onPress={() => confirm(!checked)}
           />
           <Text style={s.hint}>
-            관심 등록과 계약 기간을 확인합니다. 승인 시 보류 PO를 지급하고 24시간 뒤 개장합니다.
+            계약 승인 후 발행 심사를 별도로 진행합니다. 발행 승인 24시간 뒤 개장합니다.
           </Text>
         </>
       )}
@@ -194,7 +226,7 @@ function Moderation({ review, send }) {
           <Link url={data.source} title="날짜와 수치 출처 확인" />
         </>
       )}
-      {page.marketAccess && ['edit', 'event'].includes(kind) && (
+      {['edit', 'event'].includes(kind) && (
         <>
           <Button
             label={reward ? '✓ 기여 보상 검토 포함' : '보상 없이 승인'}
@@ -202,7 +234,7 @@ function Moderation({ review, send }) {
             primary={reward}
           />
           <Text style={s.hint}>
-            중복이나 단순 수정에는 보상을 해제하세요. 새 항목과 사건은 최대 1주로 잔여 한도 안에서 배정돼요.
+            새 항목과 사건은 인물별 하루 한 번 10 XP를 부여할 수 있습니다. 단순 수정은 제외하세요.
           </Text>
         </>
       )}
@@ -218,10 +250,11 @@ function Moderation({ review, send }) {
         {['reject', 'approve'].map((action) => (
           <Button
             key={action}
-            label={action === 'approve' ? '승인' : '반려'}
+            label={action === 'approve' ? '승인' : kind === 'listing' ? '계약 유지 · 보류' : '반려'}
             primary={action === 'approve'}
             disabled={
               !note.trim() ||
+              (kind === 'listing' && action === 'approve' && !checked) ||
               (kind === 'license' && action === 'approve' && (!checked || !challenge.trim())) ||
               (kind === 'claim' && action === 'approve' && !challenge)
             }
@@ -232,6 +265,7 @@ function Moderation({ review, send }) {
                   action,
                   checked,
                   distinct,
+                  wikiSlug: bind ? review.wikiCandidate : undefined,
                   expiresAt: expiry.trim() + 'T23:59:59+09:00',
                   reference: challenge.trim(),
                   reward,
@@ -333,6 +367,54 @@ function Sandbox({ data, send }) {
     </View>
   );
 }
+function Operations({ page, wiki, send }) {
+  const [note, setNote] = useState('');
+  const [targetId, setTarget] = useState('');
+  const [handle, setHandle] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const action = (label, url, body, next = 'admin') => (
+    <Button
+      disabled={!note.trim()}
+      label={confirm === label ? '확정 · ' + label : label}
+      onPress={() => (confirm === label ? send(url, { ...body, note }, next) : setConfirm(label))}
+    />
+  );
+  if (page?.finalized) return null;
+  return (
+    <View style={s.card}>
+      <Text style={s.title}>{wiki ? '게시 중단 · ' + wiki.slug : '종목 관리'}</Text>
+      {page && (
+        <Text selectable style={s.hint}>
+          인물 ID {page.id}
+        </Text>
+      )}
+      <Field label="처리 근거" value={note} onChange={setNote} max={250} />
+      {wiki
+        ? action('문서와 연결 인물 복구', '/wiki/' + wiki.slug + '/policy', {
+            locked: false,
+            hidden: false,
+            pageId: wiki.pageId,
+            handle: wiki.handle,
+          })
+        : page.closure
+          ? action('잔여 배정 대조 후 영구 종료', '/' + page.id + '/finalize', {})
+          : page.marketAccess
+            ? action(
+                page.batch ? '실시간 전환 심사' : '일괄 체결로 전환',
+                '/' + page.id + '/liquidity',
+                { live: !!page.batch },
+                'detail',
+              )
+            : !page.verified && (
+                <>
+                  <Field label="병합 대상 인물 ID" value={targetId} onChange={setTarget} />
+                  <Field label="대상의 공식 주소" value={handle} onChange={setHandle} />
+                  {action('중복 인물 병합', '/' + page.id + '/merge', { targetId, handle })}
+                </>
+              )}
+    </View>
+  );
+}
 export default function PeopleScreen({ navigation, route }) {
   const focused = useIsFocused();
   const { socket } = useSocket();
@@ -355,26 +437,43 @@ export default function PeopleScreen({ navigation, route }) {
   const position = detail?.position;
   const unreserved = (position?.shares || 0) - (position?.reserved || 0);
   const top = () => ref.current?.scrollTo({ y: 0, animated: false });
-  const requireUser = (fn) => (isAuthenticated ? fn() : navigation.navigate('Login'));
-  const go = async (next = 'list', id = page?.id, message = '') => {
+  const requireUser = (fn) => {
+    if (isAuthenticated) return fn();
+    if (page?.id) rememberPerson(page.id);
+    navigation.navigate('Login');
+  };
+  const go = async (next = 'list', id = page?.id, message = '', params = {}) => {
     if (!isAuthenticated && ['new', 'admin', 'mine'].includes(next)) return navigation.navigate('Login');
     const current = ++serial.current;
     loading(true);
     tell(message);
 
     try {
+      if (next === 'detail') {
+        const canonical = await api.get(path + '/' + id + '/canonical');
+        id = canonical.data.id;
+      }
       const url = { list: '/', admin: '/review', mine: '/portfolio', detail: '/' + id }[next];
       const data = url
-        ? (await api.get(path + url, { params: next === 'list' ? { q: query.trim() } : undefined })).data
+        ? (await api.get(path + url, { params: next === 'list' ? { q: query.trim(), ...params } : params }))
+            .data
         : null;
       if (current !== serial.current) return;
       if (next === 'hub') setAuthor(id);
-      if (next === 'list') setDirectory(data);
+      if (next === 'list') {
+        setDirectory(data);
+        if (query.trim() && isAuthenticated)
+          api.post(path + '/pulse/track', { kind: data.total ? 'search' : 'empty' }).catch(() => {});
+      }
       if (next === 'detail') {
         setDetail(data);
+        if (isAuthenticated) api.post(path + '/pulse/track', { kind: 'visit', pageId: id }).catch(() => {});
+        if (route?.params?.resume) tell('로그인했어요. 원하는 참여 버튼을 한 번 더 눌러 확인하세요.');
         update({});
 
-        choose('마켓');
+        choose(
+          route?.params?.news && (data.page.contentConsent || data.page.marketAccess) ? '공식소식' : '마켓',
+        );
       }
       if (next === 'admin') setReviews(data);
       if (next === 'mine') setPortfolio(data);
@@ -394,13 +493,20 @@ export default function PeopleScreen({ navigation, route }) {
     }
   };
   useEffect(() => {
-    if (route?.params?.hub) go('hub', null);
+    if (route?.params?.mine) go('mine');
+    else if (route?.params?.hub) go('hub', null);
     else if (route?.params?.pageId) go('detail', route.params.pageId);
     else go();
     return () => {
       serial.current++;
     };
-  }, [route?.params?.pageId, route?.params?.hub]);
+  }, [
+    route?.params?.pageId,
+    route?.params?.hub,
+    route?.params?.mine,
+    route?.params?.directory,
+    route?.params?.news,
+  ]);
   useEffect(() => {
     if (!focused || view !== 'detail' || !page?.id) return;
     let stop = false,
@@ -535,6 +641,27 @@ export default function PeopleScreen({ navigation, route }) {
       />
     </View>
   );
+  function pager(data, size, mine = false) {
+    const start = (mine ? data.mineOffset : data.offset) || 0,
+      total = mine ? data.mineTotal : data.total;
+    if (!total || total <= size) return null;
+    const load = (offset) =>
+      go(
+        view,
+        null,
+        '',
+        mine ? { offset: data.offset, mineOffset: offset } : { offset, mineOffset: data.mineOffset },
+      );
+    return (
+      <View style={s.row}>
+        <Button label="이전" disabled={busy || !start} onPress={() => load(Math.max(0, start - size))} />
+        <Text style={s.hint}>
+          {start + 1}–{Math.min(total, start + size)} / {total}
+        </Text>
+        <Button label="다음" disabled={busy || start + size >= total} onPress={() => load(start + size)} />
+      </View>
+    );
+  }
   const card = (item, sub) => (
     <Pressable
       key={item.id}
@@ -630,6 +757,7 @@ export default function PeopleScreen({ navigation, route }) {
             <Button primary label="인물 검색" onPress={() => go('list')} />
           </View>
           {directory.pages.map((p) => card(p))}
+          {pager(directory, 100)}
           {!busy && !notice && !directory.pages.length && (
             <View style={s.card}>
               <Text style={s.body}>아직 일치하는 인물이 없어요.</Text>
@@ -639,10 +767,12 @@ export default function PeopleScreen({ navigation, route }) {
           {!!directory.mine.length && (
             <View style={s.card}>
               <Text style={s.title}>내 신청 내역</Text>
+              {pager(directory, 20, true)}
               {directory.mine.map((r) => (
                 <View key={r.id} style={{ gap: 5 }}>
                   <Text style={s.bold}>
-                    {r.data.name || r.data.pageName || ''} {kinds[r.kind]} · {statuses[r.state]}
+                    {r.data.name || r.data.pageName || ''} {kinds[r.kind]} ·{' '}
+                    {r.kind === 'listing' && r.state === 'pending' && r.note ? '보류' : statuses[r.state]}
                   </Text>
                   {r.state === 'pending' && r.data.challenge && (
                     <Text selectable style={s.body}>
@@ -661,6 +791,12 @@ export default function PeopleScreen({ navigation, route }) {
         <>
           <Text style={s.title}>인물 보유와 실현손익</Text>
           <Text style={s.hint}>인물 적립분의 개별 지급 내역은 PO 지갑에서 확인하세요.</Text>
+          {portfolio.sandboxOrders?.rows.map((o) => (
+            <Text key={o.id} style={s.hint}>
+              모의 주문 {o.id.slice(0, 8)} · {fmt(o.amount)} ·{' '}
+              {{ captured: '정산 대기', settled: '정산 완료', cancelled: '취소' }[o.state]}
+            </Text>
+          ))}
           {portfolio.legacy?.map((h) => (
             <View style={s.card} key={h.stockId}>
               <Text style={s.bold}>이전 계정 종목 · 거래 종료</Text>
@@ -712,6 +848,10 @@ export default function PeopleScreen({ navigation, route }) {
           {portfolio.owned.map((p) => card(p, '인증 계정 · 누적 지급 ' + fmt(p.paid) + ' PO'))}
           <View style={s.card}>
             <Text style={s.title}>최근 거래</Text>
+            {pager(
+              { ...portfolio, total: Math.max(portfolio.total, portfolio.sandboxOrders?.count || 0) },
+              50,
+            )}
             {portfolio.entries.map((e, i) => (
               <Text key={i} style={s.body}>
                 {day(e.createdAt)} {e.name} {tradeNames[e.kind]}{' '}
@@ -727,19 +867,80 @@ export default function PeopleScreen({ navigation, route }) {
             <Stat label="누적 플랫폼 수수료" value={fmt(reviews.platform) + ' PO'} />
             <Stat label="기존 지급 보류액" value={fmt(reviews.escrow) + ' PO'} />
           </View>
+          <Text style={s.hint}>
+            발행은 계약 승인 후 별도로 심사합니다. 기존 인물의 병합·거래 전환·종료는 해당 인물의 인증·신고
+            탭에서 관리하세요.
+          </Text>
+          <Text style={s.hint}>
+            최근 48시간 인물·위키 승인 각 100건 중 승인 전후 24시간 거래 일치 · 수동 확인 필요
+          </Text>
+          {reviews.signals?.map((a) => (
+            <Text key={a.reviewId + a.role} style={s.hint}>
+              심사 {a.reviewId} · {a.role === 'author' ? '기여자' : '검수자'} 거래 {a.count}건 · 종목{' '}
+              {a.pageId}
+            </Text>
+          ))}
+          {!!reviews.pulse && (
+            <View style={s.card}>
+              <Text style={s.title}>
+                최근 28일 회원 활동 {reviews.pulse.truncated ? '· 표본 2만 건' : ''}
+              </Text>
+              <Text style={s.body}>
+                인물 방문 {reviews.pulse.visitors}명 · 관심 {reviews.pulse.interest}명 · 희망 수량 제출{' '}
+                {reviews.pulse.demand}명 · 기여 승인 {reviews.pulse.contributed}명
+              </Text>
+              <Text style={s.hint}>
+                검색 성공 {reviews.pulse.search}명 · 결과 없음 {reviews.pulse.empty}명 · 같은 인물 2~7일
+                재방문 {reviews.pulse.returned}/{reviews.pulse.eligible}쌍
+              </Text>
+              {!!reviews.pulse.oldest && (
+                <Text style={s.hint}>가장 오래된 신청 {new Date(reviews.pulse.oldest).toLocaleString()}</Text>
+              )}
+              {reviews.pulse.waitingWiki?.map((w) => (
+                <Text key={w.slug} style={s.hint}>
+                  {w.name} · 공식 참여 요청 {w.count}명 · 기존 위키에 인물 연결 필요
+                </Text>
+              ))}
+              {reviews.pulse.outreach.map((o) => (
+                <View key={o.id}>
+                  <Link title={o.name + ' · 요청 ' + o.count + ' · ' + o.status} url={o.handle} />
+                  <Text style={s.hint}>별도 연락 후 상태만 기록합니다.</Text>
+                  <View style={s.row}>
+                    {[
+                      ['reviewing', '확인 중'],
+                      ['sent', '전달 완료'],
+                      ['declined', '거절'],
+                    ].map(([status, label]) => (
+                      <Button
+                        key={status}
+                        label={label}
+                        onPress={() => send('/' + o.id + '/outreach', { status }, 'admin')}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
           {!reviews.pending.length && <Text style={s.hint}>대기 중인 신청이 없어요.</Text>}
+          {pager(reviews, 100)}
           {reviews.pending.map((r) => (
             <Moderation key={r.id} review={r} send={send} />
           ))}
-          {reviews.paused.map((p) => (
-            <View style={s.card} key={p.id}>
-              <Text style={s.bold}>{p.name} · 중단됨</Text>
-              <Button
-                label="인물 페이지 공개 재개"
-                onPress={() => send('/' + p.id + '/state', { state: 'active' }, 'admin')}
-              />
-            </View>
+          {reviews.hidden?.map((w) => (
+            <Operations key={w.slug} wiki={w} send={send} />
           ))}
+          {reviews.paused
+            .filter((p) => !reviews.hidden?.some((w) => w.pageId === p.id))
+            .map((p) => (
+              <View style={s.card} key={p.id}>
+                <Text style={s.bold}>{p.name} · 중단됨</Text>
+                <Button
+                  label="인물 페이지 공개 재개"
+                  onPress={() => send('/' + p.id + '/state', { state: 'active' }, 'admin')}
+                />
+              </View>
+            ))}
         </>
       )}
       {view === 'detail' && page && (
@@ -783,11 +984,32 @@ export default function PeopleScreen({ navigation, route }) {
                 <Button label="당사자에게 공유하기" onPress={share} />
                 {(!page.verified || detail.owner) && (
                   <Button
-                    label={detail.owner ? '이용 계약 확인' : '본인 인증 신청'}
+                    label={detail.owner ? '콘텐츠 운영 · 계약 확인' : '본인 인증 신청'}
                     onPress={() => choose('인증·신고')}
                   />
                 )}
               </>
+            )}
+            {mode === '마켓' && detail.demand && (
+              <View style={s.card}>
+                <Text style={s.title}>모의 발행 수요 조사</Text>
+                <Text style={s.hint}>
+                  최근 30일 {detail.demand.count}명 · 희망 {detail.demand.quantity}주 · 상장 심사 기준 유효
+                  관심 {detail.demand.minimum}명. 중복 등 제외 후 심사합니다. 예약이나 배정이 아니며 무료예요.
+                </Text>
+                {!detail.owner && (
+                  <View style={s.row}>
+                    {[1, 3, 5, 10, 0].map((quantity) => (
+                      <Button
+                        key={quantity}
+                        primary={quantity > 0 && detail.demand.mine === quantity}
+                        label={quantity ? quantity + '주 희망' : '취소'}
+                        onPress={() => requireUser(() => send('/' + page.id + '/demand', { quantity }))}
+                      />
+                    ))}
+                  </View>
+                )}
+              </View>
             )}
             {mode === '마켓' && detail.fans && (
               <>
@@ -805,7 +1027,13 @@ export default function PeopleScreen({ navigation, route }) {
                 />
                 {!page.verified && (
                   <>
-                    <Text style={s.hint}>요청은 인원만 집계합니다. 당사자에게 직접 공유해 주세요.</Text>
+                    <Text style={s.hint}>
+                      초대 진행 ·{' '}
+                      {{ reviewing: '운영자 확인 중', sent: '전달 완료', declined: '참여 거절' }[
+                        page.outreach
+                      ] || '요청 집계 중'}{' '}
+                      · 자동 발송하지 않습니다.
+                    </Text>
                     <Button
                       label={detail.fans.requested ? '참여 요청 취소' : '공식 참여 요청'}
                       onPress={() =>
@@ -825,7 +1053,9 @@ export default function PeopleScreen({ navigation, route }) {
               '성장 기록',
               ...(page.marketAccess
                 ? ['공식소식', '주주라운지', '리워드', ...(detail.owner ? ['스튜디오'] : [])]
-                : []),
+                : page.contentConsent
+                  ? ['공식소식', ...(detail.owner ? ['스튜디오'] : [])]
+                  : []),
               '인물 정보',
               '편집 이력',
               '인증·신고',
@@ -860,6 +1090,11 @@ export default function PeopleScreen({ navigation, route }) {
           </View>
           {mode === '마켓' && page.marketAccess && (
             <>
+              {!!page.primaryLimit && (
+                <Text style={s.hint}>
+                  발행 매수는 계정당 누적 {page.primaryLimit}주까지 가능하며 예약량도 포함됩니다.
+                </Text>
+              )}
               <View style={s.card}>
                 <View style={s.row}>
                   <Stat label="보유 수량" value={(position?.shares || 0) + '주'} />
@@ -881,14 +1116,15 @@ export default function PeopleScreen({ navigation, route }) {
               />
             </>
           )}
-          {page.marketAccess && ['공식소식', '주주라운지', '리워드', '스튜디오'].includes(mode) && (
-            <Studio
-              key={page.id + mode + detail.position?.shares}
-              mode={mode}
-              detail={detail}
-              requireUser={requireUser}
-            />
-          )}
+          {(page.marketAccess || page.contentConsent) &&
+            ['공식소식', '주주라운지', '리워드', '스튜디오'].includes(mode) && (
+              <Studio
+                key={page.id + mode + detail.position?.shares}
+                mode={mode}
+                detail={detail}
+                requireUser={requireUser}
+              />
+            )}
           {detail.sandbox && mode === '공식소식' && (
             <Sandbox
               key={page.id}
@@ -965,44 +1201,81 @@ export default function PeopleScreen({ navigation, route }) {
                 </>
               )}
               {detail.owner && !page.marketAccess && (
-                <>
-                  <Text style={s.title}>모의 마켓 이용 신청</Text>
+                <View style={s.card}>
+                  <Text style={s.title}>공식 콘텐츠 운영</Text>
                   <Text style={s.body}>
-                    별도로 체결한 계약의 관리번호를 입력하세요. 신분증이나 연락처는 입력하지 마세요. 실제 주식
-                    발행과 현금 환전은 지원하지 않습니다.
+                    소식·일정·질문·투표를 게시하고 팬들의 참여를 받습니다. 게시 권한이 있는 콘텐츠만
+                    공개하세요. 동의를 철회하면 이곳의 게시물과 첨부가 비공개됩니다. 마켓 계약 시에는 계약에
+                    따른 공개 조건이 적용됩니다.
                   </Text>
-                  {field('reference', '계약 관리번호', 80)}
-                  {[
-                    ['identityUse', '계약 범위 내 성명·초상 이용에 동의합니다'],
-                    ['simulation', '가상 PO 모의 거래와 수수료에 동의합니다'],
-                  ].map(([k, label]) => (
-                    <Button
-                      key={k}
-                      label={(form[k] ? '✓ ' : '') + label}
-                      primary={!!form[k]}
-                      onPress={() => update({ ...form, [k]: !form[k] })}
-                    />
-                  ))}
                   <Button
-                    label="계약 확인 요청"
-                    disabled={!form.identityUse || !form.simulation || !form.reference?.trim()}
+                    label={page.contentConsent ? '콘텐츠 동의 철회' : '콘텐츠 운영에 동의하고 시작'}
                     onPress={() =>
-                      send(
-                        '/' + page.id + '/review',
-                        {
-                          kind: 'license',
-                          terms: 'virtual-v1',
-                          identityUse: true,
-                          simulation: true,
-                          reference: form.reference,
-                        },
-                        'list',
-                      )
+                      send('/' + page.id + '/content-consent', {
+                        enabled: !page.contentConsent,
+                        terms: 'content-v1',
+                      })
                     }
                   />
-                </>
+                </View>
               )}
-              {(detail.owner || directory.admin) && (
+              {page.finalized && (
+                <Text style={s.body}>
+                  종료 심사가 완료된 종목입니다. 보유 내역은 내 기록에서 확인할 수 있습니다.
+                </Text>
+              )}
+              {page.listingPending && <Text style={s.body}>계약 확인 완료 · 발행 심사 중</Text>}
+              {detail.owner &&
+                !page.listingPending &&
+                !page.closure &&
+                !page.finalized &&
+                !page.marketAccess && (
+                  <>
+                    <Text style={s.title}>모의 마켓 이용 신청</Text>
+                    <Text style={s.body}>
+                      별도로 체결한 계약의 관리번호를 입력하세요. 신분증이나 연락처는 입력하지 마세요. 실제
+                      주식 발행과 현금 환전은 지원하지 않습니다.
+                    </Text>
+                    {field('reference', '계약 관리번호', 80)}
+                    {[
+                      ['identityUse', '계약 범위 내 성명·초상 이용에 동의합니다'],
+                      ['simulation', '가상 PO 모의 거래와 수수료에 동의합니다'],
+                    ].map(([k, label]) => (
+                      <Button
+                        key={k}
+                        label={(form[k] ? '✓ ' : '') + label}
+                        primary={!!form[k]}
+                        onPress={() => update({ ...form, [k]: !form[k] })}
+                      />
+                    ))}
+                    <Button
+                      label="계약 확인 요청"
+                      disabled={!form.identityUse || !form.simulation || !form.reference?.trim()}
+                      onPress={() =>
+                        send(
+                          '/' + page.id + '/review',
+                          {
+                            kind: 'license',
+                            terms: 'virtual-v1',
+                            identityUse: true,
+                            simulation: true,
+                            reference: form.reference,
+                          },
+                          'list',
+                        )
+                      }
+                    />
+                  </>
+                )}
+              {detail.liquidity && (
+                <Text style={s.hint}>
+                  7일 재거래 {detail.liquidity.trades}건 · {detail.liquidity.participants}명 · 거래 상대 조합{' '}
+                  {detail.liquidity.pairs}쌍 · 최대 비중 {detail.liquidity.topPairPercent}% (실시간 전환 한도
+                  50%)
+                </Text>
+              )}
+              {directory.admin && <Operations page={page} send={send} />}
+              {(detail.owner || directory.admin) && !page.closure && !page.finalized && (
                 <>
                   <Text style={s.hint}>
                     철회하면 신청과 모의 거래가 중단되고 미체결 주문이 반환돼요. 기존 보유 내역은 유지돼요.

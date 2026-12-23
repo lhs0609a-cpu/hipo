@@ -36,7 +36,7 @@
           <div class="lead">
             <b class="eyebrow">HIPO DISCOVERY</b>
             <h1>내가 먼저 <br />알아본 사람<span>.</span></h1>
-            <p>새로운 인물을 발견하고, 첫 무대부터 오늘까지 함께 기록해요.</p>
+            <p>관심 인물의 소식을 구독하고, 첫 무대부터 오늘까지 함께 기록해요.</p>
             <form id="search" role="search">
               <input
                 aria-label="인물 검색"
@@ -66,22 +66,23 @@
             ><img alt="" src="/clay/write.png" /><span>인물 작성<small>새로운 인물 소개하기</small></span></a
           >
           <a href="/app?target=hub"
-            ><img alt="" src="/clay/trophy.png" /><span>발견자 랭킹<small>기여 기록과 보상</small></span></a
+            ><img alt="" src="/clay/trophy.png" /><span>기여 센터<small>출처와 활동 제안</small></span></a
           >
-          <a href="/#quotes"
-            ><img alt="" src="/clay/chart.png" /><span>모의 마켓<small>관심 인물의 주가</small></span></a
+          <a href="/app?target=feed"
+            ><img alt="" src="/clay/chart.png" /><span>내 관심 소식<small>공식 소식과 일정</small></span></a
           >
           <a href="/app?target=people"
             ><img alt="" src="/clay/people.png" /><span>내 활동<small>등록과 편집 내역</small></span></a
           >
         </nav>
+        <section id="pulseNews" class="paper" hidden></section>
         <!-- HIPO_RECORDS -->
         <section id="quotes" class="paper"></section>
         <div class="columns">
           <section>
             <div class="section-head">
               <h2 id="resultTitle">최근 업데이트</h2>
-              <a href="/app?target=people">인물 마켓 ↗</a>
+              <a href="/app?target=people">인물 찾기 · 본인 인증 ↗</a>
             </div>
             <div id="results" aria-live="polite">인물을 불러오고 있어요.</div>
           </section>

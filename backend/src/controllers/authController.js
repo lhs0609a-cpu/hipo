@@ -42,12 +42,11 @@ exports.register = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // 사용자 생성
-    const user = await User.create({
+    const user = await require('../services/registerAccount')({
       email: normalizedEmail,
       username,
       password: hashedPassword,
       displayName: finalDisplayName,
-      poBalance: parseInt(process.env.INITIAL_PO_BALANCE) || 10000,
       marketCap: parseInt(process.env.INITIAL_MARKET_CAP) || 5000
     });
 

@@ -154,43 +154,7 @@ exports.chargePO = require('./poWalletController').chargePO;
 /**
  * PO 잔액 조회
  */
-exports.getPOBalance = async (req, res) => {
-  try {
-    const userId = req.user.id;
-    const user = await User.findByPk(userId, {
-      attributes: ['poBalance', 'balance']
-    });
-
-    // 오늘 받은 배당금
-    const { Op } = require('sequelize');
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const todayDividend = await CoinTransaction.sum('amount', {
-      where: {
-        userId,
-        transactionType: 'EARN',
-        source: 'STOCK_DIVIDEND',
-        createdAt: { [Op.gte]: today }
-      }
-    }) || 0;
-
-    const funded=await require('../services/fundedWallet').summary(userId);
-    res.json({funded,
-      poBalance: user.poBalance,
-      ...(await require('../services/poAccountService').account(userId).then(({ reservedBalance, availableBalance }) => ({ reservedBalance, availableBalance }))),
-      cashBalance: funded.blocked?0:funded.cashKRW,
-      todayDividend
-    });
-  } catch (error) {
-    console.error('PO 잔액 조회 오류:', error);
-    res.status(500).json({ error: '잔액 조회 중 오류가 발생했습니다' });
-  }
-};
-
-/**
- * PO → 현금 전환 요청
- */
+exports.getPOBalance = require('./poWalletController').getWalletBalance;
 exports.convertPOToCash = require('./poWalletController').convertPOToCash;
 
 /**

@@ -192,6 +192,7 @@ async function fill(page, m, bid, offer, price, quantity, opt) {
       opt,
     );
   }
+  await require('../controllers/viralController').onReferredUserFirstTrade(userId, opt.transaction);
   const [position] = await Position.findOrCreate({ where: { userId, pageId }, ...opt });
   await position.update({ shares: position.shares + quantity, cost: position.cost + gross }, opt);
 
@@ -213,10 +214,37 @@ async function fill(page, m, bid, offer, price, quantity, opt) {
     opt,
   );
 }
+// One share per account per round. Initial application time breaks ties.
+function allocate(orders, capacity) {
+  const groups = new Map(),
+    result = new Map();
+  for (const o of orders) {
+    if (!groups.has(o.userId)) groups.set(o.userId, []);
+    groups.get(o.userId).push(o);
+  }
+  let more = true;
+  while (capacity > 0 && more) {
+    more = false;
+    for (const list of groups.values()) {
+      const o = list.find((x) => (result.get(x.id) || 0) < x.remaining);
+      if (!o) continue;
+      more = true;
+      result.set(o.id, (result.get(o.id) || 0) + 1);
+      if (--capacity === 0) break;
+    }
+  }
+  return result;
+}
 async function match(page, m, opt, auction, incoming) {
   requireAccess(page);
   const orders = await book(page.id, opt);
-  for (const bid of orders.issues) await fill(page, m, bid, null, 100, bid.remaining, opt);
+  const allocation =
+    m.opensAt && page.info.allocation === 'rounds' ? allocate(orders.issues, m.cap - page.issued) : null;
+  for (const bid of orders.issues) {
+    const quantity = allocation ? allocation.get(bid.id) || 0 : bid.remaining;
+    if (quantity) await fill(page, m, bid, null, 100, quantity, opt);
+    if (bid.remaining) await cancel(bid, opt);
+  }
   const cross = auction ? indicative(orders, page.price) : null;
   let i = 0,
     j = 0;
@@ -332,10 +360,16 @@ async function advance(page, m, opt, time = Date.now()) {
       );
       await require('../models').PersonReview.update(
         { state: 'expired' },
-        { where: { pageId: page.id, kind: 'license', state: 'approved' }, ...opt },
+        { where: { pageId: page.id, kind: ['license', 'listing'], state: 'approved' }, ...opt },
       );
     }
     await clear(page, opt);
+    if (page.state === 'paused' && page.info?.marketAccess && !page.info.closure) {
+      // Freeze scheduling without losing the earliest permitted opening.
+      if (m.nextAt || m.due) await m.update({ nextAt: null, due: null }, opt);
+      return;
+    }
+    if (page.info?.closure) await require('../routes/studioSandbox').cancelOutstanding(page.id, opt);
     if (page.info?.closure && m.pool)
       await allocatePool(
         page,
@@ -349,11 +383,25 @@ async function advance(page, m, opt, time = Date.now()) {
   while (m.due && +m.due <= time) await distribute(page, m, opt, +m.due);
   if (!m.nextAt || +m.nextAt > time) return;
   const remaining = await match(page, m, opt, true);
+  if (page.info.switchAfterBatch) {
+    const metrics = await liquidity(page.id, opt);
+    await page.update(
+      {
+        info: {
+          ...page.info,
+          batch: !metrics.eligible,
+          switchAfterBatch: false,
+          liquidityCheckedAt: new Date().toISOString(),
+        },
+      },
+      opt,
+    );
+  }
   if (m.opensAt) {
-    const { PersonAction, Notification } = require('../models');
-    const listeners = await PersonAction.findAll({ where: { pageId: page.id, kind: 'follow' }, ...opt });
+    const { Notification } = require('../models');
+    const { interest } = await require('./personFans').members(page.id, null, opt);
     const positions = await Position.findAll({ where: { pageId: page.id, shares: { [Op.gt]: 0 } }, ...opt });
-    const ids = new Set([...positions, ...listeners].map((r) => r.userId));
+    const ids = new Set([...interest, ...positions.map((r) => r.userId)]);
     if (ids.size)
       await Notification.bulkCreate(
         [...ids].map((userId) => ({
@@ -393,57 +441,130 @@ async function releaseLegacyOrders() {
       await t.commit();
     } catch (error) {
       if (!t.finished) await t.rollback();
-      throw error;
+      failed(pageId, error);
     }
   }
 }
+async function liquidity(pageId, opt) {
+  const trades = await Entry.findAll({
+    where: { pageId, kind: 'buy', createdAt: { [Op.gte]: new Date(Date.now() - 7 * day) } },
+    attributes: ['userId', 'sellerId'],
+    ...opt,
+  });
+  const participants = new Set(trades.flatMap((t) => [t.userId, t.sellerId]).filter(Boolean)).size;
+  const pairs = new Map();
+  for (const t of trades) {
+    const k = [t.userId, t.sellerId].sort().join('/');
+    pairs.set(k, (pairs.get(k) || 0) + 1);
+  }
+  let highest = 0;
+  for (const n of pairs.values()) highest = Math.max(n, highest);
+  const topPairPercent = trades.length ? Math.ceil((100 * highest) / trades.length) : 0;
+  return {
+    participants,
+    trades: trades.length,
+    pairs: pairs.size,
+    topPairPercent,
+    eligible: participants >= 30 && trades.length >= 100 && topPairPercent <= 50,
+  };
+}
+async function scheduleBatch(page, m, opt) {
+  const { bids, issues, asks } = await book(page.id, opt);
+  await m.update(
+    { nextAt: m.opensAt || (bids.length + issues.length + asks.length ? nextBatch() : null) },
+    opt,
+  );
+}
+const failures = new Map();
+const stats = { lastTick: null, lastScan: null, lastError: null, reconciled: false };
+function failed(id, e) {
+  failures.set(id, Date.now());
+  stats.lastError = Date.now();
+  console.error('Person market cycle', id, e.message);
+}
+function health() {
+  return {
+    ...stats,
+    failedMarkets: failures.size,
+    ready:
+      stats.reconciled &&
+      !!stats.lastScan &&
+      Date.now() - stats.lastScan < 150000 &&
+      !!stats.lastTick &&
+      Date.now() - stats.lastTick < 60000 &&
+      !failures.size,
+  };
+}
 let nextExpiryScan = 0;
 async function tick() {
+  const deadlines = new Set(failures.keys());
   if (Date.now() >= nextExpiryScan) {
-    const pages = await Page.findAll({ where: { ownerId: { [Op.ne]: null } }, attributes: ['id', 'info'] });
-    for (const p of pages) {
-      if (!p.info?.marketAccess || Date.parse(p.info.expiresAt) > Date.now()) continue;
-      const t = await transaction(),
-        opt = { transaction: t };
-      try {
-        const page = await Page.findByPk(p.id, opt);
-        if (page) await advance(page, await market(page, opt), opt);
-        await t.commit();
-        notify(p.id);
-      } catch (e) {
-        if (!t.finished) await t.rollback();
-        throw e;
-      }
-    }
+    const duePages = await require('../models').PersonDeadline.findAll({
+      where: { due: { [Op.lte]: new Date() } },
+      attributes: ['pageId'],
+      order: [['due', 'ASC']],
+    });
+    for (const { pageId } of duePages) deadlines.add(pageId);
+    stats.lastScan = Date.now();
     nextExpiryScan = Date.now() + 60000;
   }
-  // Open virtual orders still expire and settle when the paid wallet is enabled.
   const now = new Date();
   const due = await Market.findAll({
     where: { [Op.or]: [{ nextAt: { [Op.lte]: now } }, { due: { [Op.lte]: now } }] },
     attributes: ['pageId'],
   });
-  for (const { pageId } of due) {
-    const t = await transaction();
+  const ids = new Set([...deadlines, ...due.map((r) => r.pageId)]);
+  for (const id of ids) {
+    const t = await transaction(),
+      opt = { transaction: t };
     try {
-      const opt = { transaction: t },
-        page = await Page.findByPk(pageId, opt);
-      if (page) await advance(page, await Market.findByPk(pageId, opt), opt);
+      const page = await Page.findByPk(id, opt);
+      if (page) {
+        const m = await market(page, opt);
+        if (
+          authorized(page) &&
+          page.info.batch === false &&
+          Date.now() - (Date.parse(page.info.liquidityCheckedAt) || 0) >= day
+        ) {
+          const metrics = await liquidity(page.id, opt);
+          await page.update(
+            {
+              info: {
+                ...page.info,
+                batch: !metrics.eligible,
+                liquidityCheckedAt: new Date().toISOString(),
+              },
+            },
+            opt,
+          );
+          if (!metrics.eligible) await scheduleBatch(page, m, opt);
+        }
+        await advance(page, m, opt);
+        if (deadlines.has(id)) await require('./deadlines').sync(page, opt);
+      } else await require('../models').PersonDeadline.destroy({ where: { pageId: id }, ...opt });
       await t.commit();
-      notify(pageId);
+      failures.delete(id);
+      notify(id);
     } catch (e) {
       if (!t.finished) await t.rollback();
-      console.error('Person market cycle', pageId, e.message);
+      failed(id, e);
     }
   }
+  stats.lastTick = Date.now();
 }
 function start() {
   let reconciled = false;
   const run = async () => {
     try {
       if (!reconciled) {
-        await releaseLegacyOrders();
-        reconciled = true;
+        try {
+          await releaseLegacyOrders();
+          reconciled = true;
+          stats.reconciled = true;
+        } catch (e) {
+          stats.lastError = Date.now();
+          console.error('Reconciliation failed', e.message);
+        }
       }
       await tick();
     } catch (e) {
@@ -477,6 +598,10 @@ const expansion = (n, cap) =>
     Math.floor(cap * 1.2),
   );
 module.exports = {
+  allocate,
+  health,
+  liquidity,
+  scheduleBatch,
   connect,
   notify,
   expansion,

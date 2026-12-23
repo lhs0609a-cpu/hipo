@@ -187,6 +187,20 @@ export function Book({ detail: d, send, requireUser }) {
           현재가 {fmt(p.price)} PO
         </Text>
         {bids.length ? bids.map((r) => line(r, false)) : <Text style={s.center}>매수 대기 없음</Text>}
+        {d.marketDepth && (
+          <Text style={s.sub}>
+            매수 대기 {d.marketDepth.buyers}명 · 총 {d.marketDepth.bidVolume}주 / 매도 대기{' '}
+            {d.marketDepth.sellers}명 · 최근 재거래{' '}
+            {d.marketDepth.last ? new Date(d.marketDepth.last).toLocaleString() : '없음'}. 표시가로 매도할 수
+            있다는 보장은 없습니다.
+          </Text>
+        )}
+        {d.phase === 'opening' && p.allocation === 'rounds' && (
+          <Text style={s.sub}>
+            현재 {d.marketDepth?.applicants}명 · {d.marketDepth?.pending}주 신청. 첫 신청순으로 계정당 1주씩
+            반복 배정하고 미배정 PO를 반환합니다.
+          </Text>
+        )}
         <Text style={s.sub}>최초 발행은 별도 고정가 100 PO · 잔여 {p.remaining}주</Text>
       </View>
       <View style={s.card}>
@@ -291,7 +305,7 @@ function Composer({ run, d }) {
     [days, day] = useState('0'),
     [options, choices] = useState(''),
     [file, attach] = useState(null),
-    [audience, scope] = useState('holders'),
+    [audience, scope] = useState('public'),
     [error, warn] = useState('');
   const link = kind === 'live' || kind === 'goods';
   async function pick() {
@@ -338,7 +352,17 @@ function Composer({ run, d }) {
   return (
     <View style={s.card}>
       <Text style={s.title}>공식 게시물 작성</Text>
-      <Choices items={types} value={kind} set={type} />
+      <Choices
+        items={
+          d.trading
+            ? types
+            : Object.fromEntries(
+                Object.entries(types).filter(([k]) => ['post', 'event', 'poll', 'qa'].includes(k)),
+              )
+        }
+        value={kind}
+        set={type}
+      />
       <Input label="제목 · 비회원에게도 표시돼요" value={title} set={name} />
       <Input
         label={link ? '참여 주소 · HTTPS' : '본문'}
@@ -364,7 +388,7 @@ function Composer({ run, d }) {
       <Text style={s.sub}>{error || file?.name || '첨부 1개 · 최대 16MB'}</Text>
       {!!file && <Btn label="첨부 취소" click={() => attach(null)} />}
       <Choices
-        items={{ public: '전체 공개', following: '팔로워', holders: '주주 전용' }}
+        items={{ public: '전체 공개', following: '팔로워', ...(d.trading ? { holders: '주주 전용' } : {}) }}
         value={audience}
         set={scope}
       />
@@ -607,10 +631,10 @@ export function Studio({ detail, mode, requireUser }) {
     <View style={{ gap: 12 }} pointerEvents={busy ? 'none' : 'auto'}>
       <View style={s.card}>
         <Text style={s.title}>
-          {v.level} · {v.shares}주 · {v.days}일 보유
+          {data.trading ? v.level + ' · ' + v.shares + '주 · ' + v.days + '일 보유' : '공식 소식 · 팬 참여'}
         </Text>
         <Btn
-          label={(v.following ? '관심 해제' : '관심 등록 · 개장 알림') + '  ' + data.followers + '명'}
+          label={(v.following ? '관심 해제' : '관심 등록 · 소식 알림') + '  ' + data.followers + '명'}
           click={() => run('follow', {})}
         />
         {!!message && (
@@ -639,7 +663,9 @@ export function Studio({ detail, mode, requireUser }) {
         </View>
       ) : (
         <>
-          {mode === '스튜디오' && v.owner && <Settings data={data} run={run} />}
+          {mode === '스튜디오' &&
+            v.owner &&
+            (data.trading ? <Settings data={data} run={run} /> : <Composer run={run} d={data} />)}
           {mode === '주주라운지' && (
             <View style={s.card}>
               <Text style={s.title}>주주 혜택</Text>

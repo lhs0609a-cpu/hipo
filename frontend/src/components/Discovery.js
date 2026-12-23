@@ -41,6 +41,7 @@ const bar = (p, color = '#3169ee') => (
 
 export function DiscoveryHub({ initial, open, login, authenticated, register }) {
   const [tab, select] = useState(initial ? '프로필' : '기여 센터');
+  const [offset, move] = useState(0);
   const [author, setAuthor] = useState(initial);
   const [data, set] = useState(null),
     [error, warn] = useState(''),
@@ -50,7 +51,7 @@ export function DiscoveryHub({ initial, open, login, authenticated, register }) 
     let alive = true;
     set(null);
     api
-      .get(root + '/discovery', { params: author ? { author } : {} })
+      .get(root + '/discovery', { params: { author: author || undefined, offset } })
       .then((r) => {
         if (alive) set(r.data);
       })
@@ -60,7 +61,7 @@ export function DiscoveryHub({ initial, open, login, authenticated, register }) 
     return () => {
       alive = false;
     };
-  }, [author, tick]);
+  }, [author, tick, offset]);
   const profile = (id) => {
     setAuthor(id);
     select('프로필');
@@ -106,6 +107,16 @@ export function DiscoveryHub({ initial, open, login, authenticated, register }) 
         )
       ) : (
         <>
+          {(data.total > 200 || offset > 0) && (
+            <View style={s.wrap}>
+              <Text style={s.small}>
+                순위·보상·프로필 범위 · 등록 최신순 {offset + 1}~{Math.min(offset + 200, data.total)} /{' '}
+                {data.total}명
+              </Text>
+              {offset > 0 && action('이전 인물', () => move(offset - 200))}
+              {offset + 200 < data.total && action('다음 인물', () => move(offset + 200))}
+            </View>
+          )}
           {tab === '기여 센터' && (
             <>
               <View style={s.hero}>
@@ -119,12 +130,8 @@ export function DiscoveryHub({ initial, open, login, authenticated, register }) 
               <View style={s.card}>
                 <Text style={s.title}>기여 보상 안내</Text>
                 <Text style={s.small}>
-                  최초 발견자에게는 발견 기록이 남아요. 계약 확인을 마친 인물만 후속 기여 보상이 있어요. 비어
-                  있던 항목을 처음 채우거나 새로운 사건을 제안하면 운영자 검수 후 1주를 받을 수 있어요.
-                </Text>
-                <Text style={s.small}>
-                  남은 발행량 안에서만 배정하며 후속 보상은 인물별 24시간에 한 번이에요. 승인 7일 후 내
-                  발견에서 받으세요. 현금화할 수 없는 모의 주식이에요.
+                  최초 발견은 30 XP, 검수를 통과한 새 항목과 사건은 인물별 24시간마다 최대 10 XP를 기록합니다.
+                  XP는 거래하거나 현금화할 수 없습니다. 과거에 배정된 주식은 내 기여 보상에서 받으세요.
                 </Text>
               </View>
               {!!data.recent.length && (
@@ -159,14 +166,22 @@ export function DiscoveryHub({ initial, open, login, authenticated, register }) 
             <View style={s.card}>
               <Text style={s.title}>발견자 TOP 50</Text>
               <Text style={s.small}>
-                발견한 인물 중 본인 인증을 마친 수, 최초 등록 수, 승인 기여 수 순이에요.
+                승인된 기여 XP를 우선하고 동점이면 인증된 발견, 최초 등록과 기여 건수를 봅니다.
               </Text>
               {!data.ranking.length && <Text style={s.small}>첫 등록이 승인되면 순위가 생겨요.</Text>}
               {data.ranking.map((u, i) =>
                 row(
                   u.id,
                   i + 1 + '   @' + u.username,
-                  '인증 ' + u.verified + '명 · 발견 ' + u.found + '명 · 기여 ' + u.contributions + '건',
+                  '인증 ' +
+                    u.verified +
+                    '명 · 발견 ' +
+                    u.found +
+                    '명 · 기여 ' +
+                    u.contributions +
+                    '건 · ' +
+                    (u.xp || 0) +
+                    ' XP',
                   () => profile(u.id),
                 ),
               )}
@@ -180,7 +195,8 @@ export function DiscoveryHub({ initial, open, login, authenticated, register }) 
                   <>
                     <Text style={s.strong}>{p.found ? '최초 발견자' : '문서 기여자'}</Text>
                     <Text style={s.small}>
-                      발견 {p.found}명 · 인증 성공 {p.verified}명 · 승인 기여 {p.contributions}건
+                      발견 {p.found}명 · 인증 성공 {p.verified}명 · 승인 기여 {p.contributions}건 ·{' '}
+                      {p.xp || 0} XP
                     </Text>
                     {!data.own &&
                       action(

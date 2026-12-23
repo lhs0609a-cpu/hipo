@@ -50,12 +50,12 @@ exports.getMyReferralCode = async (req, res) => {
     });
 
     // 딥링크 URL 생성
-    const inviteLink = `https://hipo.app/invite/${user.referralCode}`;
+    const inviteLink = `${process.env.FRONTEND_URL || 'https://frontend-ruddy-eight-75.vercel.app'}/app?ref=${user.referralCode}`;
     const shareMessage = `HIPO에서 나에게 투자해봐! 가입하면 1,000 PO 즉시 지급! ${inviteLink}`;
 
     res.json({
       referralCode: user.referralCode,
-      inviteLink,
+      inviteLink, referralLink:inviteLink,
       shareMessage,
       stats: {
         totalInvites: parseInt(referralStats[0]?.totalInvites || 0),
@@ -71,15 +71,15 @@ exports.getMyReferralCode = async (req, res) => {
 
 // 추천 코드 적용 (회원가입 시)
 exports.applyReferralCode = async (req, res) => {
-  const t = await sequelize.transaction();
+  const t = await require('../services/tradingTransaction')();
 
   try {
-    const { code } = req.body;
+    const code = String(req.body.code || req.body.referralCode || '').trim().toUpperCase();
     const userId = req.user.id;
 
     // 이미 추천 받은 적 있는지 확인
     const existingReferral = await Referral.findOne({
-      where: { referredUserId: userId }
+      where: { referredUserId: userId },transaction:t
     });
 
     if (existingReferral) {
@@ -89,7 +89,7 @@ exports.applyReferralCode = async (req, res) => {
 
     // 추천인 찾기
     const referrer = await User.findOne({
-      where: { referralCode: code.toUpperCase() }
+      where: { referralCode: code },transaction:t
     });
 
     if (!referrer) {
@@ -102,23 +102,25 @@ exports.applyReferralCode = async (req, res) => {
       return res.status(400).json({ message: '자신의 추천 코드는 사용할 수 없습니다' });
     }
 
+    const priorTrade=await require('../models').PersonEntry.count({where:{userId,kind:['issue','buy']},transaction:t});
+    const linked=await Referral.count({where:{referrerId:userId,referredUserId:referrer.id},transaction:t});
+    const same=(email)=>String(email||'').toLowerCase().replace(/^(.*?)@(?:gmail|googlemail)\.com$/,(_,local)=>local.split('+')[0].replaceAll('.','')+'@gmail.com');
+    const current=await User.findByPk(userId,{transaction:t});
+    if(priorTrade || linked || (current.email&&same(current.email)===same(referrer.email))){
+      await t.rollback();
+      return res.status(400).json({message:'첫 매수 전, 서로 다른 신규 초대 관계만 등록할 수 있습니다.'});
+    }
     // 추천 관계 생성
-    await Referral.create({
+    const relation=await Referral.create({
       referrerId: referrer.id,
       referredUserId: userId,
-      referralCode: code.toUpperCase(),
+      referralCode:code+':'+userId,
       status: 'PENDING'
     }, { transaction: t });
 
-    // 피추천인 보상 (1,000 PO)
-    const referredUser = await User.findByPk(userId);
-    referredUser.poBalance += 1000;
-    await referredUser.save({ transaction: t });
-
-    // 추천인 보상 (500 PO) - 가입 보상
-    referrer.poBalance += 500;
-    await referrer.save({ transaction: t });
-
+    const {changeBalance}=require('../services/poAccountService');
+    const {user:referredUser}=await changeBalance(userId,1000,t,{relatedId:relation.id,description:'추천 코드 등록'});
+    await changeBalance(referrer.id,500,t,{relatedId:relation.id,description:'친구 초대 적립'});
     // 주간 리더보드 업데이트
     await updateWeeklyLeaderboard(referrer.id, t);
 
@@ -133,7 +135,7 @@ exports.applyReferralCode = async (req, res) => {
 
     await t.commit();
 
-    res.json({
+    res.status(req.path==='/register'?201:200).json({referral:relation,
       success: true,
       message: '추천 코드가 적용되었습니다. 1,000 PO가 지급되었습니다!',
       reward: 1000
@@ -172,8 +174,8 @@ const updateWeeklyLeaderboard = async (userId, transaction) => {
 };
 
 // 추천인의 첫 거래 완료 시 호출
-exports.onReferredUserFirstTrade = async (userId) => {
-  const t = await sequelize.transaction();
+exports.onReferredUserFirstTrade = async (userId, parent) => {
+  const t = parent || await require('../services/tradingTransaction')();
 
   try {
     const referral = await Referral.findOne({
@@ -181,30 +183,23 @@ exports.onReferredUserFirstTrade = async (userId) => {
         referredUserId: userId,
         status: 'PENDING'
       },
-      include: [{ model: User, as: 'referrer' }]
+      transaction:t
     });
 
     if (!referral) {
-      await t.rollback();
+      if(!parent)await t.rollback();
       return;
     }
 
     // 상태 업데이트
     referral.status = 'COMPLETED';
     referral.firstPurchaseAt = new Date();
-    referral.totalCommission += 1000;
+    referral.totalCommission = Number(referral.totalCommission)+1000;
     await referral.save({ transaction: t });
 
-    // 추천인 추가 보상 (1,000 PO)
-    const referrer = await User.findByPk(referral.referrerId);
-    referrer.poBalance += 1000;
-    await referrer.save({ transaction: t });
-
-    // 피추천인 추가 보상 (500 PO)
-    const referredUser = await User.findByPk(userId);
-    referredUser.poBalance += 500;
-    await referredUser.save({ transaction: t });
-
+    const {changeBalance}=require('../services/poAccountService');
+    await changeBalance(referral.referrerId,1000,t,{relatedId:referral.id,description:'친구 첫 거래'});
+    const {user:referredUser}=await changeBalance(userId,500,t,{relatedId:referral.id,description:'첫 거래 적립'});
     // 주간 리더보드 - 완료 카운트 업데이트
     const weekStart = getWeekStart();
     const leaderboard = await InviteLeaderboard.findOne({
@@ -226,7 +221,7 @@ exports.onReferredUserFirstTrade = async (userId) => {
       where: {
         referrerId: referral.referrerId,
         status: 'COMPLETED'
-      }
+      },transaction:t
     });
 
     if (totalCompleted >= 10) {
@@ -242,9 +237,10 @@ exports.onReferredUserFirstTrade = async (userId) => {
       data: { referredUserId: userId }
     }, { transaction: t });
 
-    await t.commit();
+    if(!parent)await t.commit();
   } catch (error) {
-    await t.rollback();
+    if(parent)throw error;
+    if(!t.finished)await t.rollback();
     console.error('Referral first trade reward error:', error);
   }
 };
@@ -253,7 +249,7 @@ exports.onReferredUserFirstTrade = async (userId) => {
 const grantVIPBadge = async (userId, transaction) => {
   // VIP 뱃지 찾기/생성
   let vipBadge = await Badge.findOne({
-    where: { name: 'VIP_INVITER' }
+    where: { name: 'VIP_INVITER' },transaction
   });
 
   if (!vipBadge) {
@@ -268,7 +264,7 @@ const grantVIPBadge = async (userId, transaction) => {
 
   // 이미 보유 여부 확인
   const existing = await UserBadge.findOne({
-    where: { userId, badgeId: vipBadge.id }
+    where: { userId, badgeId: vipBadge.id },transaction
   });
 
   if (!existing) {
@@ -633,7 +629,7 @@ exports.getShareCard = async (req, res) => {
       shareData,
       shareMessage,
       shareUrl: `https://hipo.app/stock/${stock.id}`,
-      referralUrl: `https://hipo.app/invite/${user.referralCode}`
+      referralUrl: `${process.env.FRONTEND_URL || 'https://frontend-ruddy-eight-75.vercel.app'}/app?ref=${user.referralCode}`
     });
   } catch (error) {
     console.error('Get share card error:', error);
@@ -881,95 +877,4 @@ exports.grantEarlyBirdBadgeInternal = async (userId, stockId) => {
 };
 
 // 첫 거래 추천인 보상 (내부용)
-exports.onReferredUserFirstTradeInternal = async (userId) => {
-  const t = await sequelize.transaction();
-
-  try {
-    const referral = await Referral.findOne({
-      where: {
-        referredUserId: userId,
-        status: 'PENDING'
-      },
-      include: [{ model: User, as: 'referrer' }]
-    });
-
-    if (!referral) {
-      await t.rollback();
-      return;
-    }
-
-    // 상태 업데이트
-    referral.status = 'COMPLETED';
-    referral.firstPurchaseAt = new Date();
-    referral.totalCommission = (referral.totalCommission || 0) + 1000;
-    await referral.save({ transaction: t });
-
-    // 추천인 추가 보상 (1,000 PO)
-    const referrer = await User.findByPk(referral.referrerId, { transaction: t });
-    if (referrer) {
-      referrer.poBalance = (referrer.poBalance || 0) + 1000;
-      await referrer.save({ transaction: t });
-    }
-
-    // 피추천인 추가 보상 (500 PO)
-    const referredUser = await User.findByPk(userId, { transaction: t });
-    if (referredUser) {
-      referredUser.poBalance = (referredUser.poBalance || 0) + 500;
-      await referredUser.save({ transaction: t });
-    }
-
-    // 주간 리더보드 - 완료 카운트 업데이트
-    const weekStart = getWeekStart();
-    const leaderboard = await InviteLeaderboard.findOne({
-      where: {
-        userId: referral.referrerId,
-        weekStart: weekStart.toISOString().split('T')[0]
-      },
-      transaction: t
-    });
-
-    if (leaderboard) {
-      leaderboard.completedInvites = (leaderboard.completedInvites || 0) + 1;
-      leaderboard.earnedReward = (leaderboard.earnedReward || 0) + 1000;
-      await leaderboard.save({ transaction: t });
-    }
-
-    // 10명 초대 달성 시 VIP 뱃지
-    const totalCompleted = await Referral.count({
-      where: {
-        referrerId: referral.referrerId,
-        status: 'COMPLETED'
-      },
-      transaction: t
-    });
-
-    if (totalCompleted >= 10) {
-      await grantVIPBadge(referral.referrerId, t);
-    }
-
-    // 알림 발송
-    if (referrer && referredUser) {
-      await Notification.create({
-        userId: referral.referrerId,
-        type: 'REFERRAL',
-        title: '🎉 친구 첫 거래 완료!',
-        message: `${referredUser.username}님이 첫 거래를 완료했습니다. 1,000 PO 추가 지급!`,
-        data: { referredUserId: userId }
-      }, { transaction: t });
-
-      await Notification.create({
-        userId: userId,
-        type: 'REFERRAL',
-        title: '🎁 첫 거래 보너스!',
-        message: `첫 거래 완료 보상으로 500 PO가 지급되었습니다!`,
-        data: { referrerId: referral.referrerId }
-      }, { transaction: t });
-    }
-
-    await t.commit();
-    console.log(`First trade reward: Referrer ${referral.referrerId} +1000 PO, User ${userId} +500 PO`);
-  } catch (error) {
-    await t.rollback();
-    console.error('On referred user first trade internal error:', error);
-  }
-};
+exports.onReferredUserFirstTradeInternal = exports.onReferredUserFirstTrade;

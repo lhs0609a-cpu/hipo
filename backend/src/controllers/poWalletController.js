@@ -17,9 +17,11 @@ exports.getWalletBalance = async (req, res) => {
     });
     // Primary and secondary person bids debit PO immediately. Never deduct them again.
     const personReserved = bids.reduce((total, bid) => total + bid.remaining * bid.price, 0);
+    const dayStart=new Date(Math.floor((Date.now()+32400000)/86400000)*86400000-32400000);
+    const todayDividend=await CoinTransaction.sum('amount',{where:{userId:user.id,transactionType:'EARN',source:'STOCK_DIVIDEND',createdAt:{[require('sequelize').Op.gte]:dayStart}}})||0;
     const funded = await funding.summary(user.id);
     res.json({
-      balance,
+      todayDividend,balance,
       poBalance: balance,
       availableBalance,
       reservedBalance: reservedBalance + personReserved,

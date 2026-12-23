@@ -108,7 +108,7 @@ function empty(title, message, cta) {
   return box;
 }
 let seq = 0;
-async function search(q = '') {
+async function search(q = '', offset = 0) {
   const i = ++seq,
     results = $('results');
   const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
@@ -120,9 +120,11 @@ async function search(q = '') {
   if ($('records')) $('records').hidden = !recordCount;
   results.textContent = '인물을 불러오고 있어요.';
   try {
-    const { pages } = await api(people + '/?q=' + encodeURIComponent(q));
+    const { pages, total } = await api(people + '/?q=' + encodeURIComponent(q) + '&offset=' + offset);
     if (i !== seq) return;
-    $('resultTitle').textContent = q ? '검색 결과 ' + pages.length + '명' : '최근 업데이트';
+    $('resultTitle').textContent = q
+      ? '인물 ' + (total ?? pages.length) + '명 · 기록 ' + recordCount + '건'
+      : '최근 업데이트';
     results.replaceChildren();
     for (const p of pages) {
       const card = link('', '/person/' + p.id, 'result');
@@ -131,7 +133,19 @@ async function search(q = '') {
       card.append(avatar(p.name), copy, el('span', '기록 보기 ›'));
       results.append(card);
     }
-    if (!pages.length)
+    if (total > 100) {
+      for (const [label, start] of [
+        ['이전', offset - 100],
+        ['다음', offset + 100],
+      ]) {
+        if (start < 0 || start >= total) continue;
+        const b = el('button', label, 'btn');
+        b.type = 'button';
+        b.onclick = () => search(q, start);
+        results.append(b);
+      }
+    }
+    if (!pages.length && !recordCount)
       results.append(
         empty(
           q
@@ -163,6 +177,11 @@ async function profile() {
   view.textContent = '기록을 불러오고 있어요.';
   if (!validId(id)) throw Error('잘못된 인물 주소입니다.');
   if (stockMode) return openMarket(view, 'stock', id);
+  const canonical = await api(people + '/' + id + '/canonical');
+  if (canonical.id !== id) {
+    location.replace('/person/' + canonical.id + location.search);
+    return;
+  }
   if (params.has('embedded')) {
     document.querySelector('header').hidden = true;
     document.querySelector('.mobile').style.setProperty('display', 'none', 'important');
@@ -170,7 +189,7 @@ async function profile() {
     document.body.style.background = 'white';
   } else {
     const binding = await api(people + '/wiki/linked/' + id).catch(() => null);
-    if (binding?.slug && /^[a-z0-9-]+$/.test(binding.slug)) {
+    if (binding?.slug && binding.slug !== id && /^[a-z0-9-]+$/.test(binding.slug)) {
       location.replace('/records/' + binding.slug + '.html#market');
       return;
     }
@@ -195,6 +214,7 @@ async function profile() {
     if (p[k]) bio.append(el('hr'), el('h3', fields[k][0]), el('p', p[k]));
   const links = el('div', null, 'links');
   links.append(
+    link('공동 위키 열기', '/records/' + p.id + '.html'),
     external('공식 채널', p.handle),
     external('출처 확인', p.source),
     link('편집 제안', '/write?edit=' + id),
@@ -225,6 +245,7 @@ async function profile() {
     p.marketAccess
       ? link('인물 마켓 열기', '/app?person=' + id, 'btn')
       : el('p', '본인 인증과 계약 확인 후 모의 마켓이 열려요.'),
+    link('공식 소식 · 팬 활동', '/app?person=' + id + '&tab=news'),
     link('기록 추가 · 인증 · 신고', '/app?person=' + id),
   );
   cols.append(bio, side);
@@ -235,7 +256,10 @@ async function profile() {
     const action = (label, kind, enabled) => {
       const b = el('button', label, 'btn');
       b.onclick = async () => {
-        if (!token()) return location.assign('/app?person=' + id);
+        if (!token()) {
+          sessionStorage.setItem('hipo.resume', JSON.stringify({ id, until: Date.now() + 900000 }));
+          return location.assign('/app?target=login');
+        }
         b.disabled = true;
         try {
           await api(people + '/' + id + '/fans', { kind, enabled }, true);
@@ -319,6 +343,28 @@ async function editor() {
     label.append(input);
     $(optional ? 'extra' : 'fields').append(label);
   }
+  if (!id) {
+    const candidates = el('div', null, 'links');
+    controls.name.parentNode.after(candidates);
+    const suggest = async () => {
+      const q = controls.name.value.trim();
+      candidates.replaceChildren();
+      if (!q) return;
+      try {
+        const { pages } = await api(people + '/?q=' + encodeURIComponent(q));
+        if (controls.name.value.trim() !== q) return;
+        for (const p of pages.slice(0, 4))
+          candidates.append(link(p.name + ' · 기존 인물 확인', '/person/' + p.id, 'sub'));
+        for (const r of document.querySelectorAll('#records [data-find]'))
+          if (r.dataset.find.toLowerCase().includes(q.toLowerCase())) {
+            const a = r.matches('a') ? r : r.querySelector('a');
+            if (a) candidates.append(link('기존 위키 확인', a.href, 'sub'));
+          }
+      } catch {}
+    };
+    controls.name.addEventListener('blur', suggest);
+    suggest();
+  }
   function snapshot() {
     const data = Object.fromEntries(Object.entries(controls).map(([k, c]) => [k, c.value.trim()]));
     if (id) {
@@ -399,6 +445,29 @@ async function start() {
     };
     search();
     initQuotes();
+    api(people + '/pulse', undefined, true)
+      .then(({ pages, records }) => {
+        const box = $('pulseNews');
+        if (!box) return;
+        const updates = pages.filter((p) => p.news.length || p.schedule).slice(0, 5);
+        box.append(el('h2', updates.length ? '오늘 확인할 활동' : '첫 기여를 시작해 보세요'));
+        for (const p of updates)
+          box.append(
+            link(
+              p.name + ' · ' + (p.news[0]?.title || p.schedule),
+              '/app?person=' + p.id + '&tab=news',
+              'result',
+            ),
+          );
+        if (!updates.length) {
+          box.append(el('p', '활동 연표에 빠진 작품이 있나요? 공식 출처 하나로 편집을 제안할 수 있어요.'));
+          for (const r of records.slice(0, 3))
+            box.append(link(r.name + ' 활동 기록 보기 ›', '/records/' + r.slug + '.html#contribute', 'sub'));
+          if (!records.length) box.append(link('인물 등록 신청', '/write', 'btn'));
+        }
+        box.hidden = false;
+      })
+      .catch(() => {});
   }
   await account();
 }

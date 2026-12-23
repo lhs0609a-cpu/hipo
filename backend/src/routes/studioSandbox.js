@@ -5,10 +5,50 @@ const enabled = () =>
   (process.env.NODE_ENV === 'development' && process.env.STUDIO_SANDBOX === 'true');
 const active = (r) =>
   ['captured', 'settled'].includes(r.state) && (!r.expiresAt || +r.expiresAt > Date.now());
+async function journal(order, state, opt, actor = null) {
+  const accounts = {
+    captured: ['buyer', 'escrow'],
+    cancelled: ['escrow', 'buyer'],
+    settled: ['escrow', 'creator'],
+  };
+  const [from, to] = accounts[state];
+  const { id, pageId, userId, amount } = order;
+  await Record.create(
+    {
+      pageId,
+      userId,
+      kind: 'journal',
+      state,
+      productId: id,
+      amount,
+      reviewerId: actor,
+      requestId: 'journal:' + state + ':' + id,
+      content: JSON.stringify({ from, to }),
+    },
+    opt,
+  );
+}
+async function mine(userId, offset) {
+  if (!enabled()) return null;
+  return Record.findAndCountAll({
+    where: { kind: 'order', userId },
+    attributes: ['id', 'state', 'amount', 'createdAt', 'expiresAt'],
+    order: [
+      ['createdAt', 'DESC'],
+      ['id', 'ASC'],
+    ],
+    limit: 50,
+    offset,
+  });
+}
 async function dashboard(page, user, opt) {
   if (!enabled() || !user || !ex.authorized(page)) return null;
   const owner = page.ownerId === user.id;
-  const rows = await Record.findAll({ where: { pageId: page.id }, order: [['createdAt', 'DESC']], ...opt });
+  const rows = await Record.findAll({
+    where: { pageId: page.id, kind: ['order', 'exclusive', 'membership', 'brand'] },
+    order: [['createdAt', 'DESC']],
+    ...opt,
+  });
   const orders = rows.filter(
     (r) => r.kind === 'order' && (owner || r.userId === user.id || user.role === 'admin'),
   );
@@ -99,6 +139,7 @@ function mount({ post, pageFor, check, clean }) {
           },
           opt,
         );
+        await journal(row, 'captured', opt);
       } else if (['accept', 'decline'].includes(action)) {
         check(owner && row.kind === 'brand' && row.state === 'proposed', '처리할 수 없는 제안입니다.', 409);
         await row.update({ state: action === 'accept' ? 'accepted' : 'declined', reviewerId: userId }, opt);
@@ -111,7 +152,14 @@ function mount({ post, pageFor, check, clean }) {
           '권한이 없습니다.',
           403,
         );
-        await row.update({ state: action === 'cancel' ? 'cancelled' : 'settled', reviewerId: userId }, opt);
+        const state = action === 'cancel' ? 'cancelled' : 'settled';
+        const receipt = await Record.findOne({
+          where: { kind: 'journal', productId: id, state: 'captured', pageId, userId: row.userId },
+          ...opt,
+        });
+        if (action === 'settle') check(receipt?.amount === row.amount, '모의 수납 내역을 대조하세요.', 409);
+        if (receipt) await journal(row, state, opt, userId);
+        await row.update({ state, reviewerId: userId }, opt);
       }
     }
     return {
@@ -121,4 +169,16 @@ function mount({ post, pageFor, check, clean }) {
     };
   });
 }
-module.exports = { mount, dashboard };
+async function cancelOutstanding(pageId, opt) {
+  if (!enabled()) return;
+  const open = await Record.findAll({ where: { pageId, kind: 'order', state: 'captured' }, ...opt });
+  for (const order of open) {
+    if (await Record.count({ where: { kind: 'journal', productId: order.id, state: 'captured' }, ...opt }))
+      await journal(order, 'cancelled', opt);
+  }
+  await Record.update(
+    { state: 'cancelled' },
+    { where: { pageId, kind: 'order', state: 'captured' }, ...opt },
+  );
+}
+module.exports = { mine, mount, dashboard, cancelOutstanding, enabled };

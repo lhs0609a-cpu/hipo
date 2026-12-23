@@ -32,6 +32,10 @@ const level = (shares) =>
             ? '브론즈'
             : '일반';
 const fans = require('../services/personFans');
+const content = (page) =>
+  ex.authorized(page) || (page.state === 'active' && page.ownerId && page.info?.contentConsent === true);
+const creator = (page, user) =>
+  ex.check(content(page) && page.ownerId === user?.id, '공식 콘텐츠 운영 동의가 필요합니다.', 403);
 const ownerOnly = (page, user) =>
   ex.check(ex.authorized(page) && page.ownerId === user?.id && !!user, '인증된 본인만 가능합니다.', 403);
 async function viewer(page, userId, opt = {}) {
@@ -91,10 +95,14 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       pageId = page.id;
     const v = await viewer(page, user?.id);
     const m = await Market.findByPk(pageId);
-    ex.requireAccess(page);
+    check(content(page), '공식 소식이 비공개 상태입니다.', 403);
     const followers = (await fans.stats(page)).interests;
     const stories = await Story.findAll({
-      where: { pageId, hidden: false },
+      where: {
+        pageId,
+        hidden: false,
+        ...(ex.authorized(page) ? {} : { minimum: 0, kind: ['post', 'poll', 'event', 'qa'] }),
+      },
       order: [['createdAt', 'DESC']],
       limit: 100,
     });
@@ -157,6 +165,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       };
     }
     return {
+      trading: ex.authorized(page),
       viewer: v,
       followers,
       analytics,
@@ -169,6 +178,29 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       due: m?.due,
       perks: m?.perks || [],
       cap: m?.cap || 100,
+    };
+  });
+  post('/:id/content-consent', async ({ params, user, body }, opt) => {
+    const page = await pageFor(params.id, opt);
+    check(
+      page.ownerId === user.id && typeof body.enabled === 'boolean' && body.terms === 'content-v1',
+      '인증 계정에서 콘텐츠 이용 범위를 확인하세요.',
+      403,
+    );
+    check(!ex.authorized(page), '마켓 이용 기간에는 계약에 따른 게시 권한이 유지됩니다.', 409);
+    await page.update({ info: { ...page.info, contentConsent: body.enabled } }, opt);
+    await require('../models').PersonReview.create(
+      {
+        pageId: page.id,
+        authorId: user.id,
+        kind: 'content',
+        state: body.enabled ? 'approved' : 'withdrawn',
+        data: { terms: body.terms, enabled: body.enabled },
+      },
+      opt,
+    );
+    return {
+      message: body.enabled ? '공식 소식과 팬 활동을 시작할 수 있어요.' : '공식 콘텐츠 공개를 중단했습니다.',
     };
   });
   post('/:id/follow', async ({ user, params }, opt) => {
@@ -189,7 +221,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     }
     if (body.expand) {
       check(
-        ex.phase(page, m) === 'live' && page.issued === m.cap,
+        ['live', 'batch'].includes(ex.phase(page, m)) && page.issued === m.cap,
         '정규마켓에서 기존 발행분이 소진되어야 합니다.',
       );
       check(!m.expandedAt || now() - m.expandedAt >= 90 * ex.day, '90일에 한 번 추가 발행할 수 있어요.');
@@ -216,7 +248,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
   });
   async function publish({ params, user, body, file }, opt) {
     const page = await pageFor(params.id, opt);
-    ownerOnly(page, user);
+    creator(page, user);
     const minimum = Number(body.minimum || 0),
       days = Number(body.days || 0);
     check(
@@ -225,6 +257,11 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     );
     const kind = body.kind || 'post';
     check(['post', 'poll', 'event', 'live', 'qa', 'goods'].includes(kind), '지원하지 않는 형식입니다.');
+    check(
+      ex.authorized(page) || (!minimum && ['post', 'poll', 'event', 'qa'].includes(kind)),
+      '발행 전에는 일반 소식과 팬 활동만 가능합니다.',
+      403,
+    );
     const options =
       kind === 'poll'
         ? clean(body.options, 600)
@@ -249,6 +286,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       opt,
     );
     if (file) await Asset.create({ id: story.id, bytes: file.buffer }, opt);
+    if (!minimum) await fans.alert(page, '새 공식 소식이 게시됐어요.', opt);
     return { message: '게시했어요.', id: story.id };
   }
   post('/:id/stories', publish);
@@ -257,7 +295,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     auth,
     async (req, res, next) => {
       try {
-        ownerOnly(await pageFor(req.params.id, {}), req.user);
+        creator(await pageFor(req.params.id, {}), req.user);
         upload(req, res, (err) =>
           err || !req.file ? res.status(400).json({ error: '16MB 이하 파일 한 개를 선택하세요.' }) : next(),
         );
@@ -269,9 +307,13 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
   );
   const storyFor = async (params, userId, opt) => {
     const page = await pageFor(params.id, opt);
-    ex.requireAccess(page);
+    check(content(page), '공식 소식이 비공개 상태입니다.', 403);
     const s = await Story.findOne({ where: { id: params.story, pageId: page.id, hidden: false }, ...opt });
-    check(s, '게시물이 없습니다.', 404);
+    check(
+      s && (ex.authorized(page) || (!s.minimum && ['post', 'poll', 'event', 'qa'].includes(s.kind))),
+      '게시물이 없습니다.',
+      404,
+    );
     const v = await viewer(page, userId, opt);
     check(allowed(s, v), '보유 조건을 확인하세요.', 403);
     return { s, v };

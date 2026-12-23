@@ -158,6 +158,14 @@ test('identity, independent agreement review, fan alerts, revocation and reserva
   };
   await send(admin, '/moderate/' + r.id, { ...accept, reference: 'wrong' }).expect(403);
   await send(admin, '/moderate/' + r.id, accept).expect(200);
+  await issue(id, a, 1).expect(403);
+  const listing = await PersonReview.findOne({ where: { pageId: id, kind: 'listing' } });
+  await send(admin, '/moderate/' + listing.id, {
+    action: 'approve',
+    checked: true,
+    note: '발행 심사',
+  }).expect(200);
+  await issue(id, a, 11).expect(409);
   expect((await detail(a, id)).body.phase).toBe('opening');
   expect(JSON.stringify((await detail(a, id)).body)).not.toContain(agreement.reference);
   expect(
@@ -489,7 +497,7 @@ test('the fixed share never exceeds current earnings or creates a deficit', () =
   expect(() => split(-1, { rate: 30, carry: 0 })).toThrow();
 });
 
-test('discovery credits reserve unissued supply, mature once and never move the price', async () => {
+test('XP leaves supply unchanged and legacy grants mature exactly once', async () => {
   const data = profile();
   await send(a, '', data).expect(200);
   const page = await PersonPage.findOne({ where: { handle: data.handle } });
@@ -530,7 +538,8 @@ test('discovery credits reserve unissued supply, mature once and never move the 
   expect((await get()).related[0].id).toBe(partner.id);
   await partner.update({ state: 'paused' });
   expect((await get()).related).toEqual([]);
-  expect((await get()).slots).toBe(9);
+  expect((await get()).slots).toBe(10);
+  expect((await registration.reload()).data.xp).toBe(30);
   const event = {
     kind: 'event',
     title: '첫 공연',
@@ -550,6 +559,14 @@ test('discovery credits reserve unissued supply, mature once and never move the 
   const hub = async () =>
     (await request(app).get('/people/discovery').set('Authorization', tok(a)).expect(200)).body;
   const credit = await PersonReview.findOne({ where: { pageId: id, kind: 'edit', state: 'approved' } });
+  expect(credit.data.xp).toBe(10);
+  expect(credit.data.grant).toBeUndefined();
+  expect((await page.reload()).issued).toBe(0);
+  // Existing grants made before XP remain collectible exactly once.
+  await page.increment('issued');
+  await credit.update({
+    data: { ...credit.data, grant: { quantity: 1, unlockAt: new Date(Date.now() + 86400000).toISOString() } },
+  });
   const collect = () => send(b, path + '/contribution', { reviewId: credit.id });
   await collect().expect(409);
   await credit.update({

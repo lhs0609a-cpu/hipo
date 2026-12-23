@@ -74,7 +74,8 @@ async function main() {
     await call('v/moderate', 0, decision(other), 409);
     await call('v/moderate', 0, decision(other, false, false));
     await users[1].reload();
-    assert.equal(users[1].poBalance, 10010);
+    assert.equal(users[1].poBalance, 10000);
+    assert.equal((await call('v')).history[0].xp,10);
     const current = await call('v');
     assert.equal(current.version, 2);
     assert.equal(current.blocks.at(-1).text, suggest.text);
@@ -127,7 +128,7 @@ async function main() {
     await call('v/suggest', 1, { ...suggest, version: 4 }, 403);
     await call('v/policy', 0, { locked: false });
     assert.equal((await call('linked/' + page.id)).slug, null);
-    assert.equal((await users[1].reload()).poBalance, 10010);
+    assert.equal((await users[1].reload()).poBalance, 10000);
     await call('jin/suggest', 1, { ...suggest, title: undefined, type: 'related', related: 'v' });
     await call('jimin/suggest', 1, { ...suggest, type: 'media', media: source }, 400);
     await call('jimin/suggest', 1, { ...suggest, type: 'media', media: source, rights: '공식 채널 링크' });

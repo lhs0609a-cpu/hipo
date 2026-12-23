@@ -26,6 +26,11 @@ Object.keys(models).forEach(modelName => {
 });
 
 // sequelize와 모델들을 export
+models.PersonPage.addHook('afterSave','marketDeadline',async (page,opt)=>{
+ if(page.isNewRecord || page.changed('info') || page.changed('ownerId') || page.changed('state')){
+   if(page.ownerId || page.previous('ownerId'))await require('../services/deadlines').sync(page,opt);
+ }
+});
 module.exports = {
   sequelize,
   ...models

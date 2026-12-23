@@ -1,8 +1,9 @@
 const { randomUUID } = require('node:crypto');
 const { Op } = require('sequelize');
 const { WikiEntry: Entry, User, PersonPage: Page, PersonPosition, PersonEntry } = require('../models');
+const publication = require('../services/publication');
 const seeds = require('../data/wiki.json');
-const { changeBalance } = require('../services/poAccountService');
+
 const newest = [
   ['createdAt', 'DESC'],
   ['id', 'DESC'],
@@ -26,17 +27,19 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
     );
   const write = (path, fn, admin = false) => post('/wiki/:slug/' + path, fn, admin);
   async function state(slug, opt = {}) {
-    check(Object.hasOwn(seeds, slug), '등록된 기록이 아닙니다.', 404);
+    const base = await publication.seed(slug, opt);
+    check(base, '등록된 기록이 아닙니다.', 404);
     const [latest, policy] = await Promise.all([
       Entry.findOne({ where: { slug, ...approved }, order: [['version', 'DESC']], ...opt }),
       Entry.findOne({ where: { slug, kind: 'policy' }, ...opt }),
     ]);
     return {
       slug,
-      blocks: latest?.data.blocks || seeds[slug].blocks,
+      name: base.name,
+      blocks: latest?.data.blocks || base.blocks,
       version: latest?.version || 1,
       locked: !!policy?.data.locked,
-      pageId: policy?.data.pageId || null,
+      pageId: policy?.data.pageId || base.pageId || null,
       policy,
     };
   }
@@ -54,7 +57,7 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
     check(n < 8, '잠시 후 다시 시도하세요.', 429);
   };
   async function snapshot(slug, version, opt = {}) {
-    if (version === 1) return seeds[slug].blocks;
+    if (version === 1) return (await publication.seed(slug, opt)).blocks;
     check(Number.isInteger(version) && version > 1, '판 번호를 확인하세요.');
     const entry = await Entry.findOne({ where: { slug, version, ...approved }, ...opt });
     check(entry, '해당 판을 찾을 수 없어요.', 404);
@@ -77,15 +80,60 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
         .filter((p) => p.data.hidden || (p.data.pageId && !visible.has(p.data.pageId)))
         .map((p) => p.slug),
     );
-    return { visible: Object.keys(seeds).filter((s) => !denied.has(s)) };
+    const allowed = Object.keys(seeds).filter((s) => !denied.has(s));
+    const heads = await Entry.findAll({
+      where: { ...approved, slug: allowed },
+      attributes: ['slug', [require('sequelize').fn('MAX', require('sequelize').col('version')), 'version']],
+      group: ['slug'],
+      raw: true,
+    });
+    const edits = heads.length
+      ? await Entry.findAll({
+          where: { ...approved, [Op.or]: heads },
+          attributes: ['slug', 'version', 'data', 'updatedAt'],
+        })
+      : [];
+    const revisions = {};
+    for (const row of edits)
+      if (!revisions[row.slug])
+        revisions[row.slug] = {
+          blocks: row.data.blocks,
+          version: row.version,
+          history: [{ date: row.updatedAt }],
+        };
+    const excluded = new Set(
+      policies.filter((p) => p.data.pageId && p.slug !== p.data.pageId).map((p) => p.data.pageId),
+    );
+    for (const slug of denied) excluded.add(slug);
+    const native = (
+      await Page.findAll({
+        where: { state: 'active' },
+        attributes: ['id'],
+        order: [['id', 'ASC']],
+        limit: 49000,
+      })
+    )
+      .map((p) => p.id)
+      .filter((id) => !excluded.has(id));
+    return { visible: allowed, revisions, native };
   });
   get('linked/:id', async ({ params }) => {
     check(uuid(params.id), '인물 주소가 잘못됐어요.');
     const policy = await Entry.findOne({ where: { uniqueKey: 'page:' + params.id, kind: 'policy' } });
     return { slug: policy?.data.hidden ? null : policy?.slug || null };
   });
-  write('fans', async ({ params: { slug }, user, body }, opt) => {
+  async function writable(slug, opt) {
     const s = await state(slug, opt);
+    check(
+      !s.policy?.data.hidden &&
+        (!s.pageId || (await Page.count({ where: { id: s.pageId, state: 'active' }, ...opt }))),
+      '게시 중단 문서입니다.',
+      410,
+    );
+    return s;
+  }
+  write('fans', async ({ params: { slug }, user, body }, opt) => {
+    const s = await writable(slug, opt);
     const page = s.pageId ? await Page.findOne({ where: { id: s.pageId, state: 'active' }, ...opt }) : null;
     check(!s.pageId || page, '참여가 일시 중단된 인물입니다.', 409);
     return fans.set(page, slug, user, body, opt, check);
@@ -169,6 +217,7 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
       .sort((a, b) => b[1] - a[1])
       .map(([id, count]) => ({ author: authors.get(id) || '탈퇴 회원', count }));
     return {
+      name: s.name,
       version: s.version,
       blocks: s.blocks,
       locked: s.locked,
@@ -176,6 +225,7 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
       member: !!user,
       pageId: page?.id || null,
       verified: !!page?.ownerId,
+      outreach: page?.info?.outreach,
       marketOpen: !!page && exchange.authorized(page),
       fans: await fans.stats(page, slug, user?.id),
       ranking,
@@ -189,7 +239,8 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
         before: plain(e.data.before),
         after: plain(e.data.after),
         restoreVersion: e.data.restoreVersion || null,
-        reward: e.rewardKey ? 10 : 0,
+        xp: e.data.xp || 0,
+        reward: e.rewardKey && !e.data.xp ? 10 : 0,
       })),
       queue: queue.map((e) => ({
         ...by(e),
@@ -204,7 +255,7 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
     };
   });
   write('suggest', async ({ params: { slug }, user, body }, opt) => {
-    const s = await state(slug, opt);
+    const s = await writable(slug, opt);
     check(!s.locked, '보호 중인 기록입니다. 토론에 의견을 남겨 주세요.', 403);
     checkVersion(body, s);
     await recent(user.id, 'edit', opt);
@@ -291,7 +342,7 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
     return { message: '검토를 요청했어요. 승인되면 기록에 반영됩니다.' };
   });
   write('discuss', async ({ params: { slug }, body, user }, opt) => {
-    await state(slug, opt);
+    await writable(slug, opt);
     const flag = body.kind === 'report',
       kind = flag ? 'report' : 'talk';
     await recent(user.id, kind, opt);
@@ -318,13 +369,35 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
     'policy',
     async ({ params: { slug }, body, user }, opt) => {
       const s = await state(slug, opt),
-        pageId = body.pageId || null;
+        pageId = body.pageId || (uuid(slug) ? slug : null);
+      if (uuid(slug)) check(pageId === slug, '기본 문서의 인물은 바꿀 수 없습니다.', 409);
+      if (s.policy?.data.hidden)
+        check(pageId === s.pageId, '게시 중단 중에는 연결을 변경할 수 없습니다.', 409);
+      if (s.pageId && s.pageId !== pageId)
+        check(
+          await Page.count({ where: { id: s.pageId, state: 'active' }, ...opt }),
+          '중단된 인물입니다.',
+          409,
+        );
       check(typeof body.locked === 'boolean', '보호 여부를 지정하세요.');
       if (pageId) {
         check(uuid(pageId), '인물 ID를 확인하세요.');
-        const page = await Page.findOne({ where: { id: pageId, state: 'active' }, ...opt });
+        const page = await Page.findByPk(pageId, opt);
         check(
-          page && page.handle === body.handle && [seeds[slug].name, seeds[slug].alias].includes(page.name),
+          page &&
+            (page.state === 'active' ||
+              (s.pageId === page.id && body.hidden === false && s.policy?.data.hidden)),
+          '공개 상태를 확인하세요.',
+          409,
+        );
+        if (!uuid(slug) && s.pageId !== pageId)
+          check(
+            !(await Entry.count({ where: { slug: pageId, kind: ['edit', 'talk'] }, ...opt })),
+            '기존 위키 이력을 먼저 검토하세요.',
+            409,
+          );
+        check(
+          page && page.handle === body.handle && [s.name, seeds[slug]?.alias].includes(page.name),
           '같은 활동명의 공개 인물만 연결할 수 있습니다.',
         );
       }
@@ -340,6 +413,21 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
           { slug, kind: 'policy', authorId: user.id, state: 'private', data, uniqueKey },
           opt,
         );
+      if (
+        pageId &&
+        typeof body.hidden === 'boolean' &&
+        (body.hidden ||
+          s.policy?.data.hidden ||
+          (body.hidden === false && (await Page.findByPk(pageId, opt)).state === 'paused'))
+      ) {
+        await publication.setPublication(
+          await Page.findByPk(pageId, opt),
+          body.hidden,
+          user,
+          body.hidden ? '위키 게시 중단' : clean(body.note, 250),
+          opt,
+        );
+      }
       return { message: '문서 보호와 연결 설정을 저장했어요.' };
     },
     true,
@@ -380,6 +468,7 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
           });
           if (trades) check(body.tradeReviewed === true, '편집자 거래 내역을 확인하세요.', 409);
         }
+        await writable(slug, opt);
         check(!s.locked, '보호를 해제한 뒤 승인하세요.', 409);
         checkVersion({ version: entry.base }, s);
         fields.version = s.version + 1;
@@ -394,10 +483,7 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
             '오늘 이미 보상받은 회원입니다. 보상 없이 승인하세요.',
             409,
           );
-          await changeBalance(entry.authorId, 10, opt.transaction, {
-            description: '인물 기록 기여 · ' + seeds[slug].name,
-            relatedId: entry.id,
-          });
+          fields.data.xp = 10;
           fields.rewardKey = rewardKey;
         }
       }
@@ -407,14 +493,24 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
             { state: 'hidden' },
             { where: { slug, id: entry.data.target, kind: 'talk' }, ...opt },
           );
-        else if (s.policy) {
+        else if (s.policy || s.pageId) {
+          if (!s.policy)
+            s.policy = await Entry.create(
+              {
+                kind: 'policy',
+                slug,
+                state: 'private',
+                authorId: user.id,
+                uniqueKey: 'page:' + s.pageId,
+                data: { pageId: s.pageId },
+              },
+              opt,
+            );
           await s.policy.update({ data: { ...s.policy.data, locked: true, hidden: true } }, opt);
           if (s.pageId) {
             const page = await Page.findByPk(s.pageId, opt);
             if (page) {
-              await page.update({ state: 'paused' }, opt);
-              await exchange.clear(page, opt);
-              opt.transaction.afterCommit(() => exchange.notify(page.id));
+              await publication.setPublication(page, true, user, fields.note, opt);
             }
           }
         } else

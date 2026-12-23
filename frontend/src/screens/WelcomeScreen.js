@@ -17,8 +17,8 @@ export default function WelcomeScreen({ navigation }) {
 
           <View style={styles.copy}>
             <Text style={styles.eyebrow}>DISCOVER PEOPLE EARLY</Text>
-            <Text style={styles.title}>내가 먼저 발견한{`\n`}사람의 성장에 투자해요</Text>
-            <Text style={styles.body}>가상 PO로 좋아하는 크리에이터의{`\n`}주식을 사고 성장 기록을 모아보세요.</Text>
+            <Text style={styles.title}>내가 먼저 발견한{`\n`}사람의 성장을 기록해요</Text>
+            <Text style={styles.body}>좋아하는 크리에이터의{`\n`}소식을 구독하고 활동 기록을 채워보세요.</Text>
           </View>
 
           <LinearGradient colors={['#EEF4FF', '#F7F8FF']} style={styles.visual}>

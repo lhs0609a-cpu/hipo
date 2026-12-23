@@ -40,7 +40,7 @@ function eventData(body, { clean, link, check }) {
     );
   return { title, date, metric, count, source };
 }
-// Reserve only unsold shares. A grant never creates a trade, cash receipt or quote.
+// XP is stored on the approved revision. Legacy grants keep their original quantity.
 async function moderate(page, r, withReward, opt, check) {
   const previous = await Review.findAll({ where: { ...publicWhere, pageId: page.id }, ...opt });
   if (r.kind === 'event') {
@@ -56,32 +56,33 @@ async function moderate(page, r, withReward, opt, check) {
       409,
     );
   }
-  if (!exchange.authorized(page) || !withReward || !types.includes(r.kind) || page.ownerId === r.authorId)
-    return null;
-  const founder = r.kind === 'new';
-  const granted = previous.filter((x) => x.data.grant);
-  const used = granted.filter((x) => x.kind !== 'new').reduce((n, x) => n + x.data.grant.quantity, 0);
-  const slots = r.kind === 'edit' ? fields.filter((f) => r.data[f] && !previous.some((x) => x.data[f])) : [];
-  if (r.kind === 'edit' && !slots.length) return null;
-  if (
-    r.kind === 'event' &&
-    granted.some(
-      (x) => x.kind === 'event' && (x.data.source === r.data.source || x.data.date === r.data.date),
-    )
-  )
-    return null;
-  if (
-    !founder &&
-    granted.some((x) => x.authorId === r.authorId && x.kind !== 'new' && Date.now() - x.updatedAt < day)
-  )
-    return null;
-  const market = await exchange.market(page, opt);
-  const { issues } = await exchange.book(page.id, opt);
-  const available = market.cap - page.issued - issues.reduce((n, b) => n + b.remaining, 0);
-  const quantity = Math.min(available, founder ? 3 : Math.min(1, 10 - used));
-  if (quantity <= 0) return null;
-  await page.update({ issued: page.issued + quantity }, opt);
-  return { quantity, unlockAt: new Date(Date.now() + 7 * day).toISOString() };
+  // Recognition never changes tradable supply. Preserve older grants until claimed.
+  if (r.kind === 'new') return 30;
+  if (!withReward || page.ownerId === r.authorId) return 0;
+  if (previous.some((x) => x.authorId === r.authorId && x.data.xp && Date.now() - x.updatedAt < day))
+    return 0;
+  if (r.kind === 'edit' && !fields.some((f) => r.data[f] && !previous.some((x) => x.data[f]))) return 0;
+  if (r.kind === 'event' && previous.some((x) => x.kind === 'event' && x.data.source === r.data.source))
+    return 0;
+  return 10;
+}
+// Final closure accelerates already granted shares. No retroactive reward weighting.
+async function settleGrants(page, opt, check) {
+  const rows = await Review.findAll({ where: { ...publicWhere, pageId: page.id }, ...opt });
+  for (const r of rows) {
+    if (!r.data.grant || (await Entry.findOne({ where: { key: key(r.id) }, ...opt }))) continue;
+    const quantity = r.data.grant.quantity;
+    check(Number.isSafeInteger(quantity) && quantity > 0, '기여 배정을 확인하세요.', 409);
+    const [position] = await Position.findOrCreate({
+      where: { pageId: page.id, userId: r.authorId },
+      ...opt,
+    });
+    await position.increment('shares', { by: quantity, ...opt });
+    await Entry.create(
+      { key: key(r.id), kind: 'contribution', userId: r.authorId, pageId: page.id, quantity },
+      opt,
+    );
+  }
 }
 async function claim(page, user, reviewId, opt, check) {
   exchange.requireAccess(page);
@@ -171,22 +172,23 @@ async function notify(page, r, grant, opt) {
     message = '팔로우하는 발견자가 새 인물을 등록했어요.';
   }
   const alerts = [...recipients].map((userId) => ({ userId, message }));
-  if (grant)
-    alerts.push({
-      userId: r.authorId,
-      message: '기여 보상 ' + grant.quantity + '주가 배정됐어요. 7일 뒤 발견·기여 → 내 발견에서 받으세요.',
-    });
+  if (grant) alerts.push({ userId: r.authorId, message: '기여 기록에 ' + grant + ' XP가 반영되었습니다.' });
   if (alerts.length)
     await Notification.bulkCreate(
       alerts.map((a) => ({ ...a, relatedId: page.id, title: page.name, type: 'discovery' })),
       opt,
     );
 }
-async function hub(userId, selected) {
-  const pages = await Page.findAll({
+async function hub(userId, selected, offset = 0) {
+  const { count: total, rows: pages } = await Page.findAndCountAll({
+    offset,
+    limit: 200,
     where: { state: 'active' },
     attributes: ['id', 'info', 'name', 'ownerId', 'price', 'createdAt'],
-    order: [['createdAt', 'DESC']],
+    order: [
+      ['createdAt', 'DESC'],
+      ['id', 'ASC'],
+    ],
   });
   const byPage = new Map(pages.map((p) => [p.id, p]));
   const rows = await Review.findAll({
@@ -230,6 +232,7 @@ async function hub(userId, selected) {
       p = byPage.get(r.pageId);
     if (!s) continue;
     s.contributions++;
+    s.xp = (s.xp || 0) + (r.data.xp || 0);
     if (r.kind === 'new') {
       s.found++;
       if (p.ownerId) s.verified++;
@@ -259,12 +262,15 @@ async function hub(userId, selected) {
   );
   const ranking = [...stats.values()].sort(
     (a, b) =>
+      (b.xp||0)-(a.xp||0) ||
       b.verified - a.verified ||
       b.found - a.found ||
       b.contributions - a.contributions ||
       a.username.localeCompare(b.username),
   );
   return {
+    offset,
+    total,
     recent: rows
       .filter((r) => r.kind === 'new')
       .slice(0, 5)
@@ -290,4 +296,4 @@ async function hub(userId, selected) {
       .slice(0, 20),
   };
 }
-module.exports = { notify, hub, moderate, claim, eventData, story };
+module.exports = { settleGrants, notify, hub, moderate, claim, eventData, story };

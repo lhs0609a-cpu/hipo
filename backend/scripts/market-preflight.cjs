@@ -15,7 +15,43 @@ async function inventory() {
       const stocks = await db.Stock.findAll({ attributes: ['userId', 'issuedShares'], ...opts });
       const held = new Map();
       for (const p of positions) held.set(p.pageId, (held.get(p.pageId) || 0) + p.shares);
+      const bids = await db.PersonBid.findAll({
+        where: { state: 'open' },
+        attributes: ['remaining', 'price'],
+        ...opts,
+      });
+      const wallets = new Map(
+        (await db.Wallet.findAll({ attributes: ['userId', 'poBalance'], ...opts })).map((w) => [
+          w.userId,
+          w.poBalance,
+        ]),
+      );
+      const users = await db.User.findAll({ attributes: ['id', 'poBalance'], ...opts });
+      const grants = await db.PersonReview.findAll({
+        where: { state: 'approved', kind: ['new', 'edit', 'event'] },
+        attributes: ['id', 'pageId', 'data'],
+        ...opts,
+      });
+      const claims = new Set(
+        (await db.PersonEntry.findAll({ where: { kind: 'contribution' }, attributes: ['key'], ...opts })).map(
+          (e) => e.key,
+        ),
+      );
+      const pending = new Map();
+      for (const g of grants)
+        if (g.data.grant && !claims.has('discovery:' + g.id))
+          pending.set(g.pageId, (pending.get(g.pageId) || 0) + g.data.grant.quantity);
       return {
+        walletMismatch: users.filter(
+          (u) => wallets.has(u.id) && Number(wallets.get(u.id)) !== Number(u.poBalance),
+        ).length,
+        missingWallet: users.filter((u) => !wallets.has(u.id)).length,
+        unclaimedShares: [...pending.values()].reduce((n, x) => n + x, 0),
+        shareMismatch: pages.filter((p) => p.issued !== (held.get(p.id) || 0) + (pending.get(p.id) || 0))
+          .length,
+        reservedPO: bids.reduce((n, b) => n + BigInt(b.remaining) * BigInt(b.price), 0n).toString(),
+        platformPO: String((await db.PersonPage.sum('platform', opts)) || 0),
+        escrowPO: String((await db.PersonPage.sum('escrow', opts)) || 0),
         dialect: db.sequelize.getDialect(),
         pages: pages.length,
         legacy: stocks.length,

@@ -355,7 +355,10 @@
             (r.holder ? ' · 편집 당시 보유자' : ''),
         ),
         el('small', r.date ? date(r.date) : '최초 원고'),
-        el('p', r.reason + (r.reward ? ' · ' + r.reward + ' 가상 PO' : '')),
+        el(
+          'p',
+          r.reason + (r.xp ? ' · ' + r.xp + ' XP' : '') + (r.reward ? ' · ' + r.reward + ' 가상 PO' : ''),
+        ),
       );
       row.append(
         btn('판 보기', async () => {
@@ -457,7 +460,7 @@
         const reward = el('input');
         reward.type = 'checkbox';
         const label = el('label');
-        label.append(reward, ' 유용한 기여로 선정 · 가상 10 PO (하루 1회)');
+        label.append(reward, ' 유용한 기여로 선정 · 10 XP (하루 1회)');
         const rating = el('select');
         for (const [value, text] of [
           ['', '출처 평가 보류'],
@@ -538,7 +541,7 @@
           'small',
           state.verified
             ? '계약 확인 후 모의 마켓이 열려요.'
-            : '요청은 여기에서 집계돼요. 당사자에게 직접 공유해 주세요.',
+            : ({sent:'공식 초대 전달 완료',reviewing:'운영자 확인 중',declined:'공식 참여 거절'})[state.outreach]||'초대 요청 집계 중 · 자동으로 발송되지 않습니다.',
         ),
       );
     const actions = box(

@@ -12,9 +12,47 @@ module.exports = async (req, res) => {
       cache: 'no-store',
     });
     if (!response.ok) throw Error('visibility ' + response.status);
-    const { visible } = await response.json();
+    const { visible, revisions = {}, native = [] } = await response.json();
     if (!Array.isArray(visible)) throw Error('visibility unavailable');
-    const pages = build('.', {}, new Set(visible));
+    const dynamic = typeof file === 'string' && /^records\/([a-f0-9-]{36})\.html$/.exec(file);
+    if (dynamic) {
+      const slug = dynamic[1];
+      const wiki = await fetch('https://hipo-backend.fly.dev/api/virtual/people/wiki/' + slug, {
+        signal: AbortSignal.timeout(5000),
+        cache: 'no-store',
+      });
+      if (!wiki.ok) return stop([404, 410].includes(wiki.status) ? 410 : 503);
+      const data = await wiki.json();
+      if (data.pageId !== slug) return stop(410);
+      const escape = (value) =>
+        String(value || '')
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;');
+      const name = escape(data.name);
+      const lead = escape(data.blocks.find((b) => b.type === 'lead')?.text);
+      const body = data.blocks
+        .filter((b) => b.type !== 'lead')
+        .map((b) => '<h2>' + escape(b.title) + '</h2><p>' + escape(b.text) + '</p>')
+        .join('');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res
+        .status(200)
+        .end(
+          `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name} | HIPO 인물 기록</title><meta name="description" content="${lead}"><meta property="og:title" content="${name}"><meta property="og:description" content="${lead}"><link rel="stylesheet" href="/discovery.css"><link rel="stylesheet" href="/records.css"><link rel="stylesheet" href="/wiki.css"></head><body class="reading"><header><nav class="shell nav"><a href="/">HIPO 인물 사전</a><a href="/person/${slug}">인물 페이지</a></nav></header><main class="reader"><article data-wiki="${slug}" data-version="${Number(data.version)}" data-names="{}"><div class="recHero"><h1>${name}</h1><p>${lead}</p><small>HIPO 공동 편집 기록</small></div><div id="wikiMount"></div><section data-seed>${body}</section><section data-seed><div class="further"></div></section></article></main><script src="/wiki.js" defer></script></body></html>`,
+        );
+    }
+    const pages = build('.', revisions, new Set(visible));
+    if (file === 'sitemap.xml' && Array.isArray(native)) {
+      const origin = new URL(process.env.HIPO_PUBLIC_URL || 'https://frontend-ruddy-eight-75.vercel.app')
+        .origin;
+      const urls = native
+        .filter((id) => /^[a-f0-9-]{36}$/.test(id))
+        .map((id) => '<url><loc>' + origin + '/records/' + id + '.html</loc></url>')
+        .join('');
+      pages.set(file, pages.get(file).replace('</urlset>', urls + '</urlset>'));
+    }
     if (!pages.has(file) || file === 'robots.txt') return stop(410);
     res.setHeader(
       'Content-Type',

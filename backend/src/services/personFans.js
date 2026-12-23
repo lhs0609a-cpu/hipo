@@ -64,6 +64,8 @@ async function set(page, slug, user, body, opt, check) {
         opt,
       );
   }
+  if (kind === 'interest' && page)
+    await require('./fanLaunch').metric(user.id, page.id, 'interest', opt, enabled ? 1 : 0);
   return {
     message: !enabled
       ? '취소했어요.'
@@ -100,6 +102,47 @@ async function merge(source, target, opt, check) {
 async function qualifiedDemand(page, opt) {
   const { interest } = await members(page.id, null, opt);
   interest.delete(page.ownerId);
-  return interest.size;
+  const { User } = require('../models');
+  const rows = await User.findAll({
+    where: { id: [page.ownerId, ...interest].filter(Boolean) },
+    attributes: ['id', 'email', 'identityVerified', 'createdAt'],
+    ...opt,
+  });
+  const normalize = (email) => {
+    const [local, domain] = email.trim().toLowerCase().split('@');
+    return ['gmail.com', 'googlemail.com'].includes(domain)
+      ? local.split('+')[0].replaceAll('.', '') + '@gmail.com'
+      : email.toLowerCase();
+  };
+  const owner = rows.find((r) => r.id === page.ownerId);
+  const eligible = new Set(
+    rows
+      .filter(
+        (r) =>
+          r.id !== page.ownerId &&
+          r.email &&
+          (r.identityVerified ||
+            Date.now() - r.createdAt >= Number(process.env.HIPO_INTEREST_MIN_HOURS || 0) * 3600000),
+      )
+      .map((r) => normalize(r.email)),
+  );
+  if (owner?.email) eligible.delete(normalize(owner.email));
+  return eligible.size;
 }
-module.exports = { stats, set, notify, merge, qualifiedDemand };
+async function alert(page, message, opt, includeInvites = false) {
+  const { interest, invite } = await members(page.id, null, opt);
+  if (includeInvites) for (const id of invite) interest.add(id);
+  interest.delete(page.ownerId);
+  if (interest.size)
+    await Notification.bulkCreate(
+      [...interest].map((userId) => ({
+        userId,
+        relatedId: page.id,
+        type: 'discovery',
+        title: page.name,
+        message,
+      })),
+      opt,
+    );
+}
+module.exports = { alert, members, stats, set, notify, merge, qualifiedDemand };

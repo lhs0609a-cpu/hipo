@@ -8,8 +8,6 @@ import {
   Platform,
   ActivityIndicator,
   Dimensions,
-  TextInput,
-  Modal,
   Pressable,
 } from 'react-native';
 import ExchangeChart from '../components/ExchangeChart';
@@ -21,17 +19,11 @@ import theme from '../styles/theme';
 import Button from '../components/Button';
 import { SectionCard, ListItem, StatsCard } from '../components/Card';
 
-
 export default function ProfileScreen({ navigation, route }) {
   const [user, setUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [followLoading, setFollowLoading] = useState(false);
-  const [stockData, setStockData] = useState(null);
-  const [showTradeModal, setShowTradeModal] = useState(false);
-  const [tradeType, setTradeType] = useState('buy');
-  const [quantity, setQuantity] = useState('');
-  const [tradeLoading, setTradeLoading] = useState(false);
   const [posts, setPosts] = useState([]);
   const [postsLoading, setPostsLoading] = useState(false);
   const [postsPage, setPostsPage] = useState(1);
@@ -57,7 +49,6 @@ export default function ProfileScreen({ navigation, route }) {
         setUser(currentUserData);
       }
 
-      await loadStockData(targetUserId);
       await loadUserPosts(targetUserId, 1);
     } catch (error) {
       console.error('Profile load error:', error);
@@ -91,17 +82,6 @@ export default function ProfileScreen({ navigation, route }) {
     if (targetUserId) loadUserPosts(targetUserId, postsPage + 1);
   };
 
-  const loadStockData = async (targetUserId) => {
-    try {
-      const stockResponse = await api.get(`/stocks/user/${targetUserId}`);
-      if (stockResponse.data.stock) {
-        setStockData(stockResponse.data.stock);
-      }
-    } catch (error) {
-      console.error('Stock data load error:', error);
-    }
-  };
-
   const handleFollow = async () => {
     try {
       setFollowLoading(true);
@@ -110,7 +90,7 @@ export default function ProfileScreen({ navigation, route }) {
       setUser({
         ...user,
         isFollowing: result.isFollowing,
-        followersCount: result.isFollowing ? user.followersCount + 1 : user.followersCount - 1
+        followersCount: result.isFollowing ? user.followersCount + 1 : user.followersCount - 1,
       });
     } catch (error) {
       console.error('Follow error:', error);
@@ -120,80 +100,22 @@ export default function ProfileScreen({ navigation, route }) {
     }
   };
 
-  const handleTrade = async () => {
-    if (!quantity || parseFloat(quantity) <= 0) {
-      Alert.alert('알림', '수량을 입력해주세요');
-      return;
-    }
-
-    try {
-      setTradeLoading(true);
-      const endpoint = tradeType === 'buy' ? '/stocks/buy' : '/stocks/sell';
-
-      const response = await api.post(endpoint, {
-        stockId: stockData.id,
-        quantity: parseInt(quantity),
-      });
-
-      if (response.data.success) {
-        if (tradeType === 'buy' && !user.isFollowing) {
-          try {
-            await api.post(`/users/${userId}/follow`);
-            setUser({
-              ...user,
-              isFollowing: true,
-              followersCount: (user.followersCount || 0) + 1
-            });
-          } catch (followError) {
-            console.error('Auto follow error:', followError);
-          }
-        }
-
-        Alert.alert(
-          '완료',
-          tradeType === 'buy'
-            ? `${quantity}주를 매수했습니다`
-            : `${quantity}주를 매도했습니다`
-        );
-
-        setShowTradeModal(false);
-        setQuantity('');
-        loadProfile();
-      }
-    } catch (error) {
-      console.error('Trade error:', error);
-      Alert.alert('오류', error.response?.data?.error || '거래 처리 중 오류가 발생했습니다');
-    } finally {
-      setTradeLoading(false);
-    }
-  };
-
-  const openTradeModal = (type) => {
-    setTradeType(type);
-    setQuantity('');
-    setShowTradeModal(true);
-  };
-
   const handleLogout = async () => {
-    Alert.alert(
-      '로그아웃',
-      '로그아웃 하시겠습니까?',
-      [
-        { text: '취소', style: 'cancel' },
-        {
-          text: '확인',
-          onPress: async () => {
-            await AsyncStorage.removeItem('token');
-            await AsyncStorage.removeItem('user');
-            if (Platform.OS === 'web') {
-              window.location.href = '/';
-            } else {
-              navigation.replace('Auth');
-            }
-          },
+    Alert.alert('로그아웃', '로그아웃 하시겠습니까?', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '확인',
+        onPress: async () => {
+          await AsyncStorage.removeItem('token');
+          await AsyncStorage.removeItem('user');
+          if (Platform.OS === 'web') {
+            window.location.href = '/';
+          } else {
+            navigation.replace('Auth');
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   if (loading || !user) {
@@ -205,9 +127,6 @@ export default function ProfileScreen({ navigation, route }) {
   }
 
   const isOwnProfile = !userId || userId === currentUser?.id;
-  const priceChange = stockData?.priceChangePercent || 0;
-  const isUp = priceChange >= 0;
-
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Profile Header */}
@@ -215,9 +134,7 @@ export default function ProfileScreen({ navigation, route }) {
         <View style={styles.profileSection}>
           <View style={styles.avatarContainer}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {user.username?.charAt(0)?.toUpperCase() || '?'}
-              </Text>
+              <Text style={styles.avatarText}>{user.username?.charAt(0)?.toUpperCase() || '?'}</Text>
             </View>
             {user.isVerified && (
               <View style={styles.verifiedBadge}>
@@ -264,66 +181,12 @@ export default function ProfileScreen({ navigation, route }) {
       </View>
 
       {/* Stock Info Section */}
-      {stockData && (
-        <SectionCard title="주식 정보">
-          <View style={styles.stockCard}>
-            <View style={styles.stockPriceRow}>
-              <View>
-                <Text style={styles.stockLabel}>현재가</Text>
-                <Text style={styles.stockPrice}>{stockData.sharePrice?.toLocaleString() || 0} P</Text>
-              </View>
-              <View style={[
-                styles.changeBadge,
-                { backgroundColor: isUp ? theme.colors.stockUpBackground : theme.colors.stockDownBackground }
-              ]}>
-                <Text style={[
-                  styles.changeText,
-                  { color: isUp ? theme.colors.stockUp : theme.colors.stockDown }
-                ]}>
-                  {isUp ? '+' : ''}{priceChange.toFixed(2)}%
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.stockMetaRow}>
-              <View style={styles.stockMetaItem}>
-                <Text style={styles.stockMetaLabel}>시가총액</Text>
-                <Text style={styles.stockMetaValue}>{(stockData.marketCapTotal || 0).toLocaleString()} P</Text>
-              </View>
-              <View style={styles.stockMetaItem}>
-                <Text style={styles.stockMetaLabel}>발행 주식</Text>
-                <Text style={styles.stockMetaValue}>{stockData.totalShares?.toLocaleString() || 0}주</Text>
-              </View>
-              <View style={styles.stockMetaItem}>
-                <Text style={styles.stockMetaLabel}>보유자</Text>
-                <Text style={styles.stockMetaValue}>{stockData.holderCount || 0}명</Text>
-              </View>
-            </View>
-
-            {stockData?.id && <ExchangeChart stockId={stockData.id} period="1W" chartType="line" compact/>}
-{/* Trade Buttons */}
-            {!isOwnProfile && (
-              <View style={styles.tradeButtonsRow}>
-                <Button
-                  variant="buy"
-                  onPress={() => openTradeModal('buy')}
-                  style={styles.tradeButton}
-                >
-                  매수
-                </Button>
-                <Button
-                  variant="sell"
-                  onPress={() => openTradeModal('sell')}
-                  style={styles.tradeButton}
-                >
-                  매도
-                </Button>
-              </View>
-            )}
-          </View>
-        </SectionCard>
-      )}
-
+      <SectionCard title="인물 활동">
+        <ListItem title="인물 사전과 팬 활동" onPress={() => navigation.navigate('People')} />
+        {isOwnProfile && (
+          <ListItem title="공식 페이지 시작하기" onPress={() => navigation.navigate('CreatorStart')} />
+        )}
+      </SectionCard>
       {/* Asset Info */}
       <SectionCard title="자산 정보">
         <ListItem
@@ -397,11 +260,7 @@ export default function ProfileScreen({ navigation, route }) {
       {isOwnProfile && (
         <>
           <SectionCard title="설정">
-            <ListItem
-              title="프로필 수정"
-              showChevron
-              onPress={() => navigation.navigate('EditProfile')}
-            />
+            <ListItem title="프로필 수정" showChevron onPress={() => navigation.navigate('EditProfile')} />
             <ListItem
               title="알림 설정"
               showChevron
@@ -412,19 +271,11 @@ export default function ProfileScreen({ navigation, route }) {
               showChevron
               onPress={() => navigation.navigate('SecuritySettings')}
             />
-            <ListItem
-              title="약관 및 정책"
-              showChevron
-              onPress={() => navigation.navigate('Terms')}
-            />
+            <ListItem title="약관 및 정책" showChevron onPress={() => navigation.navigate('Terms')} />
           </SectionCard>
 
           <View style={styles.logoutSection}>
-            <Button
-              variant="danger"
-              onPress={handleLogout}
-              fullWidth
-            >
+            <Button variant="danger" onPress={handleLogout} fullWidth>
               로그아웃
             </Button>
           </View>
@@ -432,82 +283,6 @@ export default function ProfileScreen({ navigation, route }) {
       )}
 
       <View style={styles.bottomSpacing} />
-
-      {/* Trade Modal */}
-      <Modal
-        visible={showTradeModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowTradeModal(false)}
-      >
-        <Pressable style={styles.modalOverlay} onPress={() => setShowTradeModal(false)}>
-          <Pressable style={styles.modalContent} onPress={e => e.stopPropagation()}>
-            <View style={styles.modalHandle} />
-
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                {tradeType === 'buy' ? '매수' : '매도'}
-              </Text>
-              <Pressable onPress={() => setShowTradeModal(false)}>
-                <Text style={styles.modalClose}>✕</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.modalBody}>
-              <View style={styles.tradeInfoCard}>
-                <View style={styles.tradeInfoRow}>
-                  <Text style={styles.tradeInfoLabel}>크리에이터</Text>
-                  <Text style={styles.tradeInfoValue}>{user.username}</Text>
-                </View>
-                <View style={styles.tradeInfoRow}>
-                  <Text style={styles.tradeInfoLabel}>현재가</Text>
-                  <Text style={styles.tradeInfoValue}>
-                    {stockData?.sharePrice?.toLocaleString() || 0} P
-                  </Text>
-                </View>
-              </View>
-
-              <Text style={styles.inputLabel}>수량</Text>
-              <View style={styles.inputWrapper}>
-                <TextInput
-                  style={styles.input}
-                  placeholder="매수할 주식 수량"
-                  placeholderTextColor={theme.colors.textDisabled}
-                  value={quantity}
-                  onChangeText={setQuantity}
-                  keyboardType="numeric"
-                />
-              </View>
-
-              {quantity && stockData && (
-                <View style={styles.totalCard}>
-                  <Text style={styles.totalLabel}>총 금액</Text>
-                  <Text style={styles.totalValue}>
-                    {(parseInt(quantity || 0) * stockData.sharePrice).toLocaleString()} P
-                  </Text>
-                </View>
-              )}
-
-              {tradeType === 'buy' && !user.isFollowing && (
-                <View style={styles.noticeCard}>
-                  <Text style={styles.noticeText}>매수 시 자동으로 팔로우됩니다</Text>
-                </View>
-              )}
-
-              <Button
-                variant={tradeType === 'buy' ? 'buy' : 'sell'}
-                size="lg"
-                fullWidth
-                loading={tradeLoading}
-                onPress={handleTrade}
-                style={styles.confirmButton}
-              >
-                {tradeType === 'buy' ? '매수하기' : '매도하기'}
-              </Button>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
     </ScrollView>
   );
 }
@@ -755,7 +530,9 @@ const styles = StyleSheet.create({
     fontSize: theme.typography.fontSize.sm,
     color: theme.colors.textSecondary,
   },
-  loadMoreButton: { minHeight: 44, justifyContent: 'center',
+  loadMoreButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: theme.spacing.md,
     alignItems: 'center',
   },

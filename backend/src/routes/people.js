@@ -17,10 +17,12 @@ const tradingTransaction = require('../services/tradingTransaction');
 const { changeBalance, account } = require('../services/poAccountService');
 const economy = require('../services/economyMode');
 const router = express.Router();
+const launch = require('../services/fanLaunch');
 router.use((req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
 });
+const offsetOf = (value) => Math.max(0, Math.min(10000000, parseInt(value, 10) || 0));
 const limit = 100;
 const max = 2147483647;
 
@@ -92,6 +94,8 @@ async function pageFor(id, options, active = true) {
   check(page && (!active || page.state === 'active'), '공개 중인 인물 페이지가 없습니다.', 404);
   return page;
 }
+const identity = (p) => JSON.stringify([p.id, p.handle, p.name, p.ownerId || null]);
+const currentRights = (p, r) => (r.data.identity ? r.data.identity === identity(p) : p.version === r.version);
 function summary(p, m) {
   return {
     id: p.id,
@@ -107,6 +111,7 @@ function summary(p, m) {
     state: p.state,
   };
 }
+launch.mount({ router, route, optionalAuth, post, pageFor, check });
 router.get(
   '/',
   optionalAuth,
@@ -114,10 +119,28 @@ router.get(
     const q = String(req.query.q || '').slice(0, 80);
     const where = { state: 'active' };
     if (q) where.name = { [Op.like]: '%' + q + '%' };
-    const pages = await Page.findAll({ where, order: [['updatedAt', 'DESC']], limit: 100 });
-    const mine = req.user
-      ? await Review.findAll({ where: { authorId: req.user.id }, order: [['updatedAt', 'DESC']], limit: 20 })
-      : [];
+    const offset = offsetOf(req.query.offset),
+      mineOffset = offsetOf(req.query.mineOffset);
+    const { rows: pages, count: total } = await Page.findAndCountAll({
+      where,
+      order: [
+        ['updatedAt', 'DESC'],
+        ['id', 'ASC'],
+      ],
+      offset,
+      limit: 100,
+    });
+    const { rows: mine, count: mineTotal } = req.user
+      ? await Review.findAndCountAll({
+          where: { authorId: req.user.id },
+          order: [
+            ['updatedAt', 'DESC'],
+            ['id', 'ASC'],
+          ],
+          offset: mineOffset,
+          limit: 20,
+        })
+      : { rows: [], count: 0 };
     const queued = new Map();
     const pending = await Bid.findAll({
       where: { pageId: pages.map((p) => p.id), state: 'open', primarySale: true },
@@ -126,10 +149,21 @@ router.get(
     for (const b of pending) queued.set(b.pageId, (queued.get(b.pageId) || 0) + b.remaining);
     const markets = await Market.findAll({ where: { pageId: pages.map((p) => p.id) } });
     return {
+      offset,
+      total,
+      mineOffset,
+      mineTotal,
       pages: pages.map((p) => {
         const m = markets.find((v) => v.pageId === p.id);
         const info = summary(p, m);
-        return { ...info, remaining: info.remaining - (queued.get(p.id) || 0), phase: ex.phase(p, m) };
+        return {
+          ...info,
+          remaining:
+            m?.opensAt && p.info.allocation === 'rounds'
+              ? info.remaining
+              : info.remaining - (queued.get(p.id) || 0),
+          phase: ex.phase(p, m),
+        };
       }),
       mine,
       admin: req.user?.role === 'admin',
@@ -140,17 +174,35 @@ router.get(
   '/review',
   auth,
   isAdmin,
-  route(async () => {
-    const pending = await Review.findAll({
+  route(async ({ query }) => {
+    const offset = offsetOf(query.offset);
+    const { rows: pending, count: total } = await Review.findAndCountAll({
+      offset,
       where: { state: 'pending' },
-      order: [['createdAt', 'ASC']],
+      order: [
+        ['createdAt', 'ASC'],
+        ['id', 'ASC'],
+      ],
       limit: 100,
     });
     const paused = await Page.findAll({ where: { state: 'paused' } });
+    const hidden = (await require('../models').WikiEntry.findAll({ where: { kind: 'policy' } }))
+      .filter((w) => w.data.hidden)
+      .map((w) => ({
+        slug: w.slug,
+        pageId: w.data.pageId,
+        handle: paused.find((p) => p.id === w.data.pageId)?.handle,
+      }));
+
     const pages = await Page.findAll({ where: { id: [...new Set(pending.map((r) => r.pageId))] } });
     const byId = new Map(pages.map((p) => [p.id, p]));
     return {
-      paused: paused.map(summary),
+      pulse: await launch.report(),
+      signals: await require('../services/reviewSignals')(),
+      offset,
+      total,
+      hidden,
+      paused: paused.map((p) => summary(p)),
       pending: pending.map((r) => ({
         ...r.toJSON(),
         data:
@@ -159,6 +211,7 @@ router.get(
             : r.kind === 'license'
               ? { acceptedAt: r.data.acceptedAt, terms: r.data.terms }
               : r.data,
+        wikiCandidate: r.kind === 'new' ? launch.candidate(byId.get(r.pageId).name) : null,
         page: summary(byId.get(r.pageId)),
       })),
       platform: (await Page.sum('platform')) || 0,
@@ -177,16 +230,24 @@ router.get(
       where: { id: [...positions.map((p) => p.pageId), ...owned.map((p) => p.id)] },
     });
     const offers = await Offer.findAll({ where: { sellerId: userId, state: 'open' } });
-    const entries = await Entry.findAll({
+    const offset = offsetOf(req.query.offset);
+    const { rows: entries, count: total } = await Entry.findAndCountAll({
+      offset,
       where: {
         kind: ['issue', 'buy', 'claim', 'reward', 'contribution'],
         [Op.or]: [{ userId }, { sellerId: userId }],
       },
-      order: [['createdAt', 'DESC']],
+      order: [
+        ['createdAt', 'DESC'],
+        ['id', 'ASC'],
+      ],
       limit: 50,
     });
     return {
+      offset,
+      total,
       offers,
+      sandboxOrders: await require('./studioSandbox').mine(userId, offset),
       bids: await Bid.findAll({ where: { userId, state: 'open' } }),
       legacy: await require('../models').Holding.findAll({
         where: { holderId: userId, shares: { [Op.gt]: 0 } },
@@ -215,7 +276,20 @@ router.get(
 router.get(
   '/discovery',
   optionalAuth,
-  route(async ({ user, query }) => discovery.hub(user?.id, query.author)),
+  route(async ({ user, query }) => discovery.hub(user?.id, query.author, offsetOf(query.offset))),
+);
+router.get(
+  '/:id/canonical',
+  route(async ({ params }) => {
+    let p = await pageFor(params.id, {}, false);
+    const seen = new Set();
+    while (p.state === 'merged' && p.info.mergedInto && !seen.has(p.id)) {
+      seen.add(p.id);
+      p = await pageFor(p.info.mergedInto, {}, false);
+    }
+    check(p.state === 'active', '공개 중인 인물이 없습니다.', 404);
+    return { id: p.id };
+  }),
 );
 router.get(
   '/:id/growth',
@@ -273,6 +347,7 @@ router.get(
       limit: 500,
     });
     return {
+      demand: !page.info.marketAccess && !page.info.closure ? await launch.survey(page, req.user) : null,
       sandbox: await require('./studioSandbox').dashboard(page, req.user, {}),
       phase,
       nextAt: ex.authorized(page) ? m?.nextAt : null,
@@ -284,7 +359,20 @@ router.get(
       mine: [...issues, ...bids]
         .filter((b) => b.userId === userId)
         .map((b) => ({ id: b.id, price: b.price, remaining: b.remaining, primarySale: b.primarySale })),
-      page: { ...summary(page, m), remaining: (m?.cap ?? limit) - page.issued - queued },
+      liquidity: ex.authorized(page) && req.user?.role === 'admin' ? await ex.liquidity(pageId, {}) : null,
+      marketDepth: {
+        pending: queued,
+        applicants: new Set(issues.map((o) => o.userId)).size,
+        buyers: new Set(bids.map((o) => o.userId)).size,
+        sellers: new Set(offers.map((o) => o.sellerId)).size,
+        bidVolume: bids.reduce((a, b) => a + b.remaining, 0),
+        last: tradesForChart.at(-1)?.createdAt || null,
+      },
+      page: {
+        ...summary(page, m),
+        remaining:
+          (m?.cap ?? limit) - page.issued - (m?.opensAt && page.info.allocation === 'rounds' ? 0 : queued),
+      },
       owner: userId === page.ownerId,
       position,
       holders,
@@ -307,7 +395,11 @@ post('/', async ({ user, body }, opt) => {
     ...opt,
   });
   check(recent < 30, '한 시간에 30건까지 등록할 수 있습니다.', 429);
-  const handle = link(body.handle).split('?')[0].replace(/\/+$/, '');
+  const address = new URL(link(body.handle));
+  for (const k of [...address.searchParams.keys()])
+    if (/^(utm_|fbclid$|gclid$|si$)/i.test(k)) address.searchParams.delete(k);
+  address.searchParams.sort();
+  const handle = address.href.replace(/\/+$/, '');
   check(handle.length <= 255, '공식 주소가 너무 깁니다.');
   let page = await Page.findOne({ where: { handle }, ...opt });
   if (page) {
@@ -335,7 +427,14 @@ post(
       '보유자는 심사할 수 없습니다.',
       403,
     );
+    await discovery.settleGrants(page, opt, check);
     const holders = await Position.findAll({ where: { pageId, shares: { [Op.gt]: 0 } }, ...opt });
+    check(
+      holders.every((h) => !h.reserved) && holders.reduce((n, h) => n + h.shares, 0) === page.issued,
+      '발행·보유 수량을 대조하세요.',
+      409,
+    );
+    check(!holders.some((h) => h.userId === user.id), '보상 대상자는 종료 심사를 할 수 없습니다.', 403);
     await Review.create(
       {
         pageId,
@@ -370,21 +469,20 @@ post(
     const m = await ex.market(page, opt);
     const pageId = page.id;
     check(
-      !m.opensAt && !m.nextAt && typeof body.live === 'boolean',
-      '일괄 체결이 완료된 뒤 변경하세요.',
-      409,
+      user.id !== page.ownerId &&
+        !(await Position.count({ where: { pageId, userId: user.id, shares: { [Op.gt]: 0 } }, ...opt })),
+      '독립 심사자가 필요합니다.',
+      403,
     );
-    const trades = await Entry.findAll({
-      where: { pageId, kind: 'buy', createdAt: { [Op.gte]: new Date(Date.now() - 7 * ex.day) } },
-      attributes: ['userId', 'sellerId'],
-      ...opt,
-    });
-    const participants = new Set(trades.flatMap((t) => [t.userId, t.sellerId]).filter(Boolean)).size;
+    check(!m.opensAt && typeof body.live === 'boolean', '개장 이후에만 변경할 수 있습니다.', 409);
+    const metrics = await ex.liquidity(pageId, opt);
+    const { participants } = metrics;
     check(
-      !body.live || (participants >= 30 && trades.length >= 100),
-      '최근 7일 30명 이상, 100건 이상의 재거래가 필요합니다.',
+      !body.live || metrics.eligible,
+      '최근 7일 30명·100건 이상, 최다 거래 상대 조합 비중 50% 이하가 필요합니다.',
       409,
     );
+    const scheduled = !!(body.live && m.nextAt);
     await Review.create(
       {
         pageId,
@@ -392,12 +490,28 @@ post(
         authorId: user.id,
         state: 'approved',
         note: clean(body.note, 250),
-        data: { participants, trades: trades.length, live: body.live },
+        data: { ...metrics, scheduled, live: body.live },
       },
       opt,
     );
-    await page.update({ info: { ...page.info, batch: !body.live } }, opt);
-    return { participants, live: body.live };
+    await page.update(
+      {
+        info: {
+          ...page.info,
+          batch: scheduled || !body.live,
+          switchAfterBatch: scheduled,
+          liquidityCheckedAt: new Date().toISOString(),
+        },
+      },
+      opt,
+    );
+    if (!body.live) await ex.scheduleBatch(page, m, opt);
+    return {
+      participants,
+      scheduled,
+      live: !page.info.batch,
+      message: scheduled ? '다음 체결 직후 기준을 재확인해 전환합니다.' : '거래 방식을 반영했습니다.',
+    };
   },
   true,
 );
@@ -415,7 +529,15 @@ post(
         !source.paid &&
         !source.platform &&
         !(await Entry.count({ where: { pageId: source.id }, ...opt })) &&
-        !(await require('../models').WikiEntry.count({ where: { uniqueKey: 'page:' + source.id }, ...opt })),
+        !(await require('../models').WikiEntry.count({
+          where: {
+            [Op.or]: [
+              { uniqueKey: 'page:' + source.id },
+              { slug: source.id, kind: { [Op.notIn]: ['interest', 'invite'] } },
+            ],
+          },
+          ...opt,
+        })),
       '인증·거래·문서 연결 내역을 먼저 검토하세요.',
       409,
     );
@@ -448,9 +570,14 @@ post('/:id/fans', async ({ user, params, body }, opt) =>
 post('/:id/revoke', async ({ user, params }, opt) => {
   const page = await pageFor(params.id, opt, false);
   check(user.id === page.ownerId || user.role === 'admin', '권한이 없습니다.', 403);
-  const where = { pageId: page.id, kind: 'license', state: ['pending', 'approved'] };
+  check(!page.info.closure, '이미 종료 절차에 들어간 계약입니다.', 409);
+  const where = { pageId: page.id, kind: ['license', 'listing'], state: ['pending', 'approved'] };
   const [count] = await Review.update({ state: 'withdrawn', note: '마켓 이용 철회' }, { where, ...opt });
-  check(count, '철회할 계약이나 신청이 없어요.', 409);
+  check(count || page.info.marketAccess, '철회할 계약이나 신청이 없어요.', 409);
+  if (!page.info.marketAccess) {
+    await page.update({ info: { ...page.info, listingPending: false } }, opt);
+    return { message: '발행 전 신청을 취소했습니다. 다시 신청할 수 있습니다.' };
+  }
   await page.update(
     { info: { ...page.info, marketAccess: false, closure: 'withdrawn', closedAt: new Date().toISOString() } },
     opt,
@@ -467,7 +594,11 @@ post('/:id/review', async ({ user, body, params }, opt) => {
   let data;
   if (kind === 'license') {
     check(
-      !page.info.finalized && page.ownerId === user.id && !ex.authorized(page),
+      !page.info.finalized &&
+        !page.info.listingPending &&
+        !page.info.closure &&
+        page.ownerId === user.id &&
+        !ex.authorized(page),
       '인증된 본인만 신청할 수 있습니다.',
       403,
     );
@@ -512,6 +643,7 @@ post('/:id/review', async ({ user, body, params }, opt) => {
       '인물 변경을 막기 위해 등록 후 이름은 바꿀 수 없어요. 정정은 신고로 요청하세요.',
     );
   } else data = { reason: clean(body.reason, 250) };
+  if (['claim', 'license'].includes(kind)) data.identity = identity(page);
   await Review.create({ ...where, version: page.version, data: { ...data, pageName: page.name } }, opt);
   return {
     message: data.challenge
@@ -530,6 +662,31 @@ post(
     const approve = body.action === 'approve';
     const note = clean(body.note, 250);
     const review = { reviewerId: user.id, note, state: approve ? 'approved' : 'rejected' };
+    if (!approve && r.kind === 'listing') {
+      await r.update({ note, reviewerId: user.id }, opt);
+      await require('../models').Notification.create(
+        {
+          userId: r.authorId,
+          relatedId: page.id,
+          type: 'discovery',
+          title: page.name,
+          message: '발행 심사 보류 · ' + note.slice(0, 150),
+        },
+        opt,
+      );
+      return { message: '계약을 유지하고 발행 심사를 보류했어요.' };
+    }
+    if (approve && ['event', 'expand', 'license', 'listing'].includes(r.kind)) {
+      check(
+        page.ownerId !== user.id &&
+          !(await Position.count({
+            where: { pageId: page.id, userId: user.id, shares: { [Op.gt]: 0 } },
+            ...opt,
+          })),
+        '독립 검수자가 필요합니다.',
+        403,
+      );
+    }
     if (approve && ['new', 'edit'].includes(r.kind)) {
       const normalize = (name) => name.normalize('NFKC').replace(/\s/g, '').toLowerCase();
       if (r.kind === 'new' || normalize(page.name) !== normalize(r.data.name)) {
@@ -554,6 +711,7 @@ post(
     }
     if (r.kind === 'new') {
       check(page.state === 'pending', '등록 상태가 변경됐습니다.', 409);
+      if (approve && body.wikiSlug) await launch.link(page, body.wikiSlug, user, opt, check);
       await page.update({ state: approve ? 'active' : 'rejected', version: approve ? 1 : 0 }, opt);
     } else if (approve) {
       check(page.state === 'active', '거래가 중단된 페이지입니다.', 409);
@@ -581,12 +739,12 @@ post(
           409,
         );
         await m.update({ cap: r.data.cap, expandedAt: new Date() }, opt);
+        await page.update({ info: { ...page.info, primaryLimit: Math.max(1, Math.floor(m.cap / 10)) } }, opt);
       } else if (r.kind === 'report') {
-        await page.update({ state: 'paused' }, opt);
-        await ex.clear(page, opt);
+        await require('../services/publication').setPublication(page, true, user, note, opt);
       } else if (r.kind === 'claim') {
         check(
-          !page.ownerId && body.challenge === r.data.challenge && page.version === r.version,
+          !page.ownerId && body.challenge === r.data.challenge && currentRights(page, r),
           '공식 채널의 인증 코드와 문서 버전을 확인하세요. 문서 변경 시 재신청이 필요합니다.',
           409,
         );
@@ -597,13 +755,14 @@ post(
         );
         await ex.clear(page, opt);
         await page.update({ ownerId: r.authorId, info: { ...page.info, marketAccess: false } }, opt);
+        await fans.alert(page, '본인 인증이 완료됐어요. 공식 소식을 확인하세요.', opt, true);
         await Review.update(
           { state: 'rejected', reviewerId: user.id, note: '다른 계정 인증 완료' },
           { where: { pageId: page.id, kind: 'claim', state: 'pending', id: { [Op.ne]: r.id } }, ...opt },
         );
       } else if (r.kind === 'license') {
         check(
-          page.ownerId === r.authorId && !ex.authorized(page) && page.version === r.version,
+          page.ownerId === r.authorId && !ex.authorized(page) && currentRights(page, r),
           '인증 또는 문서 상태가 바뀌었습니다. 재신청이 필요합니다.',
           409,
         );
@@ -627,6 +786,45 @@ post(
           typeof body.expiresAt === 'string' && expiresAt > Date.now() + ex.day,
           '개장 후의 계약 만료 일시를 입력하세요.',
         );
+        check(!page.info.closure && !page.info.listingPending, '종료 심사 또는 발행 심사 중입니다.', 409);
+        review.data = { ...r.data, expiresAt: new Date(expiresAt).toISOString() };
+        await Review.create(
+          {
+            pageId: page.id,
+            authorId: r.authorId,
+            kind: 'listing',
+            version: page.version,
+            data: { identity: identity(page), licenseId: r.id, expiresAt: review.data.expiresAt },
+          },
+          opt,
+        );
+        await page.update({ info: { ...page.info, listingPending: true } }, opt);
+      } else if (r.kind === 'listing') {
+        const license = await Review.findOne({
+          where: {
+            id: r.data.licenseId,
+            pageId: page.id,
+            authorId: page.ownerId,
+            kind: 'license',
+            state: 'approved',
+          },
+          ...opt,
+        });
+        check(
+          license &&
+            page.info.listingPending &&
+            !page.info.closure &&
+            !page.info.finalized &&
+            page.ownerId === r.authorId &&
+            currentRights(page, r),
+          '계약과 문서 상태를 재검토하세요.',
+          409,
+        );
+        check(
+          body.checked === true && Date.parse(license.data.expiresAt) > Date.now() + ex.day,
+          '발행 조건과 만료 시각을 확인하세요.',
+          409,
+        );
         const demand = await fans.qualifiedDemand(page, opt);
         const minimum = Number(process.env.HIPO_LISTING_MIN || 300);
         check(
@@ -634,7 +832,7 @@ post(
           '본인 제외 관심 등록 ' + minimum + '명이 필요합니다.',
           409,
         );
-        review.data = { ...r.data, expiresAt: new Date(expiresAt).toISOString(), demand };
+        review.data = { ...r.data, expiresAt: license.data.expiresAt, demand };
         if (page.escrow) {
           const entry = await Entry.create(
             {
@@ -667,6 +865,10 @@ post(
           {
             info: {
               ...page.info,
+              listingPending: false,
+              primaryLimit: Math.max(1, Math.floor(m.cap / 10)),
+              allocation: 'rounds',
+              listedAt: new Date().toISOString(),
               closure: null,
               closedAt: null,
               batch: true,
@@ -682,11 +884,14 @@ post(
       }
     }
     if (approve && ['new', 'edit', 'event'].includes(r.kind)) {
-      const grant = await discovery.moderate(page, r, body.reward === true, opt, check);
-      if (grant) review.data = { ...r.data, grant };
+      const xp = await discovery.moderate(page, r, body.reward === true, opt, check);
+      if (xp) review.data = { ...r.data, xp };
     }
     await r.update(review, opt);
-    if (approve) await discovery.notify(page, r, review.data?.grant, opt);
+    if (approve && r.kind === 'event') await fans.alert(page, '새 활동 기록이 승인됐어요.', opt);
+    if (approve && ['new', 'event', 'edit'].includes(r.kind))
+      await launch.metric(r.authorId, page.id, 'contribute', opt);
+    if (approve) await discovery.notify(page, r, review.data?.xp, opt);
     opt.transaction.afterCommit(() => ex.notify(page.id));
     return { message: approve ? '승인했어요.' : '반려했어요.' };
   },
@@ -694,7 +899,7 @@ post(
 );
 post(
   '/:id/state',
-  async ({ params, body }, opt) => {
+  async ({ params, body, user }, opt) => {
     const page = await pageFor(params.id, opt, false);
     check(
       ['active', 'paused'].includes(page.state) && ['active', 'paused'].includes(body.state),
@@ -708,12 +913,13 @@ post(
       });
       check(!policy?.data.hidden, '위키 게시 중단 사유를 먼저 해소하세요.', 409);
     }
-    await page.update({ state: body.state }, opt);
-    if (body.state === 'active' && ex.authorized(page)) {
-      const m = await ex.market(page, opt);
-      if (!m.due && m.cycle !== 'manual') await m.update({ due: ex.periodEnd(m.cycle) }, opt);
-    }
-    if (body.state === 'paused') await ex.clear(page, opt);
+    await require('../services/publication').setPublication(
+      page,
+      body.state === 'paused',
+      user,
+      body.note || '관리자 공개 상태 변경',
+      opt,
+    );
     return { message: '상태를 변경했어요.' };
   },
   true,
@@ -777,12 +983,25 @@ function order(ask) {
     }
     const orders = await ex.book(pageId, opt);
     const own = ask
-      ? orders.bids.some((r) => r.userId === userId)
+      ? [...orders.bids, ...orders.issues].some((r) => r.userId === userId)
       : orders.asks.some((r) => r.sellerId === userId);
     check(!own, '반대 주문을 먼저 취소하세요.', 409);
     const pending = orders.issues.reduce((sum, r) => sum + r.remaining, 0);
+    if (primarySale && page.info.primaryLimit) {
+      const bought = (await Entry.sum('quantity', { where: { pageId, userId, kind: 'issue' }, ...opt })) || 0;
+      const queued = orders.issues.filter((r) => r.userId === userId).reduce((n, r) => n + r.remaining, 0);
+      check(
+        bought + queued + quantity <= page.info.primaryLimit,
+        '계정별 최초 발행 한도는 ' + page.info.primaryLimit + '주입니다. 기존 배정과 예약을 포함합니다.',
+        409,
+      );
+    }
     if (primarySale)
-      check(page.issued + pending + quantity <= m.cap, '최초 판매 잔여 수량이 부족합니다.', 409);
+      check(
+        page.issued + (m.opensAt && page.info.allocation === 'rounds' ? 0 : pending) + quantity <= m.cap,
+        '최초 판매 잔여 수량이 부족합니다.',
+        409,
+      );
     if (!ask && body.offerId)
       check(
         orders.asks.some((a) => a.id === body.offerId && a.price === price && a.remaining >= quantity),

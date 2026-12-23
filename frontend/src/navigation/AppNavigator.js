@@ -42,7 +42,7 @@ import TermsScreen from '../screens/TermsScreen';
 import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
 
 // Stock Features
-import StockMarketScreen from '../screens/StockMarketScreen';
+
 import StockAlertScreen from '../screens/StockAlertScreen';
 import StrategyScreen from '../screens/StrategyScreen';
 import CompetitionScreen from '../screens/CompetitionScreen';
@@ -76,18 +76,18 @@ import LanguageSelectionScreen from '../screens/LanguageSelectionScreen';
 // Advanced Feature Screens
 import SecuritySettingsScreen from '../screens/SecuritySettingsScreen';
 import PortfolioAnalysisScreen from '../screens/PortfolioAnalysisScreen';
-import IPOManagementScreen from '../screens/IPOManagementScreen';
-import IPOEligibilityScreen from '../screens/IPOEligibilityScreen';
-import IPOListScreen from '../screens/IPOListScreen';
-import IPODetailScreen from '../screens/IPODetailScreen';
+
+
+
+
 import WatchlistScreen from '../screens/WatchlistScreen';
 import POChargeScreen from '../screens/POChargeScreen';
-import AdvancedOrderScreen from '../screens/AdvancedOrderScreen';
+
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
 
 // Pre-IPO Screens
-import PreIPOListScreen from '../screens/PreIPOListScreen';
-import PreIPODetailScreen from '../screens/PreIPODetailScreen';
+
+
 import MyPreIPOInvestmentsScreen from '../screens/MyPreIPOInvestmentsScreen';
 
 // Tier Screens
@@ -150,7 +150,7 @@ function MainTabs() {
       />
       <Tab.Screen
         name="Market"
-        component={StockMarketScreen}
+        component={PeopleScreen}
         options={{ title: '발견', headerShown: false }}
       />
       <Tab.Screen
@@ -217,7 +217,7 @@ function MainStack({ initialRouteName }) {
       />
       <Stack.Screen
         name="StockMarket"
-        component={StockMarketScreen}
+        component={PeopleScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
@@ -429,22 +429,22 @@ function MainStack({ initialRouteName }) {
       />
       <Stack.Screen
         name="IPOManagement"
-        component={IPOManagementScreen}
+        component={PeopleScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
         name="IPOEligibility"
-        component={IPOEligibilityScreen}
+        component={PeopleScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
         name="IPOList"
-        component={IPOListScreen}
+        component={PeopleScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
         name="IPODetail"
-        component={IPODetailScreen}
+        component={PeopleScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
@@ -459,7 +459,7 @@ function MainStack({ initialRouteName }) {
       />
       <Stack.Screen
         name="AdvancedOrder"
-        component={AdvancedOrderScreen}
+        component={PeopleScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
@@ -471,12 +471,12 @@ function MainStack({ initialRouteName }) {
       {/* Pre-IPO Screens */}
       <Stack.Screen
         name="PreIPOList"
-        component={PreIPOListScreen}
+        component={PeopleScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
         name="PreIPODetail"
-        component={PreIPODetailScreen}
+        component={PeopleScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
@@ -529,9 +529,11 @@ function MainStack({ initialRouteName }) {
 }
 
 // 앱 네비게이터
+import {takePerson} from './personResume';
 export default function AppNavigator() {
   const { loading, isAuthenticated } = useAuth();
   React.useEffect(()=>{
+    if(!loading&&isAuthenticated&&navigationRef.isReady()){const id=takePerson();if(id){navigationRef.navigate('People',{pageId:id,resume:true});return;}}
     if (loading || !isAuthenticated || typeof window==='undefined' || !window.location) return;
     const next = new URLSearchParams(window.location.search).get('return');
     const savedWiki=window.sessionStorage.getItem('hipo.wikiReturn');
@@ -567,11 +569,12 @@ export default function AppNavigator() {
  if(typeof window!=='undefined'&&window.location?.search){
  const params=new URLSearchParams(window.location.search);
  const target=params.get('target');
+ if(target==='feed')navigationRef.navigate('MainTabs');
  if (target==='hub') navigationRef.navigate('People',{hub:true});
  if (target==='people') navigationRef.navigate('People');
  if (!isAuthenticated && (target==='login'||target==='register')) navigationRef.navigate(target==='login'?'Login':'Register');
  const pageId=params.get('person')
- if(/^[a-f0-9-]{36}$/i.test(pageId||''))navigationRef.navigate('People',{pageId})
+ if(/^[a-f0-9-]{36}$/i.test(pageId||''))navigationRef.navigate('People',{pageId,news:params.get('tab')==='news'})
  }
  }}>
       <MainStack key={isAuthenticated ? 'authenticated' : 'guest'} initialRouteName={isAuthenticated ? 'MainTabs' : 'Welcome'} />

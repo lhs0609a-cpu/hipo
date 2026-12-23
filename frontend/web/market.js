@@ -107,8 +107,8 @@ function initQuotes() {
       [
         ['all', '전체'],
         ['person', '인물 사전'],
-        ['stock', '개인 주식'],
-        ['watch', '관심'],
+
+        ['watch', '기기 북마크'],
       ],
       quoteFilter,
       (k) => {
@@ -132,7 +132,7 @@ function star(key) {
     () => {
       const list = favorites();
       if (list.has(key)) list.delete(key);
-      else if (list.size >= 100) return alert('관심 종목은 이 기기에서 최대 100개까지 저장할 수 있어요.');
+      else if (list.size >= 100) return alert('북마크는 이 기기에서 최대 100개까지 저장할 수 있어요.');
       else list.add(key);
       localStorage.setItem('hipo.watch', JSON.stringify([...list]));
       paint();
@@ -143,7 +143,7 @@ function star(key) {
   function paint() {
     const on = favorites().has(key);
     b.textContent = on ? '★' : '☆';
-    b.setAttribute('aria-label', on ? '이 기기 관심 해제' : '이 기기 관심 추가');
+    b.setAttribute('aria-label', on ? '이 기기 북마크 해제' : '이 기기 북마크 추가');
     b.setAttribute('aria-pressed', String(on));
   }
   paint();
@@ -201,7 +201,7 @@ async function loadQuotes(q = '', start = 0) {
           'p',
           quoteFilter === 'watch'
             ? '이 기기에서 별표를 누른 종목이 여기에 표시돼요.'
-            : '이 목록에 표시할 종목이 없어요.',
+            : '개장한 종목이 없어요. 인물 기록에서 관심 등록과 활동 제안에 참여해 보세요.',
           'muted',
         ),
       );
@@ -383,7 +383,15 @@ async function openMarket(view, type, symbol, profile) {
     price.min = person ? 50 : d.lowerLimit;
     price.max = person ? 1000000 : d.upperLimit;
     $('limits').textContent = person
-      ? '지정가 50~1,000,000 PO · 발행 잔여 ' + num(d.page.remaining) + '주 · 발행가 100 PO'
+      ? '지정가 50~1,000,000 PO · 발행 잔여 ' +
+        num(d.page.remaining) +
+        '주 · 발행가 100 PO' +
+        (d.phase === 'opening' && d.page.allocation === 'rounds'
+          ? ' · 신청순 계정당 1주씩 반복 배정, 미배정 PO 반환'
+          : '') +
+        ' · 매수 대기 ' +
+        (d.marketDepth?.bidVolume ?? 0) +
+        '주 · 매도 체결 미보장'
       : '지정가 ' + num(d.lowerLimit) + '~' + num(d.upperLimit) + ' PO · 24시간 유효';
     reloadChart();
     book();
