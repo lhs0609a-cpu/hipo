@@ -81,9 +81,9 @@ test('Google identity rejects unverified email, resolves username collision and 
   expect(google.email).toBe('google@example.com');
   expect(google.username).not.toBe(user.username);
   expect(google.password).toMatch(/^\$2/);
-  expect(await Stock.count({ where: { userId: google.id } })).toBe(1);
+  expect(await Stock.count({ where: { userId: google.id } })).toBe(0);
   expect((await identity(profile)).id).toBe(google.id);
-  const spy = jest.spyOn(Stock, 'create').mockRejectedValueOnce(new Error('database unavailable'));
+  const spy = jest.spyOn(User.prototype, 'update').mockRejectedValueOnce(new Error('database unavailable'));
   await expect(identity({ ...profile, emails: [{ value: 'rollback@example.com', verified: true }] })).rejects.toThrow();
   expect(await User.count({ where: { email: 'rollback@example.com' } })).toBe(0);
   spy.mockRestore();
@@ -133,7 +133,7 @@ test('withdrawal approval is distinct from bank completion, requires a receipt a
 test('news feed respects real holdings and hides private content from anonymous readers', async () => {
   const { Holding, Post } = require('../src/models');
   const issuer = await User.findOne({ where: { email: 'google@example.com' } });
-  const stock = await Stock.findOne({ where: { userId: issuer.id } });
+  const stock = await Stock.create({ userId: issuer.id, totalShares: 100000, issuedShares: 0, sharePrice: 100 });
   const post = await Post.create({ userId: issuer.id, content: 'shareholder content', visibilityType: 'MINIMUM_SHARES', minimumShares: 3 });
   expect((await request(app).get(`/api/posts/${post.id}`)).status).toBe(403);
   const publicFeed = await request(app).get('/api/posts');

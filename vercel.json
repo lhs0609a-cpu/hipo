@@ -10,15 +10,35 @@
     },
     {
       "source": "/write",
-      "destination": "/index.html"
+      "destination": "/api/records?file=index.html"
     },
     {
       "source": "/person/:id",
-      "destination": "/index.html"
+      "destination": "/api/records?file=index.html"
     },
     {
       "source": "/stock/:id",
-      "destination": "/index.html"
+      "destination": "/api/records?file=index.html"
+    },
+    {
+      "source": "/",
+      "destination": "/api/records?file=index.html"
+    },
+    {
+      "source": "/index.html",
+      "destination": "/api/records?file=index.html"
+    },
+    {
+      "source": "/records",
+      "destination": "/api/records?file=records/index.html"
+    },
+    {
+      "source": "/records/:slug.html",
+      "destination": "/api/records?file=records/:slug.html"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/records?file=sitemap.xml"
     }
   ],
   "headers": [
@@ -67,5 +87,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/records.js": {
+      "includeFiles": "frontend/{content/records/*.json,web/index.html}"
+    }
+  }
 }

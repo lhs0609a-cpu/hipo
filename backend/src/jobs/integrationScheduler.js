@@ -7,7 +7,7 @@ async function runOnce() {
   try {
     try { await require('../services/pushNotificationService').checkReceipts(); }
     catch (error) { console.error('Push receipt check failed:', error.message); }
-    if (require('../services/tossPayoutService').isConfigured()) {
+    if (require('../services/economyMode').enabled() && require('../services/tossPayoutService').isConfigured()) {
       const rows = await Withdrawal.findAll({ where: { status: 'PROCESSING' }, order: [['updatedAt', 'ASC']], limit: 100 });
       for (const row of rows) {
         if (!row.bankInfo?.payout) continue;

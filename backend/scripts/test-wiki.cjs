@@ -111,14 +111,14 @@ async function main() {
       handle: source,
       state: 'active',
     });
-    await call('v/policy', 1, { locked: true, pageId: page.id }, 403);
-    await call('jin/policy', 0, { locked: true, pageId: page.id }, 400);
+    await call('v/policy', 1, { locked: true, handle: source, pageId: page.id }, 403);
+    await call('jin/policy', 0, { locked: true, handle: source, pageId: page.id }, 400);
     const fan = { kind: 'interest', enabled: true };
     await call('v/fans', null, fan, 401);
     await call('v/fans', 1, fan);
     await call('../' + page.id + '/fans', 1, fan);
     await call('v/fans', 2, { kind: 'invite', enabled: true });
-    await call('v/policy', 0, { locked: true, pageId: page.id });
+    await call('v/policy', 0, { locked: true, handle: source, pageId: page.id });
     assert.equal((await call('v', 1)).fans.interests, 1);
     assert.equal((await call('../' + page.id, 2)).fans.requested, true);
     await call('../' + page.id + '/fans', 1, { ...fan, enabled: false });

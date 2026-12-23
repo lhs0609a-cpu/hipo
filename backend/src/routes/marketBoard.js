@@ -1,7 +1,6 @@
-const { Op, fn, col } = require('sequelize');
+const { Op } = require('sequelize');
 const {
   Stock,
-  PriceHistory,
   User,
   StockOrder,
   Transaction,
@@ -15,7 +14,7 @@ const {
 const { activeWhere, getOrderBook } = require('../services/orderBookService');
 const ex = require('../services/personExchange');
 const { publish, stream } = require('../services/marketStream');
-const { tradingDay, isTradable } = require('../services/marketRules');
+const { tradingDay } = require('../services/marketRules');
 const uuid = (x) => typeof x === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const newest = [
   ['createdAt', 'DESC'],
@@ -53,68 +52,18 @@ module.exports = ({ router, optionalAuth, route, post, pageFor, check, clean }) 
       offset = Math.min(60000, Math.max(0, parseInt(query.offset, 10) || 0));
     const watch = typeof query.watch === 'string' ? query.watch.split(',').filter(uuid).slice(0, 100) : null;
     const wanted = watch ? { id: watch } : {};
-    const [stocks, pages] = await Promise.all([
-      Stock.findAll({
-        where: { status: 'active', ...wanted },
-        attributes: [
-          'id',
-          'sharePrice',
-          'previousClose',
-          'status',
-          'circuitBreakerTriggered',
-          'circuitBreakerEndTime',
-          'category',
-          'dayVolume',
-        ],
-        include: [
-          {
-            model: User,
-            as: 'issuer',
-            attributes: ['username', 'displayName'],
-            required: true,
-            ...(q ? { where: { [Op.or]: [{ username: like }, { displayName: like }] } } : {}),
-          },
-        ],
-        order: [
-          ['dayVolume', 'DESC'],
-          ['id', 'ASC'],
-        ],
-        limit: limit + 1,
-        offset,
-      }),
-      PersonPage.findAll({
-        where: { state: 'active', ...wanted, ...(q ? { name: like } : {}) },
-        order: [
-          ['updatedAt', 'DESC'],
-          ['id', 'ASC'],
-        ],
-        limit: limit + 1,
-        offset,
-      }),
-    ]);
-    // Fetch the last daily close for each visible listing in two bounded queries.
-    const closes = await PriceHistory.findAll({
-      where: { stockId: stocks.map((s) => s.id), timeframe: '1d', timestamp: { [Op.lt]: tradingDay() } },
-      attributes: ['stockId', [fn('MAX', col('timestamp')), 'last']],
-      group: ['stock_id'],
-      raw: true,
+    const pages = await PersonPage.findAll({
+      where: { state: 'active', ...wanted, ...(q ? { name: like } : {}) },
+      order: [
+        ['updatedAt', 'DESC'],
+        ['id', 'ASC'],
+      ],
+      limit: limit + 1,
+      offset,
     });
-    const previous = closes.length
-      ? await PriceHistory.findAll({
-          where: {
-            timeframe: '1d',
-            [Op.or]: closes.map((c) => ({ stockId: c.stockId, timestamp: new Date(c.last) })),
-          },
-          attributes: ['stockId', 'close'],
-        })
-      : [];
-    function change(s) {
-      const ref = Number(previous.find((p) => p.stockId === s.id)?.close || s.previousClose || s.sharePrice);
-      return ref ? (100 * (s.sharePrice - ref)) / ref : 0;
-    }
     const markets = await PersonMarket.findAll({ where: { pageId: pages.map((p) => p.id) } });
     return {
-      more: stocks.length > limit || pages.length > limit,
+      more: pages.length > limit,
       items: [
         ...pages.slice(0, limit).map((p) => ({
           id: p.id,
@@ -126,17 +75,6 @@ module.exports = ({ router, optionalAuth, route, post, pageFor, check, clean }) 
             markets.find((m) => m.pageId === p.id),
           ),
           price: ex.authorized(p) ? p.price : null,
-        })),
-        ...stocks.slice(0, limit).map((s) => ({
-          id: s.id,
-          type: 'stock',
-          name: s.issuer.displayName || s.issuer.username,
-          username: s.issuer.username,
-          job: s.category,
-          phase: isTradable(s) ? 'live' : 'halt',
-          price: s.sharePrice,
-          change: change(s),
-          volume: s.dayVolume,
         })),
       ],
     };
@@ -183,7 +121,8 @@ module.exports = ({ router, optionalAuth, route, post, pageFor, check, clean }) 
     check(issuer, '발행인 정보를 찾을 수 없습니다.', 404);
     return {
       ...book,
-      phase: book.tradable ? 'live' : 'halt',
+      tradable: false,
+      phase: 'halt',
       holders,
       mine,
       feed,

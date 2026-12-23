@@ -8,7 +8,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('ko-KR');
 const date = (t) => new Date(t).toLocaleDateString('ko-KR');
 const red = '#ed4155',
   blue = '#245fdf';
-const names = { pre: '프리마켓', opening: '정규마켓 개장 대기', live: '정규마켓' };
+const names = { batch: '일괄 거래', opening: '정규마켓 개장 대기', live: '정규마켓' };
 const types = {
   post: '글·미디어',
   poll: '투표',
@@ -77,13 +77,13 @@ export function MarketClock({ detail: d }) {
     <>
       <View style={[s.box, { backgroundColor: live ? '#e6f8f2' : '#eef4ff' }]}>
         <Text style={[s.title, { color: live ? '#08795f' : blue }]}>
-          {names[d.phase]} {live ? ' · 실시간 체결' : d.phase === 'pre' ? ' · 3시간 단일가' : ''}
+          {names[d.phase]} {live ? ' · 실시간 체결' : d.phase === 'batch' ? ' · 3시간 단일가' : ''}
         </Text>
         {!live && (
           <>
-            <Text style={s.big}>{seconds ? clock : '체결 확인 중'}</Text>
+            <Text style={s.big}>{!d.nextAt ? '주문 대기 중' : seconds ? clock : '체결 확인 중'}</Text>
             <Text style={s.sub}>
-              {d.phase === 'pre' ? '다음 단일가 체결' : '개장 단일가 체결'}까지 ·{' '}
+              {d.phase === 'batch' ? '다음 단일가 체결' : '개장 단일가 체결'}까지 ·{' '}
               {d.estimate
                 ? '예상 ' + fmt(d.estimate.price) + ' PO / ' + d.estimate.volume + '주'
                 : '교차하는 주문이 없어요'}

@@ -146,7 +146,7 @@ test('virtual person orders reconcile without touching funded balances in paid m
     const before = await wallet();
     await call(path + '/buy', 'post', { price: 100, quantity: 10, kind: 'issue', key: 'test-order-1000' }).expect(403);
     expect((await wallet()).availableBalance).toBe(before.availableBalance);
-    await page.update({ ownerId: artist.id, info: { ...page.info, marketAccess: true } });
+    await page.update({ ownerId: artist.id, info: { ...page.info, marketAccess: true, expiresAt: new Date(Date.now()+365*86400000).toISOString() } });
     await db.PersonMarket.create({ pageId: page.id, since: new Date(), opensAt: new Date(Date.now()+86400000) });
     const { body: order } = await call(path + '/buy', 'post', {
       price: 100,

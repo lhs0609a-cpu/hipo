@@ -123,6 +123,8 @@ function Stat({ label, value }) {
   );
 }
 function Moderation({ review, send }) {
+  const [expiry, setExpiry] = useState('');
+  const [distinct, setDistinct] = useState(false);
   const [checked, confirm] = useState(false);
   const [reward, grant] = useState(true);
   const [note, setNote] = useState('');
@@ -167,13 +169,16 @@ function Moderation({ review, send }) {
             신청자와 별도로 체결한 계약서에서 성명·초상 이용, 모의 거래, 이용 기간 및 대리 권한을 대조하세요.
             동의 시각 {data.acceptedAt}
           </Text>
+          <Field label="계약 만료일 (한국시간 해당일 종료, YYYY-MM-DD)" value={expiry} onChange={setExpiry} />
           <Field label="계약서의 관리번호" value={challenge} onChange={setChallenge} max={80} />
           <Button
             primary={checked}
             label={checked ? '✓ 계약서와 이용 범위 확인 완료' : '계약서와 이용 범위 확인'}
             onPress={() => confirm(!checked)}
           />
-          <Text style={s.hint}>승인하면 기존 보류 PO가 지급되고 24시간 뒤 개장합니다.</Text>
+          <Text style={s.hint}>
+            관심 등록과 계약 기간을 확인합니다. 승인 시 보류 PO를 지급하고 24시간 뒤 개장합니다.
+          </Text>
         </>
       )}
       {kind === 'event' && (
@@ -201,6 +206,13 @@ function Moderation({ review, send }) {
           </Text>
         </>
       )}
+      {['new', 'edit'].includes(kind) && (
+        <Button
+          label={(distinct ? '✓ ' : '') + '동명이인 공식 채널 대조 완료'}
+          onPress={() => setDistinct(!distinct)}
+        />
+      )}
+      {data.holder && <Text style={s.hint}>제안 당시 해당 종목 보유자</Text>}
       <Field label="신청자에게 전달할 심사 사유" value={note} onChange={setNote} max={250} />
       <View style={s.row}>
         {['reject', 'approve'].map((action) => (
@@ -216,7 +228,16 @@ function Moderation({ review, send }) {
             onPress={() =>
               send(
                 '/moderate/' + review.id,
-                { action, checked, reference: challenge.trim(), reward, challenge: challenge.trim(), note },
+                {
+                  action,
+                  checked,
+                  distinct,
+                  expiresAt: expiry.trim() + 'T23:59:59+09:00',
+                  reference: challenge.trim(),
+                  reward,
+                  challenge: challenge.trim(),
+                  note,
+                },
                 'admin',
               )
             }
@@ -227,6 +248,91 @@ function Moderation({ review, send }) {
   );
 }
 
+function Sandbox({ data, send }) {
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('');
+  const [content, setContent] = useState('');
+  const action = (kind, id) =>
+    send({
+      action: kind,
+      id,
+      title,
+      amount: Number(amount),
+      content,
+      key: Date.now() + '-' + Math.random().toString(36).slice(2),
+    });
+  const labels = {
+    membership: '30일 멤버십',
+    exclusive: '독점 콘텐츠',
+    brand: '브랜드 협업 제안',
+    accepted: '수락',
+    declined: '거절',
+    proposed: '검토 중',
+    settled: '정산 완료',
+    cancelled: '취소',
+    captured: '정산 대기',
+  };
+  return (
+    <View style={s.card}>
+      <Text style={s.title}>모의 스튜디오</Text>
+      <Text style={s.hint}>테스트 단위만 사용하며 실제 결제와 PO 이동은 없습니다.</Text>
+      <Text style={s.body}>
+        정산 대기 {fmt(data.pending)} · 정산 완료 {fmt(data.settled)}
+      </Text>
+      <Field label="제목" value={title} onChange={setTitle} max={80} />
+      <Field label="테스트 금액" value={amount} onChange={setAmount} numeric />
+      <Field
+        label={data.owner ? '구매 후 공개할 내용' : '협업 제안 내용'}
+        value={content}
+        onChange={setContent}
+        lines
+        max={4000}
+      />
+      {(data.owner ? ['membership', 'exclusive'] : ['brand']).map((k) => (
+        <Button key={k} label={labels[k] + ' 등록'} onPress={() => action(k)} />
+      ))}
+      {data.products.map((p) => (
+        <View key={p.id}>
+          <Text style={s.bold}>
+            {labels[p.kind]} · {p.title} · {fmt(p.amount)}
+          </Text>
+          {p.content ? (
+            <Text style={s.body}>{p.content}</Text>
+          ) : (
+            <Button label="모의 구매" onPress={() => action('buy', p.id)} />
+          )}
+        </View>
+      ))}
+      {data.orders.map((o) => (
+        <View key={o.id}>
+          <Text style={s.body}>
+            {o.title} · {labels[o.state]} {o.expiresAt && new Date(o.expiresAt).toLocaleDateString()}
+          </Text>
+          {o.state === 'captured' && !data.owner && (
+            <Button
+              label={o.mine ? '주문 취소' : '모의 정산'}
+              onPress={() => action(o.mine ? 'cancel' : 'settle', o.id)}
+            />
+          )}
+        </View>
+      ))}
+      {data.proposals.map((p) => (
+        <View key={p.id}>
+          <Text style={s.bold}>
+            {p.title} · {fmt(p.amount)} · {labels[p.state]}
+          </Text>
+          <Text style={s.body}>{p.content}</Text>
+          {data.owner && p.state === 'proposed' && (
+            <View style={s.row}>
+              <Button label="수락" onPress={() => action('accept', p.id)} />
+              <Button label="거절" onPress={() => action('decline', p.id)} />
+            </View>
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
 export default function PeopleScreen({ navigation, route }) {
   const focused = useIsFocused();
   const { socket } = useSocket();
@@ -454,6 +560,12 @@ export default function PeopleScreen({ navigation, route }) {
       <Text numberOfLines={2} style={s.body}>
         {sub || item.bio}
       </Text>
+      {item.closure && (
+        <Text style={s.hint}>
+          거래 종료 · 보유 기록은 남습니다. 미체결 주문은 반환하며 잔여 리워드만 보유 시간에 따라 배분합니다.
+          매입가는 보장하지 않습니다.
+        </Text>
+      )}
     </Pressable>
   );
   return (
@@ -549,7 +661,15 @@ export default function PeopleScreen({ navigation, route }) {
         <>
           <Text style={s.title}>인물 보유와 실현손익</Text>
           <Text style={s.hint}>인물 적립분의 개별 지급 내역은 PO 지갑에서 확인하세요.</Text>
-          {!portfolio.positions.length && (
+          {portfolio.legacy?.map((h) => (
+            <View style={s.card} key={h.stockId}>
+              <Text style={s.bold}>이전 계정 종목 · 거래 종료</Text>
+              <Text style={s.body}>
+                {h.stockId} · {h.shares}주 · 평균 매입가 {fmt(h.averagePrice)} PO
+              </Text>
+            </View>
+          ))}
+          {!portfolio.positions.length && !portfolio.legacy?.length && (
             <Text style={s.body}>첫 구매를 마치면 여기에 보유 수량이 표시돼요.</Text>
           )}
           {portfolio.positions.map((p) =>
@@ -767,6 +887,13 @@ export default function PeopleScreen({ navigation, route }) {
               mode={mode}
               detail={detail}
               requireUser={requireUser}
+            />
+          )}
+          {detail.sandbox && mode === '공식소식' && (
+            <Sandbox
+              key={page.id}
+              data={detail.sandbox}
+              send={(body) => send('/' + page.id + '/sandbox', body)}
             />
           )}
           {mode === '성장 기록' && (

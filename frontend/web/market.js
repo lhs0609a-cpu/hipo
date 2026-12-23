@@ -12,6 +12,7 @@ const fmtDate = (d, day = true) =>
 const phaseName = {
   wiki: '인물 기록',
   pre: '일괄 체결',
+  batch: '3시간 일괄 체결',
   opening: '개장 대기',
   live: '실시간',
   halt: '거래 중지',

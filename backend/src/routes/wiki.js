@@ -1,6 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const { Op } = require('sequelize');
-const { WikiEntry: Entry, User, PersonPage: Page } = require('../models');
+const { WikiEntry: Entry, User, PersonPage: Page, PersonPosition, PersonEntry } = require('../models');
 const seeds = require('../data/wiki.json');
 const { changeBalance } = require('../services/poAccountService');
 const newest = [
@@ -65,10 +65,24 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
     if (!change.before) return [...blocks, change.after];
     return blocks.map((b) => (b.id === change.after.id ? change.after : b));
   }
+  get('visibility/all', async () => {
+    const policies = await Entry.findAll({ where: { kind: 'policy' } });
+    const pages = await Page.findAll({
+      where: { id: policies.map((p) => p.data.pageId).filter(Boolean), state: 'active' },
+      attributes: ['id'],
+    });
+    const visible = new Set(pages.map((p) => p.id));
+    const denied = new Set(
+      policies
+        .filter((p) => p.data.hidden || (p.data.pageId && !visible.has(p.data.pageId)))
+        .map((p) => p.slug),
+    );
+    return { visible: Object.keys(seeds).filter((s) => !denied.has(s)) };
+  });
   get('linked/:id', async ({ params }) => {
     check(uuid(params.id), '인물 주소가 잘못됐어요.');
     const policy = await Entry.findOne({ where: { uniqueKey: 'page:' + params.id, kind: 'policy' } });
-    return { slug: policy?.slug || null };
+    return { slug: policy?.data.hidden ? null : policy?.slug || null };
   });
   write('fans', async ({ params: { slug }, user, body }, opt) => {
     const s = await state(slug, opt);
@@ -79,6 +93,13 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
   get(':slug', async ({ params: { slug }, user, query }) => {
     const s = await state(slug),
       admin = user?.role === 'admin';
+    check(
+      !s.policy?.data.hidden &&
+        (!s.pageId || (await Page.count({ where: { id: s.pageId, state: 'active' } }))),
+      '게시가 중단된 문서입니다.',
+      410,
+    );
+    if (query.visibility === '1') return { visible: true };
     if (query.version) return { blocks: await snapshot(slug, Number(query.version)) };
     const where = { slug };
     const [edits, queue, comments, page] = await Promise.all([
@@ -116,6 +137,31 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
       author: authors.get(e.authorId) || '탈퇴 회원',
       mine: e.authorId === user?.id,
     });
+    const activity = new Map();
+    if (admin && s.pageId) {
+      for (const e of queue.filter((e) => e.kind === 'edit')) {
+        const trades = await PersonEntry.findAll({
+          where: {
+            pageId: s.pageId,
+            kind: ['buy', 'issue'],
+            [Op.or]: [{ userId: e.authorId }, { sellerId: e.authorId }],
+            createdAt: { [Op.gte]: new Date(+e.createdAt - 86400000) },
+          },
+          attributes: ['userId', 'quantity', 'price', 'createdAt'],
+          order: newest,
+          limit: 20,
+        });
+        activity.set(
+          e.id,
+          trades.map((t) => ({
+            side: t.userId === e.authorId ? '매수' : '매도',
+            quantity: t.quantity,
+            price: t.price,
+            at: t.createdAt,
+          })),
+        );
+      }
+    }
     const counts = new Map();
     for (const e of edits)
       if (!e.data.restoreVersion) counts.set(e.authorId, (counts.get(e.authorId) || 0) + 1);
@@ -137,6 +183,8 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
         ...by(e),
         version: e.version,
         date: e.updatedAt,
+        sourceRating: e.data.sourceRating,
+        holder: !!e.data.holder,
         reason: e.data.reason,
         before: plain(e.data.before),
         after: plain(e.data.after),
@@ -147,6 +195,7 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
         ...by(e),
         kind: e.kind,
         state: e.state,
+        activity: activity.get(e.id),
         base: e.base,
         note: e.note,
         data: e.data,
@@ -225,7 +274,16 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
         base: s.version,
         state: 'pending',
         kind: 'edit',
-        data,
+        data: {
+          ...data,
+          holder: !!(
+            s.pageId &&
+            (await PersonPosition.count({
+              where: { pageId: s.pageId, userId: user.id, shares: { [Op.gt]: 0 } },
+              ...opt,
+            }))
+          ),
+        },
         uniqueKey: 'pending:' + slug + ':' + user.id + ':' + key,
       },
       opt,
@@ -266,11 +324,15 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
         check(uuid(pageId), '인물 ID를 확인하세요.');
         const page = await Page.findOne({ where: { id: pageId, state: 'active' }, ...opt });
         check(
-          page && [seeds[slug].name, seeds[slug].alias].includes(page.name),
+          page && page.handle === body.handle && [seeds[slug].name, seeds[slug].alias].includes(page.name),
           '같은 활동명의 공개 인물만 연결할 수 있습니다.',
         );
       }
-      const data = { locked: body.locked, pageId },
+      const data = {
+          locked: body.locked,
+          pageId,
+          hidden: body.hidden === true || (s.policy?.data.hidden === true && body.hidden !== false),
+        },
         uniqueKey = pageId ? 'page:' + pageId : 'policy:' + slug;
       if (s.policy) await s.policy.update({ data, authorId: user.id, uniqueKey }, opt);
       else
@@ -298,10 +360,32 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
         uniqueKey: null,
       };
       if (approve && entry.kind === 'edit') {
+        if (s.pageId) {
+          check(
+            !(await PersonPosition.count({
+              where: { pageId: s.pageId, userId: user.id, shares: { [Op.gt]: 0 } },
+              ...opt,
+            })),
+            '종목 보유자는 검수할 수 없습니다.',
+            403,
+          );
+          const trades = await PersonEntry.count({
+            where: {
+              pageId: s.pageId,
+              kind: ['buy', 'issue'],
+              [Op.or]: [{ userId: entry.authorId }, { sellerId: entry.authorId }],
+              createdAt: { [Op.gte]: new Date(+entry.createdAt - 86400000) },
+            },
+            ...opt,
+          });
+          if (trades) check(body.tradeReviewed === true, '편집자 거래 내역을 확인하세요.', 409);
+        }
         check(!s.locked, '보호를 해제한 뒤 승인하세요.', 409);
         checkVersion({ version: entry.base }, s);
         fields.version = s.version + 1;
         fields.data = { ...entry.data, blocks: patch(s.blocks, entry.data) };
+        if (['primary', 'secondary', 'unclear'].includes(body.sourceRating))
+          fields.data.sourceRating = body.sourceRating;
         delete fields.data.restore;
         if (!entry.data.restoreVersion && body.reward === true) {
           const rewardKey = 'day:' + day() + ':' + entry.authorId;
@@ -323,15 +407,24 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
             { state: 'hidden' },
             { where: { slug, id: entry.data.target, kind: 'talk' }, ...opt },
           );
-        else if (s.policy) await s.policy.update({ data: { ...s.policy.data, locked: true } }, opt);
-        else
+        else if (s.policy) {
+          await s.policy.update({ data: { ...s.policy.data, locked: true, hidden: true } }, opt);
+          if (s.pageId) {
+            const page = await Page.findByPk(s.pageId, opt);
+            if (page) {
+              await page.update({ state: 'paused' }, opt);
+              await exchange.clear(page, opt);
+              opt.transaction.afterCommit(() => exchange.notify(page.id));
+            }
+          }
+        } else
           await Entry.create(
             {
               slug,
               kind: 'policy',
               state: 'private',
               authorId: user.id,
-              data: { locked: true },
+              data: { locked: true, hidden: true },
               uniqueKey: 'policy:' + slug,
             },
             opt,

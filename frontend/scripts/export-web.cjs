@@ -33,7 +33,7 @@ const dist = path.join(root, 'dist');
 fs.cpSync(path.join(root, 'assets', 'clay'), path.join(dist, 'clay'), { recursive: true });
 fs.copyFileSync(path.join(dist, 'index.html'), path.join(dist, 'app.html'));
 for (const file of [
-  'index.html',
+  ...(process.env.VERCEL ? [] : ['index.html']),
   'discovery.css',
   'directory.js',
   'priceGrid.js',
@@ -44,7 +44,8 @@ for (const file of [
 ])
   fs.copyFileSync(path.join(root, 'web', file), path.join(dist, file));
 
-if (process.env.HIPO_WIKI_API) {
+if (process.env.VERCEL) fs.unlinkSync(path.join(dist,'index.html'));
+if (process.env.HIPO_WIKI_API && !process.env.VERCEL) {
   require('./refresh-wiki.cjs')(dist).catch(error => {
     console.error(error);
     process.exitCode = 1;

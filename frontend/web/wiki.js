@@ -344,7 +344,16 @@
       const row = el('section', null, 'wikiSection'),
         details = el('div');
       row.append(
-        el('strong', r.version + '판 · ' + r.author),
+        el(
+          'strong',
+          r.version +
+            '판 · ' +
+            r.author +
+            ({ primary: ' · 공식·원자료', secondary: ' · 보도·2차 자료', unclear: ' · 출처 확인 필요' }[
+              r.sourceRating
+            ] || '') +
+            (r.holder ? ' · 편집 당시 보유자' : ''),
+        ),
         el('small', r.date ? date(r.date) : '최초 원고'),
         el('p', r.reason + (r.reward ? ' · ' + r.reward + ' 가상 PO' : '')),
       );
@@ -432,7 +441,9 @@
         el('p', d.reason || d.text),
       );
       if (q.kind === 'report')
-        row.append(el('p', d.target ? '승인 시 토론 숨김 · ' + d.comment : '승인 시 문서 보호'));
+        row.append(
+          el('p', d.target ? '승인 시 토론 숨김 · ' + d.comment : '승인 시 문서 게시와 연결 종목 거래 중단'),
+        );
       else if (d.restoreVersion)
         row.append(el('b', d.restoreVersion + '판 복구'), diffVersions(state.blocks, d.restore));
       else row.append(compare(d.before, d.after));
@@ -447,8 +458,36 @@
         reward.type = 'checkbox';
         const label = el('label');
         label.append(reward, ' 유용한 기여로 선정 · 가상 10 PO (하루 1회)');
+        const rating = el('select');
+        for (const [value, text] of [
+          ['', '출처 평가 보류'],
+          ['primary', '공식·원자료'],
+          ['secondary', '보도·2차 자료'],
+          ['unclear', '출처 추가 확인 필요'],
+        ]) {
+          const option = el('option', text);
+          option.value = value;
+          rating.append(option);
+        }
+        if (q.kind === 'edit') row.append(rating);
+        if (d.holder) row.append(el('p', '제안 당시 보유자'));
+        if (q.activity?.length) {
+          row.append(el('b', '제안 24시간 전부터 최근 거래 최대 20건'));
+          for (const t of q.activity)
+            row.append(el('p', date(t.at) + ' · ' + t.side + ' ' + t.quantity + '주 × ' + t.price + ' PO'));
+        }
+        const review = el('input');
+        review.type = 'checkbox';
+        if (q.kind === 'edit') row.append(box(review, el('span', '편집 전후 거래 내역 검토 완료')));
         const decide = (approve) =>
-          submit('moderate', { id: q.id, approve, note: result.value, reward: reward.checked });
+          submit('moderate', {
+            id: q.id,
+            approve,
+            sourceRating: rating.value,
+            tradeReviewed: review.checked,
+            note: result.value,
+            reward: reward.checked,
+          });
         row.append(result);
         if (q.kind === 'edit' && !d.restoreVersion) row.append(label);
         const buttons = box(btn('반려', () => decide(false)));
@@ -461,7 +500,7 @@
     if (state.admin) {
       body.append(el('h2', '문서 관리'));
       const [f, b] = form(body, '설정 저장', (v) =>
-        submit('policy', { pageId: v.page.trim(), locked: lock.checked }),
+        submit('policy', { pageId: v.page.trim(), handle: v.handle.trim(), locked: lock.checked }),
       );
       const lock = el('input');
       lock.type = 'checkbox';
@@ -471,6 +510,7 @@
       f.append(l);
       const page = field(f, 'page', '동일인 확인을 마친 공개 인물 ID', state.pageId);
       page.required = false;
+      field(f, 'handle', '공식 채널 주소 대조', '').required = false;
       f.append(el('small', '연결을 해제하려면 비워 두세요. 공식 채널과 활동명이 일치하는지 확인하세요.'), b);
     }
   }

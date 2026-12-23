@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
-const { User, Stock } = require('../models');
+const { User } = require('../models');
 const tradingTransaction = require('./tradingTransaction');
 
 module.exports = async function googleIdentity(profile) {
@@ -19,7 +19,6 @@ module.exports = async function googleIdentity(profile) {
         password: await bcrypt.hash(crypto.randomBytes(48).toString('hex'), 10),
         poBalance: Number(process.env.INITIAL_PO_BALANCE) || 10000, trustLevel: 'bronze',
       }, { transaction });
-      await Stock.create({ userId: user.id, totalShares: 100000, issuedShares: 0, sharePrice: 100 }, { transaction });
     }
     await user.update({ lastLoginAt: new Date() }, { transaction });
     await transaction.commit();

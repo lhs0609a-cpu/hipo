@@ -19,12 +19,17 @@ const filename = (d) => d.slug + '.html';
 const check = (ok, name) => {
   if (!ok) throw Error('Invalid record ' + name);
 };
-function build(dist, revisions = {}) {
+function build(dist, revisions = {}, visible = null) {
+  const output = new Map();
   const site = new URL(process.env.HIPO_PUBLIC_URL || 'https://frontend-ruddy-eight-75.vercel.app').origin;
   check(site.startsWith('https://'), 'HIPO_PUBLIC_URL');
   const dir = path.join(dist, 'records');
-  fs.mkdirSync(dir, { recursive: true });
-  const put = (f, s) => fs.writeFileSync(path.join(dist, f), s);
+  if (!visible) fs.mkdirSync(dir, { recursive: true });
+  const put = (f, s) => {
+    if(visible) return output.set(f,s);
+    if(process.env.VERCEL && f!=='robots.txt') return;
+    fs.writeFileSync(path.join(dist,f),s);
+  };
   const docs = fs
     .readdirSync(source)
     .filter((f) => f.endsWith('.json'))
@@ -74,8 +79,9 @@ function build(dist, revisions = {}) {
       }
       return d;
     })
+    .filter(d=>!visible || visible.has(d.slug))
     .sort((a, b) => b.checked.localeCompare(a.checked) || a.name.localeCompare(b.name, 'ko'));
-  check(new Set(docs.map((d) => d.title)).size === docs.length && docs.length, 'titles');
+  check(new Set(docs.map((d) => d.title)).size === docs.length && (visible || docs.length), 'titles');
   const person = (d) => ({
     '@type': 'Person',
     name: d.name,
@@ -111,7 +117,7 @@ function build(dist, revisions = {}) {
   }
   for (const d of docs) {
     const next = docs.find((r) => r.slug === d.next);
-    check(next && next !== d, d.slug + ' next');
+    check(visible || (next && next !== d), d.slug + ' next');
     const desc = d.description || d.lead;
     const timeline = d.events
       .map(
@@ -132,7 +138,7 @@ function build(dist, revisions = {}) {
       `<article data-names="${escape(JSON.stringify(Object.fromEntries(docs.map((x) => [x.slug, x.name]))))}" data-wiki="${d.slug}" data-version="${d.version || 1}"><div class="recHero"><span class="eyebrow">방탄소년단　/　${escape(d.name)}　${escape(d.alias)}</span><h1>${escape(d.title)}</h1><p>${escape(d.lead)}</p><small>HIPO　·　자료 확인 ${day(d.checked)}</small></div>
   <div id="wikiMount"></div><div class="paper" data-seed><h2>주요 활동 연표</h2><p>한국 시간 기준으로 고른 ${d.events.length}건의 기록입니다. 파란 숫자는 직전 기록과의 날짜 차이입니다.</p><ol class="trail">${timeline}</ol></div>
   <div class="paper" data-seed>${d.sections.map(([q, a]) => `<h2>${escape(q)}</h2><p>${escape(a)}</p>`).join('')}<div class="further">${extra}</div></div>
-  <div class="paper"><h2>다음에 읽을 기록</h2><p>${escape(d.why)}</p>${cards([next])}<a class="recBack" href="index.html">전체 발매일 비교하기 →</a></div></article>`,
+  <div class="paper">${next ? '<h2>다음에 읽을 기록</h2><p>'+escape(d.why)+'</p>'+cards([next]) : ''}<a class="recBack" href="index.html">전체 발매일 비교하기 →</a></div></article>`,
       {
         '@type': 'Article',
         headline: d.title,
@@ -152,7 +158,7 @@ function build(dist, revisions = {}) {
   page(
     'index.html',
     '방탄소년단 솔로곡과 앨범 발매일 비교',
-    '뷔, 정국, 지민, 진, 제이홉의 주요 솔로 작품을 한국 발매일 순서로 비교하고, 작품마다 위버스 공식 공지와 멤버별 감상 가이드를 확인하세요.',
+    '멤버별 주요 솔로 작품을 한국 발매일 순서로 비교하고, 작품마다 위버스 공식 공지와 멤버별 감상 가이드를 확인하세요.',
     `<div class="recHero"><span class="eyebrow">HIPO　/　인물 기록</span><h1>방탄소년단 솔로 활동 연표</h1><p>멤버 ${docs.length}명의 주요 발매 ${chronological.length}건을 날짜순으로 모았습니다. 이름을 누르면 각자 어떤 곡부터 들어볼지 살펴볼 수 있어요.</p></div><div class="recList">${cards(docs)}</div><div class="paper"><h2>발매일로 비교하기</h2><table><thead><tr><th>한국 발매일</th><th>멤버</th><th>작품 · 공식 공지</th></tr></thead><tbody>${chronological.map((e) => `<tr><td>${e.date}</td><td><a href="${filename(e.d)}">${escape(e.d.name)}</a></td><td><a href="${escape(e.url)}">${escape(e.work)} ↗</a></td></tr>`).join('')}</tbody></table></div>`,
     {
       '@type': 'CollectionPage',
@@ -202,6 +208,7 @@ function build(dist, revisions = {}) {
       '</urlset>',
   );
   put('robots.txt', 'User-agent: *\nAllow: /\nSitemap: ' + site + '/sitemap.xml\n');
+  if(visible) return output;
   fs.copyFileSync(path.join(__dirname, '../web/records.css'), path.join(dist, 'records.css'));
   for (const name of ['wiki.js', 'wiki.css'])
     fs.copyFileSync(path.join(__dirname, '../web', name), path.join(dist, name));

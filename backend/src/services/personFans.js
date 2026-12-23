@@ -87,4 +87,19 @@ async function notify(page, opt) {
       opt,
     );
 }
-module.exports = { stats, set, notify };
+async function merge(source, target, opt, check) {
+  const { interest, invite } = await members(source.id, null, opt);
+  for (const [kind, ids] of [
+    ['interest', interest],
+    ['invite', invite],
+  ]) {
+    if (kind === 'invite' && target.ownerId) continue;
+    for (const id of ids) await set(target, null, { id }, { kind, enabled: true }, opt, check);
+  }
+}
+async function qualifiedDemand(page, opt) {
+  const { interest } = await members(page.id, null, opt);
+  interest.delete(page.ownerId);
+  return interest.size;
+}
+module.exports = { stats, set, notify, merge, qualifiedDemand };

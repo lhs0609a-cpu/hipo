@@ -1,3 +1,4 @@
+process.env.HIPO_LISTING_MIN = '1';
 process.env.DB_STORAGE = ':memory:';
 process.env.POSTGRES_URL = '';
 process.env.REAL_MONEY_ENABLED = 'false';
@@ -49,12 +50,19 @@ const profile = () => ({
   handle: 'https://example.com/profile/' + key(),
 });
 const approve = (r, challenge) =>
-  send(admin, '/moderate/' + r.id, { action: 'approve', note: '공식 채널 대조', challenge });
+  send(admin, '/moderate/' + r.id, { action: 'approve', note: '공식 채널 대조', distinct: true, challenge });
 async function licensed(id, owner) {
   const page = await PersonPage.findByPk(id);
   if (!owner)
     owner = await User.create({ username: 'owner' + seq, email: key() + '@example.test', password: 'test' });
-  await page.update({ ownerId: owner.id, info: { ...page.info, marketAccess: true } });
+  await page.update({
+    ownerId: owner.id,
+    info: {
+      ...page.info,
+      marketAccess: true,
+      expiresAt: new Date(Date.now() + 365 * 86400000).toISOString(),
+    },
+  });
   const m = await engine.market(page, {});
   await m.update({ opensAt: new Date(Date.now() + engine.day) });
 }
@@ -141,7 +149,13 @@ test('identity, independent agreement review, fan alerts, revocation and reserva
   await send(c, url + '/review', { ...agreement, simulation: false }).expect(400);
   await send(c, url + '/review', agreement).expect(200);
   const r = await PersonReview.findOne({ where: { pageId: id, kind: 'license' } });
-  const accept = { action: 'approve', note: '확인', reference: agreement.reference, checked: true };
+  const accept = {
+    action: 'approve',
+    note: '확인',
+    reference: agreement.reference,
+    checked: true,
+    expiresAt: new Date(Date.now() + 365 * 86400000).toISOString(),
+  };
   await send(admin, '/moderate/' + r.id, { ...accept, reference: 'wrong' }).expect(403);
   await send(admin, '/moderate/' + r.id, accept).expect(200);
   expect((await detail(a, id)).body.phase).toBe('opening');
@@ -153,14 +167,16 @@ test('identity, independent agreement review, fan alerts, revocation and reserva
   ).toBe(1);
   await issue(id, a, 2).expect(200);
   await closeBatch(id);
-  expect((await detail(a, id)).body.phase).toBe('live');
+  expect((await detail(a, id)).body.phase).toBe('batch');
   await send(a, url + '/offer', { key: key(), quantity: 1, price: 150 }).expect(200);
   await send(b, url + '/buy', { key: key(), kind: 'buy', price: 80, quantity: 1 }).expect(200);
   const held = (await b.reload()).poBalance;
+  const pool = (await PersonMarket.findByPk(id)).pool;
   await send(b, url + '/revoke', {}).expect(403);
   await send(c, url + '/revoke', {}).expect(200);
   expect((await b.reload()).poBalance).toBe(held + 80);
-  expect((await a.reload()).poBalance).toBe(balance - 200);
+  expect((await a.reload()).poBalance).toBe(balance - 200 + pool);
+  expect((await PersonMarket.findByPk(id)).pool).toBe(0);
   expect((await detail(a, id)).body.position).toMatchObject({ shares: 2, reserved: 0 });
   await issue(id, a, 1).expect(403);
   await send(admin, url + '/state', { state: 'active' }).expect(200);
@@ -395,7 +411,14 @@ test('weighted distribution uses held time, closes on schedule and does not repe
     now = Date.now(),
     start = now - 100000;
   const page = await PersonPage.findByPk(id);
-  await page.update({ ownerId: admin.id, info: { ...page.info, marketAccess: true } });
+  await page.update({
+    ownerId: admin.id,
+    info: {
+      ...page.info,
+      marketAccess: true,
+      expiresAt: new Date(Date.now() + 365 * 86400000).toISOString(),
+    },
+  });
   const m = await PersonMarket.create({
     pageId: id,
     cycle: 'quarter',
@@ -427,7 +450,14 @@ test('weighted distribution uses held time, closes on schedule and does not repe
 test('eligibility for polls, duplicates, follows and owner deletion', async () => {
   const owner = await User.create({ username: 'creator2', email: 'creator2@example.com', password: 'test' });
   const page = await PersonPage.findByPk(await publish());
-  await page.update({ ownerId: owner.id, info: { ...page.info, marketAccess: true } });
+  await page.update({
+    ownerId: owner.id,
+    info: {
+      ...page.info,
+      marketAccess: true,
+      expiresAt: new Date(Date.now() + 365 * 86400000).toISOString(),
+    },
+  });
   const url = '/' + page.id;
   const poll = await send(owner, url + '/stories', {
     kind: 'poll',
@@ -467,7 +497,12 @@ test('discovery credits reserve unissued supply, mature once and never move the 
     path = '/' + id;
   const registration = await PersonReview.findOne({ where: { pageId: id } });
   const reward = (r) =>
-    send(admin, '/moderate/' + r.id, { action: 'approve', reward: true, note: '공개 출처 확인' });
+    send(admin, '/moderate/' + r.id, {
+      action: 'approve',
+      distinct: true,
+      reward: true,
+      note: '공개 출처 확인',
+    });
   await reward(registration).expect(200);
   await reward(registration).expect(409);
   const get = async () =>

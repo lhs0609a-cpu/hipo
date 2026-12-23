@@ -38,6 +38,16 @@ function loadRoutes() {
     // Static files
     app.use('/uploads', express.static('uploads'));
 
+    // Preserve historical statements and cancellations. Only person markets accept new orders.
+    app.use(['/api/stocks','/api/stock-market','/api/shareholder','/api/dividend',
+      '/api/strategies','/api/trading','/api/ipo','/api/ipo-offerings','/api/pre-ipo',
+      '/api/stock-orders','/api/seed'], (req,res,next) => {
+      const cancel = req.method === 'DELETE' && [
+        '/api/stock-orders', '/api/stock-market', '/api/trading', '/api/ipo-offerings'
+      ].includes(req.baseUrl.toLowerCase());
+      if (cancel || ['GET','HEAD','OPTIONS'].includes(req.method) || /\/cancel$/i.test(req.path)) return next();
+      return res.status(410).json({code:'PERSON_MARKET_ONLY',error:'기존 종목은 기록 조회 전용입니다. 인물 마켓을 이용하세요.'});
+    });
     // Routes
     app.use('/api/auth', require('./src/routes/auth'));
     // Both mounts settle exclusively against the virtual PO account.
@@ -178,7 +188,7 @@ async function startServer() {
         const { startTierScheduler } = require('./src/jobs/tierScheduler');
         const stockAlertMonitorService = require('./src/services/stockAlertMonitorService');
         const stockTickerService = require('./src/services/stockTickerService');
-        const orderMatchingService = require('./src/services/orderMatchingService');
+
 
         // Socket.IO 초기화
         const io = initSocket(server);
@@ -197,8 +207,6 @@ async function startServer() {
         // 실시간 주가 티커 서비스 시작
         stockTickerService.start();
 
-        // 주문 매칭 엔진 시작 (5초 간격)
-        orderMatchingService.start(5000);
         require('./src/jobs/integrationScheduler').start();
 
         console.log('✅ Background services started');

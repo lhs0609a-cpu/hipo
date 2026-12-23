@@ -86,48 +86,12 @@ describe('Stock API Tests', () => {
     });
   });
 
-  describe('POST /api/stocks/:userId/buy', () => {
-    it('should buy stock shares', async () => {
-      if (!authToken || !userId) return;
-
-      const response = await request(app)
-        .post('/api/stocks/buy')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({ stockId, shares: 10 })
-        .expect('Content-Type', /json/);
-
-      // May succeed or fail depending on balance and stock availability
-      expect([200, 201, 400, 404]).toContain(response.status);
-
-      if (response.status === 200 || response.status === 201) {
-        expect(response.body).toHaveProperty('transaction');
-        expect(response.body.transaction).toHaveProperty('shares');
-        expect(response.body.transaction.shares).toBeGreaterThan(0);
-      }
-    });
-
-    it('should not buy without quantity', async () => {
-      if (!authToken || !userId) return;
-
-      const response = await request(app)
-        .post('/api/stocks/buy')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({ stockId })
-        .expect('Content-Type', /json/);
-
-      expect([400, 422]).toContain(response.status);
-    });
-
-    it('should not buy with invalid quantity', async () => {
-      if (!authToken || !userId) return;
-
-      const response = await request(app)
-        .post('/api/stocks/buy')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({ stockId, shares: -10 })
-        .expect('Content-Type', /json/);
-
-      expect([400, 422]).toContain(response.status);
+  describe('retired account stock orders', () => {
+    it.each([10, undefined, -10])('rejects legacy buy with quantity %s', async shares => {
+      const response = await request(app).post('/api/stocks/buy')
+        .set('Authorization', 'Bearer ' + authToken)
+        .send({ stockId, shares }).expect(410);
+      expect(response.body.code).toBe('PERSON_MARKET_ONLY');
     });
   });
 
