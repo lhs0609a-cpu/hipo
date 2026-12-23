@@ -55,6 +55,16 @@ async function main() {
     도영: 2,
     김재원: 2,
     침착맨: 1,
+    '아리아나 그란데': 1,
+    'Ryan Trahan': 1,
+    우왁굳: 1,
+    임영웅: 1,
+    지드래곤: 1,
+    GD: 1,
+    비비: 1,
+    '백상 강호동': 1,
+    'https://ch.sooplive.co.kr/devil0108': 1,
+    'https://www.sooplive.com/station/devil0108': 1,
     '미스터 비스트': 1,
     딜리버리없는채널: 0,
     '@MrBeastGaming': 1,
@@ -92,10 +102,14 @@ async function main() {
     KBO: 299,
     MLB: 1632,
     NHL: 701,
-    국내: 914,
-    해외: 2859,
-    인플루언서: 495,
-    연예인: 640,
+    국내: 1338,
+    해외: 3318,
+    인플루언서: 919,
+    SOOP: 121,
+    스트리미: 313,
+    숲: 121,
+    백상: 254,
+    연예인: 1136,
   })) {
     const list = await call(1, base + '/?q=' + encodeURIComponent(q));
     assert.equal(list.total, n, q);
@@ -103,6 +117,20 @@ async function main() {
     const last = await call(1, base + '/ticker/list?offset=' + (n - 1) + '&q=' + encodeURIComponent(q));
     assert.equal(last.items.length, 1);
     assert.equal(last.more, false);
+  }
+  for (const [q, code] of [
+    ['https://bj.afreecatv.com/devil0108', 'SBX-143'],
+    ['이지은', 'EDAM-01'],
+    ['Kris Collins', 'YGX-164'],
+    ['권지용', 'GD-01'],
+  ]) {
+    const match = await call(1, base + '/?q=' + encodeURIComponent(q));
+    assert.equal(match.pages[0].catalogCode, code);
+    if (code === 'SBX-143')
+      assert.deepEqual(
+        match.pages[0].channels.map((c) => c.platform),
+        ['YouTube', 'SOOP'],
+      );
   }
   const mr = (await call(1, base + '/?q=MrBeast')).pages[0];
   assert.equal(mr.channels.length, 4);
