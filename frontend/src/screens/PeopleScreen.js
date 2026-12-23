@@ -153,7 +153,7 @@ function Moderation({ review, send }) {
       <Text selectable style={s.hint}>
         신청 계정 {review.authorId}
       </Text>
-      <Link url={page.handle} title={page.catalogCode ? '소속 프로필' : '공식 채널'} />
+      <Link url={page.handle} title={page.catalogCode ? '등록 근거' : '공식 채널'} />
       {kind === 'edit' && <Text style={s.hint}>이전 내용 · {page.bio}</Text>}
       {data.bio && (
         <>
@@ -610,7 +610,7 @@ export default function PeopleScreen({ navigation, route }) {
       {isNew ? (
         field('handle', '본인 공식 채널 주소 (https://)', 255)
       ) : (
-        <Link title={page.catalogCode ? '소속 프로필' : '공식 채널'} url={page.handle} />
+        <Link title={page.catalogCode ? '등록 근거' : '공식 채널'} url={page.handle} />
       )}
       {field('bio', '활동 이력과 대표 작품', 1200, true)}
       <Text style={s.hint}>선택 항목 · 출처에서 확인할 수 있는 공개 정보만 작성해 주세요.</Text>
@@ -761,12 +761,28 @@ export default function PeopleScreen({ navigation, route }) {
           <View style={s.card}>
             <Text style={s.title}>내가 먼저 알아본 사람</Text>
             <Text style={s.body}>
-              공개 활동을 함께 기록하고 공식 참여를 요청해 보세요. 본인 인증과 계약 확인 후 모의 거래가
-              열려요.
+              공개 활동을 함께 기록하고 공식 참여를 요청해 보세요. 본인 인증과 계약 확인, 발행 심사 후 모의
+              거래가 열려요.
             </Text>
             <Button label="최초 발견자와 기여 보상 보기  ›" onPress={() => go('hub', null)} />
-            <Field label="이름·그룹·소속사·종목 코드 검색" value={query} onChange={setQuery} max={80} />
+            <Field label="이름·소속·작품·종목 코드 검색" value={query} onChange={setQuery} max={80} />
             <Button primary label="인물 검색" onPress={() => go('list')} />
+            <View style={s.row}>
+              {['전체', '국내', '해외', '배우', '가수', '축구', 'KBO', 'MLB', 'NHL'].map((label) => (
+                <Button
+                  key={label}
+                  label={label}
+                  onPress={() => {
+                    const q = label === '전체' ? '' : label;
+                    setQuery(q);
+                    go('list', null, '', { q });
+                  }}
+                />
+              ))}
+            </View>
+            <Text style={s.hint}>
+              검색 결과 {directory.total || 0}명 · 국내외 구분은 활동 무대 기준입니다.
+            </Text>
           </View>
           {directory.pages.map((p) => card(p))}
           {pager(directory, 100)}
@@ -1171,7 +1187,7 @@ export default function PeopleScreen({ navigation, route }) {
                 <Text selectable style={s.body}>
                   {page.bio}
                 </Text>
-                <Link title={page.catalogCode ? '소속 프로필' : '공식 채널'} url={page.handle} />
+                <Link title={page.catalogCode ? '등록 근거' : '공식 채널'} url={page.handle} />
                 <Wiki info={page} />
                 <Link title="출처" url={page.source} />
                 <Button
@@ -1196,7 +1212,7 @@ export default function PeopleScreen({ navigation, route }) {
             ))}
           {mode === '인증·신고' && (
             <View style={s.card}>
-              <Link title={page.catalogCode ? '소속 프로필' : '공식 채널'} url={page.handle} />
+              <Link title={page.catalogCode ? '등록 근거' : '공식 채널'} url={page.handle} />
               {!page.verified && (
                 <>
                   <Text style={s.body}>

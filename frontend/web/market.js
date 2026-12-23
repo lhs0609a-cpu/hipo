@@ -101,7 +101,7 @@ let quoteQuery = '',
 function initQuotes() {
   const q = $('quotes');
   q.innerHTML =
-    '<div class="spread"><h2>인물 종목</h2><small id="qtime"></small></div><div id="filters"></div><div id="tickers">시세를 불러오고 있어요.</div><div id="qpages"></div>';
+    '<div class="spread"><h2>인물 종목</h2><small id="qtime"></small></div><p id="foundCount" aria-live="polite"></p><div id="filters"></div><div id="tickers">시세를 불러오고 있어요.</div><div id="qpages"></div>';
   $('filters').append(
     switcher(
       [
@@ -207,8 +207,13 @@ async function loadQuotes(q = '', start = 0) {
       );
     rows.replaceChildren(frag);
     $('qpages').replaceChildren();
-    if (start) $('qpages').append(button('이전', () => loadQuotes(q, start - 60)));
-    if (data.more) $('qpages').append(button('다음', () => loadQuotes(q, start + 60)));
+    const move = async (n) => {
+      await loadQuotes(q, n);
+      $('quotes').scrollIntoView();
+    };
+    if (start) $('qpages').append(button('이전', () => move(start - 60)));
+    if (data.more || start) $('qpages').append(el('span', (start / 60 + 1) + '쪽'));
+    if (data.more) $('qpages').append(button('다음', () => move(start + 60)));
   } catch (e) {
     if (seq === quoteSeq) rows.replaceChildren(button('시세 다시 불러오기', () => loadQuotes(q, start)));
     throw e;

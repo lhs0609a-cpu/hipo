@@ -637,3 +637,10 @@ aside ol {
 
 .hero .art { max-height: 98%; object-fit: contain; object-position: bottom right; }
 @media (max-width:600px){.hero .art{width:min(65%,318px);right:-8%;max-height:68%;bottom:29%;}}
+
+#quickFind {align-items:center;gap:8px}
+#quickFind .btn {padding:8px 13px;border-radius:18px;background:#eef4ff;color:#214990;font-size:14px}
+#quickFind .btn:hover,#quickFind .btn:focus-visible {background:#234fb7;color:white}
+#tickers .ticklink > div, #results .result > div {min-width:0;overflow-wrap:anywhere}
+#foundCount {color:#41506b;font-weight:600;overflow-wrap:anywhere}
+#qpages {display:flex;gap:16px;justify-content:center;align-items:center}

@@ -53,10 +53,7 @@ module.exports = ({ router, optionalAuth, route, post, pageFor, check, clean }) 
     const wanted = watch ? { id: watch } : {};
     const pages = await PersonPage.findAll({
       where: { state: 'active', ...wanted, ...(q ? require('../services/personDirectory').search(q) : {}) },
-      order: [
-        ['updatedAt', 'DESC'],
-        ['id', 'ASC'],
-      ],
+      order: require('../services/personDirectory').order(q),
       limit: limit + 1,
       offset,
     });

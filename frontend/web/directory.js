@@ -124,7 +124,8 @@ async function search(q = '', offset = 0) {
     if (i !== seq) return;
     $('resultTitle').textContent = q
       ? '인물 ' + (total ?? pages.length) + '명 · 기록 ' + recordCount + '건'
-      : '최근 업데이트';
+      : '인물 사전 · ' + total.toLocaleString('ko-KR') + '명';
+    if ($('foundCount')) $('foundCount').textContent = (q ? q + ' · ' : '전체 ') + total.toLocaleString('ko-KR') + '명';
     results.replaceChildren();
     for (const p of pages) {
       const card = link('', '/person/' + p.id, 'result');
@@ -215,7 +216,7 @@ async function profile() {
   const links = el('div', null, 'links');
   links.append(
     link('공동 위키 열기', '/records/' + p.id + '.html'),
-    external(p.catalogCode ? '소속 프로필' : '공식 채널', p.handle),
+    external(p.catalogCode ? '등록 근거' : '공식 채널', p.handle),
     external('출처 확인', p.source),
     link('편집 제안', '/write?edit=' + id),
   );
@@ -440,13 +441,14 @@ async function start() {
       e.preventDefault();
       const q = $('search').elements[0].value.trim();
       search(q);
+      if (quoteFilter === 'watch') $('filters').querySelector('button').click();
       loadQuotes(q);
-      const dest = $('records') && !$('records').hidden ? 'records' : 'quotes';
+      const dest = 'quotes';
       $(dest).scrollIntoView({ behavior: 'smooth' });
     };
     for (const b of document.querySelectorAll('#quickFind button')) {
       b.onclick = () => {
-        $('search').elements[0].value = b.textContent;
+        $('search').elements[0].value = b.dataset.query ?? b.textContent;
         $('search').requestSubmit();
       };
     }

@@ -7,6 +7,10 @@ module.exports = async function seed(apply = false) {
     const opt = { transaction };
     const pages = await PersonPage.findAll(opt);
     const policies = await WikiEntry.findAll({ ...opt, where: { kind: 'policy' } });
+    const byId = new Map(pages.map((p) => [p.id, p]));
+    const handles = new Set(pages.map((p) => p.handle));
+    const registered = new Set(pages.map((p) => p.info.catalogCode));
+    const manual = new Set(pages.filter((p) => !p.info.catalogCode).map((p) => normalize(p.name)));
     const pending = [],
       conflicts = [],
       existing = [],
@@ -16,43 +20,42 @@ module.exports = async function seed(apply = false) {
       if (ids.has(e.id) || codes.has(e.info.catalogCode)) throw Error('Duplicate directory key');
       ids.add(e.id);
       codes.add(e.info.catalogCode);
-      const found = pages.find((p) => p.id === e.id);
+      const found = byId.get(e.id);
       if (found && found.info.catalogCode === e.info.catalogCode) {
         existing.push(e.id);
         continue;
       }
       if (
         found ||
-        pages.some(
-          (p) =>
-            p.handle === e.handle ||
-            p.info.catalogCode === e.info.catalogCode ||
-            (!p.info.catalogCode &&
-              [e.name, e.info.alias].filter(Boolean).map(normalize).includes(normalize(p.name))),
-        ) ||
+        handles.has(e.handle) ||
+        registered.has(e.info.catalogCode) ||
+        [e.name, e.info.alias].filter(Boolean).some((n) => manual.has(normalize(n))) ||
         (e.wiki && policies.some((p) => p.slug === e.wiki))
       ) {
         conflicts.push(e.info.catalogCode);
         continue;
       }
+      handles.add(e.handle);
       pending.push(e);
     }
     if (apply && pending.length) {
-      const created = await PersonPage.bulkCreate(
-        pending.map(({ id, name, handle, info }) => ({
-          id,
-          name,
-          handle,
-          info,
-          state: 'active',
-          version: 1,
-        })),
-        { ...opt, validate: true },
-      );
-      await PersonMarket.bulkCreate(
-        created.map((p) => ({ pageId: p.id, since: new Date() })),
-        { ...opt, validate: true },
-      );
+      for (let i = 0; i < pending.length; i += 200) {
+        const created = await PersonPage.bulkCreate(
+          pending.slice(i, i + 200).map(({ id, name, handle, info }) => ({
+            id,
+            name,
+            handle,
+            info,
+            state: 'active',
+            version: 1,
+          })),
+          { ...opt, validate: true },
+        );
+        await PersonMarket.bulkCreate(
+          created.map((p) => ({ pageId: p.id, since: new Date() })),
+          { ...opt, validate: true },
+        );
+      }
       for (const e of pending.filter((p) => p.wiki))
         await launch.link(e, e.wiki, system, opt, (ok, msg) => {
           if (!ok) throw Error(msg);

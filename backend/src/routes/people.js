@@ -123,10 +123,7 @@ router.get(
       mineOffset = offsetOf(req.query.mineOffset);
     const { rows: pages, count: total } = await Page.findAndCountAll({
       where,
-      order: [
-        ['updatedAt', 'DESC'],
-        ['id', 'ASC'],
-      ],
+      order: require('../services/personDirectory').order(q),
       offset,
       limit: 100,
     });

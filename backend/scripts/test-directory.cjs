@@ -36,21 +36,39 @@ async function main() {
   };
   const seed = require('../src/services/seedDirectory');
   const base = '/virtual/people';
+  const total = require('../src/services/personDirectory').entries.length;
   const dry = await seed();
-  assert.equal(dry.planned, 144);
+  const entries = require('../src/services/personDirectory').entries;
+  assert.equal(new Set(entries.map((e) => e.handle)).size, total);
+  assert(entries.every((e) => e.info.source.startsWith('https://') && e.info.job.length <= 60));
+  const first = await call(1, base + '/ticker/list');
+  assert.deepEqual(first.items, []);
+  assert.equal(dry.planned, total);
   assert.equal(await db.PersonPage.count(), 0);
   assert.equal((await seed(true)).linked, 5);
   assert.equal((await seed(true)).planned, 0);
-  assert.equal(await db.PersonMarket.count(), 144);
+  assert.equal(await db.PersonMarket.count(), total);
   assert.equal(await db.PersonPage.sum('issued'), 0);
-  assert.equal(await db.PersonMarket.count({ where: { nextAt: null, opensAt: null, due: null } }), 144);
+  assert.equal(await db.PersonMarket.count({ where: { nextAt: null, opensAt: null, due: null } }), total);
   for (const [q, n] of Object.entries({
     수빈: 2,
     박진영: 2,
     우영: 2,
     BTS: 7,
     'TXT-01': 1,
-    배우: 25,
+    정우영: 2,
+    김태훈: 3,
+    'Elias Pettersson': 2,
+    Ohtani: 1,
+    류현진: 1,
+    IVE: 6,
+    V: 1,
+    IU: 1,
+    'Taylor Swift': 1,
+    '톰 크루즈': 1,
+    '인도 배우': 15,
+    '국내 축구': 26,
+    '해외 축구': 14,
     '빅히트 뮤직': 12,
     아이브: 6,
   })) {
@@ -60,6 +78,14 @@ async function main() {
     assert(data.items.every((p) => p.phase === 'wiki' && p.price === null));
     const list = await call(1, base + '/?q=' + encodeURIComponent(q));
     assert.equal(list.total, n);
+  }
+  for (const [q, n] of Object.entries({ KBO: 299, MLB: 1632, NHL: 701, 국내: 628, 해외: 2600 })) {
+    const list = await call(1, base + '/?q=' + encodeURIComponent(q));
+    assert.equal(list.total, n, q);
+    assert.equal(list.pages.length, 100);
+    const last = await call(1, base + '/ticker/list?offset=' + (n - 1) + '&q=' + encodeURIComponent(q));
+    assert.equal(last.items.length, 1);
+    assert.equal(last.more, false);
   }
   const v = await call(1, base + '/wiki/v');
   assert.equal(v.catalogCode, 'BTS-06');
