@@ -153,7 +153,7 @@ function Moderation({ review, send }) {
       <Text selectable style={s.hint}>
         신청 계정 {review.authorId}
       </Text>
-      <Link url={page.handle} title="공식 채널" />
+      <Link url={page.handle} title={page.catalogCode ? '소속 프로필' : '공식 채널'} />
       {kind === 'edit' && <Text style={s.hint}>이전 내용 · {page.bio}</Text>}
       {data.bio && (
         <>
@@ -182,6 +182,9 @@ function Moderation({ review, send }) {
           <Text style={s.body}>
             공식 채널의 소유자와 신청 계정을 별도로 대조하세요. 본인 인증 후 계약 확인을 별도로 진행합니다.
           </Text>
+          {!!data.proofUrl && (
+            <Link title={page.name + ' · ' + page.job + ' 개인 공식 계정 대조'} url={data.proofUrl} />
+          )}
           <Field label="공식 채널에 게시된 인증 코드" value={challenge} onChange={setChallenge} />
         </>
       )}
@@ -603,17 +606,21 @@ export default function PeopleScreen({ navigation, route }) {
         심사 후 공개됩니다.
       </Text>
       {isNew ? field('name', '이름 또는 활동명', 80) : <Text style={s.bold}>{page.name}</Text>}
-      {field('job', '활동 분야', 60)}
+      {!isNew && page.catalogCode ? <Text style={s.body}>{page.job}</Text> : field('job', '활동 분야', 60)}
       {isNew ? (
         field('handle', '본인 공식 채널 주소 (https://)', 255)
       ) : (
-        <Link title="공식 채널" url={page.handle} />
+        <Link title={page.catalogCode ? '소속 프로필' : '공식 채널'} url={page.handle} />
       )}
       {field('bio', '활동 이력과 대표 작품', 1200, true)}
       <Text style={s.hint}>선택 항목 · 출처에서 확인할 수 있는 공개 정보만 작성해 주세요.</Text>
       {Object.entries(sections).map(([key, title]) => (
         <View key={key}>
-          {field(key, title, 600, true)}
+          {!isNew && page.catalogCode && key === 'agency' ? (
+            <Text style={s.body}>{page.agency}</Text>
+          ) : (
+            field(key, title, 600, true)
+          )}
           {key === 'related' && (
             <Text style={s.hint}>
               한 줄에 한 명씩 ‘협업 · 활동명’ 형식으로 입력하면 성장 기록에 연결돼요. 공동 출연, 협업, 같은
@@ -671,7 +678,10 @@ export default function PeopleScreen({ navigation, route }) {
     >
       <View style={s.row}>
         <View style={{ flex: 1, gap: 5 }}>
-          <Text style={s.title}>{item.name}</Text>
+          <Text style={s.title}>
+            {item.name}
+            {item.catalogCode ? ' · ' + item.catalogCode : ''}
+          </Text>
           <Text style={s.hint}>
             {item.job} · {item.phase === 'opening' ? '개장 대기' : item.verified ? '본인 인증' : '팬 기록'}
           </Text>
@@ -680,7 +690,9 @@ export default function PeopleScreen({ navigation, route }) {
           {item.state === 'active'
             ? item.marketAccess
               ? fmt(item.price) + ' PO  ›'
-              : '기록 보기 ›'
+              : item.catalogCode
+                ? '거래 대기 ›'
+                : '기록 보기 ›'
             : '거래 중단'}
         </Text>
       </View>
@@ -753,7 +765,7 @@ export default function PeopleScreen({ navigation, route }) {
               열려요.
             </Text>
             <Button label="최초 발견자와 기여 보상 보기  ›" onPress={() => go('hub', null)} />
-            <Field label="이름 또는 활동명 검색" value={query} onChange={setQuery} max={80} />
+            <Field label="이름·그룹·소속사·종목 코드 검색" value={query} onChange={setQuery} max={80} />
             <Button primary label="인물 검색" onPress={() => go('list')} />
           </View>
           {directory.pages.map((p) => card(p))}
@@ -947,6 +959,7 @@ export default function PeopleScreen({ navigation, route }) {
         <>
           <View style={s.card}>
             <Text style={s.link}>
+              {page.catalogCode ? page.catalogCode + ' · ' : ''}
               {page.job} · {page.verified ? '공식 인증' : '본인 미인증'}
             </Text>
             <Clay seed={page.name} size={62} />
@@ -979,7 +992,7 @@ export default function PeopleScreen({ navigation, route }) {
                 <Text style={s.body}>{page.bio}</Text>
                 <Text style={s.hint}>
                   {page.verified ? '본인 인증 완료 · 계약 확인 전' : '팬이 함께 만드는 인물 기록'} · 모의 거래
-                  미개시
+                  미개시 · 발행 심사 통과 후 첫 배정과 3시간 단일가 거래가 시작됩니다.
                 </Text>
                 <Button label="당사자에게 공유하기" onPress={share} />
                 {(!page.verified || detail.owner) && (
@@ -1158,7 +1171,7 @@ export default function PeopleScreen({ navigation, route }) {
                 <Text selectable style={s.body}>
                   {page.bio}
                 </Text>
-                <Link title="공식 채널" url={page.handle} />
+                <Link title={page.catalogCode ? '소속 프로필' : '공식 채널'} url={page.handle} />
                 <Wiki info={page} />
                 <Link title="출처" url={page.source} />
                 <Button
@@ -1183,7 +1196,7 @@ export default function PeopleScreen({ navigation, route }) {
             ))}
           {mode === '인증·신고' && (
             <View style={s.card}>
-              <Link title="공식 채널" url={page.handle} />
+              <Link title={page.catalogCode ? '소속 프로필' : '공식 채널'} url={page.handle} />
               {!page.verified && (
                 <>
                   <Text style={s.body}>
@@ -1191,11 +1204,15 @@ export default function PeopleScreen({ navigation, route }) {
                     코드는 이 화면에서 직접 신청한 경우에만 게시하세요. 다른 사람이 보낸 코드는 게시하지
                     마세요.
                   </Text>
+                  {!!page.catalogCode &&
+                    field('proofUrl', '인증 코드를 게시할 본인 공식 계정 주소 (https://)')}
                   <Button
                     label="본인 인증 신청"
                     primary
                     onPress={() =>
-                      requireUser(() => send('/' + page.id + '/review', { kind: 'claim' }, 'list'))
+                      requireUser(() =>
+                        send('/' + page.id + '/review', { kind: 'claim', proofUrl: form.proofUrl }, 'list'),
+                      )
                     }
                   />
                 </>

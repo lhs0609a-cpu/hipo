@@ -226,6 +226,8 @@ module.exports = ({ router, optionalAuth, route, post, check, clean, link }) => 
       pageId: page?.id || null,
       verified: !!page?.ownerId,
       outreach: page?.info?.outreach,
+      catalogCode: page?.info.catalogCode,
+      catalogJob: page?.info.catalogCode ? page.info.job : undefined,
       marketOpen: !!page && exchange.authorized(page),
       fans: await fans.stats(page, slug, user?.id),
       ranking,

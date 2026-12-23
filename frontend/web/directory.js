@@ -129,8 +129,8 @@ async function search(q = '', offset = 0) {
     for (const p of pages) {
       const card = link('', '/person/' + p.id, 'result');
       const copy = el('div');
-      copy.append(el('strong', p.name), el('p', p.job + (p.verified ? ' · 본인 인증' : '')));
-      card.append(avatar(p.name), copy, el('span', '기록 보기 ›'));
+      copy.append(el('strong', p.name + (p.catalogCode ? ' · ' + p.catalogCode : '')), el('p', p.job + (p.verified ? ' · 본인 인증' : '')));
+      card.append(avatar(p.name), copy, el('span', p.catalogCode && !p.marketAccess ? '거래 대기 ›' : '기록 보기 ›'));
       results.append(card);
     }
     if (total > 100) {
@@ -194,7 +194,7 @@ async function profile() {
       return;
     }
   }
-  const [{ page: p, holders, fans }, growth] = await Promise.all([
+  const [{ page: p, holders, fans, demand }, growth] = await Promise.all([
     api(people + '/' + id, undefined, true),
     api(people + '/' + id + '/growth'),
   ]);
@@ -203,7 +203,7 @@ async function profile() {
   head.append(
     link('← 인물 사전', '/', ''),
     avatar(p.name),
-    el('h1', p.name),
+    el('h1', p.name + (p.catalogCode ? ' · ' + p.catalogCode : '')),
     el('p', p.job + (p.verified ? ' · 공식 인증' : ' · 본인 미인증')),
   );
   const cols = el('div', null, 'columns'),
@@ -215,7 +215,7 @@ async function profile() {
   const links = el('div', null, 'links');
   links.append(
     link('공동 위키 열기', '/records/' + p.id + '.html'),
-    external('공식 채널', p.handle),
+    external(p.catalogCode ? '소속 프로필' : '공식 채널', p.handle),
     external('출처 확인', p.source),
     link('편집 제안', '/write?edit=' + id),
   );
@@ -244,7 +244,8 @@ async function profile() {
 
     p.marketAccess
       ? link('인물 마켓 열기', '/app?person=' + id, 'btn')
-      : el('p', '본인 인증과 계약 확인 후 모의 마켓이 열려요.'),
+      : el('p', demand ? '거래 대기 · 본인 인증, 계약 확인, 발행 심사 후 첫 배정과 3시간 단일가 거래가 시작돼요.' : '거래 중단'),
+    ...(demand ? [link('발행 수요 조사 · 최근 30일 ' + demand.count + '명 참여', '/app?person=' + id, 'btn')] : []),
     link('공식 소식 · 팬 활동', '/app?person=' + id + '&tab=news'),
     link('기록 추가 · 인증 · 신고', '/app?person=' + id),
   );
@@ -337,7 +338,7 @@ async function editor() {
       input.type = 'url';
       input.pattern = 'https://.+';
     }
-    input.readOnly = !!id && ['name', 'handle'].includes(k);
+    input.readOnly = !!id && (['name', 'handle'].includes(k) || (!!original.catalogCode && ['job', 'agency'].includes(k)));
     input.value = (!stale && !input.readOnly ? saved?.[k] : null) ?? original[k] ?? '';
     controls[k] = input;
     label.append(input);
@@ -443,6 +444,12 @@ async function start() {
       const dest = $('records') && !$('records').hidden ? 'records' : 'quotes';
       $(dest).scrollIntoView({ behavior: 'smooth' });
     };
+    for (const b of document.querySelectorAll('#quickFind button')) {
+      b.onclick = () => {
+        $('search').elements[0].value = b.textContent;
+        $('search').requestSubmit();
+      };
+    }
     search();
     initQuotes();
     api(people + '/pulse', undefined, true)

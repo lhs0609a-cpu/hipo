@@ -1,0 +1,120 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+Object.assign(process.env, {
+  NODE_ENV: 'test',
+  DB_STORAGE: ':memory:',
+  POSTGRES_URL: '',
+  DATABASE_URL: '',
+  JWT_SECRET: randomUUID(),
+  REAL_MONEY_ENABLED: 'false',
+});
+const request = require('supertest')(require('../server'));
+const db = require('../src/models');
+const ex = require('../src/services/personExchange');
+async function main() {
+  assert.equal(db.sequelize.options.storage, ':memory:');
+  await db.sequelize.sync();
+  const users = [];
+  for (const username of ['owner', 'buyer', 'staff'])
+    users.push(
+      await db.User.create({
+        username,
+        email: username + '@example.test',
+        password: 'test',
+        role: username === 'staff' ? 'admin' : 'user',
+        poBalance: 10000,
+      }),
+    );
+  const [owner, buyer] = users;
+  const call = async (i, path, body, status = 200) => {
+    const token = require('jsonwebtoken').sign({ userId: users[i].id }, process.env.JWT_SECRET);
+    const res = await request[body ? 'post' : 'get']('/api' + path)
+      .set('Authorization', 'Bearer ' + token)
+      .send(body);
+    assert.equal(res.status, status, path + ' ' + JSON.stringify(res.body).slice(0, 180));
+    return res.body;
+  };
+  const seed = require('../src/services/seedDirectory');
+  const base = '/virtual/people';
+  const dry = await seed();
+  assert.equal(dry.planned, 144);
+  assert.equal(await db.PersonPage.count(), 0);
+  assert.equal((await seed(true)).linked, 5);
+  assert.equal((await seed(true)).planned, 0);
+  assert.equal(await db.PersonMarket.count(), 144);
+  assert.equal(await db.PersonPage.sum('issued'), 0);
+  assert.equal(await db.PersonMarket.count({ where: { nextAt: null, opensAt: null, due: null } }), 144);
+  for (const [q, n] of Object.entries({
+    수빈: 2,
+    박진영: 2,
+    우영: 2,
+    BTS: 7,
+    'TXT-01': 1,
+    배우: 25,
+    '빅히트 뮤직': 12,
+    아이브: 6,
+  })) {
+    const data = await call(1, base + '/ticker/list?q=' + encodeURIComponent(q));
+    assert.equal(data.items.length, n, q);
+    assert.equal(new Set(data.items.map((p) => p.catalogCode)).size, n);
+    assert(data.items.every((p) => p.phase === 'wiki' && p.price === null));
+    const list = await call(1, base + '/?q=' + encodeURIComponent(q));
+    assert.equal(list.total, n);
+  }
+  const v = await call(1, base + '/wiki/v');
+  assert.equal(v.catalogCode, 'BTS-06');
+  assert.equal(v.marketOpen, false);
+  const id = (await call(1, base + '/?q=TXT-01')).pages[0].id;
+  const url = base + '/' + id;
+  assert.equal((await call(1, base + '/wiki/' + id)).catalogCode, 'TXT-01');
+  const detail = await call(1, url);
+  assert.equal(detail.page.price, null);
+  await call(1, url + '/buy', { kind: 'issue', quantity: 1, price: 100, key: randomUUID() }, 403);
+  await call(0, url + '/review', { kind: 'claim' }, 400);
+  await call(0, url + '/review', { kind: 'claim', proofUrl: 'https://example.org/account' });
+  assert.equal(await db.PersonBid.count(), 0);
+  const pending = (await call(2, base + '/review')).pending[0];
+  assert.equal(pending.data.proofUrl, 'https://example.org/account');
+  assert(!pending.data.challenge);
+  const approve = async (kind, extra = {}, status = 200) => {
+    const row = await db.PersonReview.findOne({ where: { pageId: id, kind, state: 'pending' } });
+    return call(
+      2,
+      base + '/moderate/' + row.id,
+      { action: 'approve', note: 'verified', checked: true, ...extra },
+      status,
+    );
+  };
+  await approve('claim', { challenge: (await db.PersonReview.findByPk(pending.id)).data.challenge });
+  const reference = 'TEST-1234';
+  await call(0, url + '/review', {
+    kind: 'license',
+    terms: 'virtual-v1',
+    identityUse: true,
+    simulation: true,
+    reference,
+  });
+  await approve('license', { reference, expiresAt: new Date(Date.now() + 3 * ex.day).toISOString() });
+  await approve('listing', {}, 409);
+  await call(1, url + '/fans', { kind: 'interest', enabled: true });
+  process.env.HIPO_LISTING_MIN = '1';
+  await approve('listing');
+  assert.equal((await call(1, url)).phase, 'opening');
+  await call(1, url + '/buy', { kind: 'issue', quantity: 1, price: 100, key: randomUUID() });
+  const market = await db.PersonMarket.findByPk(id);
+  const past = new Date(Date.now() - 1000);
+  await market.update({ opensAt: past, nextAt: past });
+  await ex.tick();
+  assert.equal((await call(1, url)).phase, 'batch');
+  assert.equal((await db.PersonPage.findByPk(id)).issued, 1);
+  await db.PersonPage.update({ state: 'paused' }, { where: { id } });
+  assert.equal((await seed(true)).planned, 0);
+  assert.equal((await call(1, base + '/?q=TXT-01')).total, 0);
+  console.log('DIRECTORY PASS');
+}
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => db.sequelize.close());

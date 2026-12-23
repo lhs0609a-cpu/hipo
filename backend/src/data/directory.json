@@ -1,0 +1,992 @@
+[
+  {
+    "group": "방탄소년단",
+    "english": "BTS",
+    "agency": "빅히트 뮤직",
+    "source": "https://bts-official.jp/profile/",
+    "role": "가수",
+    "members": [
+      {
+        "code": "BTS-01",
+        "name": "RM",
+        "alias": "알엠",
+        "id": "849d724d-7125-58ab-87ed-c734e3897c74"
+      },
+      {
+        "code": "BTS-02",
+        "name": "진",
+        "alias": "Jin",
+        "wiki": "jin",
+        "id": "86f677c7-0d08-51a1-8d20-380f89fc25d8"
+      },
+      {
+        "code": "BTS-03",
+        "name": "슈가",
+        "alias": "SUGA",
+        "id": "fe22f6cc-ff70-5114-a64c-e3edb9636c0d"
+      },
+      {
+        "code": "BTS-04",
+        "name": "제이홉",
+        "alias": "j-hope",
+        "wiki": "j-hope",
+        "id": "10f83dc7-7354-5e4a-9904-49e8da4bdbd3"
+      },
+      {
+        "code": "BTS-05",
+        "name": "지민",
+        "alias": "Jimin",
+        "wiki": "jimin",
+        "id": "53314c03-8010-51af-9a5e-105935a83434"
+      },
+      {
+        "code": "BTS-06",
+        "name": "뷔",
+        "alias": "V",
+        "wiki": "v",
+        "id": "4f2ec3ae-f699-50f5-a2a5-ecbcb9f4fd8f"
+      },
+      {
+        "code": "BTS-07",
+        "name": "정국",
+        "alias": "Jung Kook",
+        "wiki": "jung-kook",
+        "id": "e803630b-7ee1-5bbf-b72c-d47b39170070"
+      }
+    ]
+  },
+  {
+    "group": "투모로우바이투게더",
+    "english": "TXT",
+    "agency": "빅히트 뮤직",
+    "source": "https://txt-official.jp/profile/",
+    "role": "가수",
+    "members": [
+      {
+        "code": "TXT-01",
+        "name": "수빈",
+        "alias": "Soobin",
+        "id": "020885b7-1bb1-5927-9372-ab8fc52fe305"
+      },
+      {
+        "code": "TXT-02",
+        "name": "연준",
+        "alias": "Yeonjun",
+        "id": "94263898-c059-5d61-ac48-081d02fe9a7f"
+      },
+      {
+        "code": "TXT-03",
+        "name": "범규",
+        "alias": "Beomgyu",
+        "id": "ac8da6ce-443b-5775-af02-d6b38e335530"
+      },
+      {
+        "code": "TXT-04",
+        "name": "태현",
+        "alias": "Taehyun",
+        "id": "0502053d-4884-5cee-bcc8-1f1c92be3426"
+      },
+      {
+        "code": "TXT-05",
+        "name": "휴닝카이",
+        "alias": "Hueningkai",
+        "id": "cf00a841-3f61-5bdf-8ffb-cb16850dff6f"
+      }
+    ]
+  },
+  {
+    "group": "세븐틴",
+    "english": "SEVENTEEN",
+    "agency": "플레디스",
+    "source": "https://www.seventeen-17.jp/pages/profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "SVT-01",
+        "name": "에스쿱스",
+        "alias": "S.COUPS",
+        "id": "3378573c-6eff-5302-ab1d-8cf5865bb4b7"
+      },
+      {
+        "code": "SVT-02",
+        "name": "정한",
+        "alias": "Jeonghan",
+        "id": "43201089-ce47-5b5c-8fcd-a206ffc56903"
+      },
+      {
+        "code": "SVT-03",
+        "name": "조슈아",
+        "alias": "Joshua",
+        "id": "a0bb9a6c-f3b5-5610-bbba-fd143ca427a5"
+      },
+      {
+        "code": "SVT-04",
+        "name": "준",
+        "alias": "Jun",
+        "id": "bc79cbd0-c073-5ec9-9c80-4b13c0a55ad6"
+      },
+      {
+        "code": "SVT-05",
+        "name": "호시",
+        "alias": "Hoshi",
+        "id": "4a8a7379-e60e-5ce0-af62-89b08e2024a7"
+      },
+      {
+        "code": "SVT-06",
+        "name": "원우",
+        "alias": "Wonwoo",
+        "id": "ae1e67d9-2e9b-5c16-bdc3-a21681dca526"
+      },
+      {
+        "code": "SVT-07",
+        "name": "우지",
+        "alias": "Woozi",
+        "id": "b3f4a6b6-3376-5309-8532-999c6fa55d8a"
+      },
+      {
+        "code": "SVT-08",
+        "name": "디에잇",
+        "alias": "The 8",
+        "id": "821c3748-984e-59af-9f45-6a714a24376f"
+      },
+      {
+        "code": "SVT-09",
+        "name": "민규",
+        "alias": "Mingyu",
+        "id": "6905bee3-b803-5e1a-a0a3-d38b681d9408"
+      },
+      {
+        "code": "SVT-10",
+        "name": "도겸",
+        "alias": "DK",
+        "id": "2b261955-c041-5e24-9510-414a17aeceb8"
+      },
+      {
+        "code": "SVT-11",
+        "name": "승관",
+        "alias": "Seungkwan",
+        "id": "21f8f395-7e91-5504-8b55-e57b2143fb9b"
+      },
+      {
+        "code": "SVT-12",
+        "name": "버논",
+        "alias": "Vernon",
+        "id": "382dec9c-1ab1-59fe-b199-4af24e694016"
+      },
+      {
+        "code": "SVT-13",
+        "name": "디노",
+        "alias": "Dino",
+        "id": "6457e0e5-9ada-54f4-9601-915eeff727e8"
+      }
+    ]
+  },
+  {
+    "group": "르세라핌",
+    "english": "LE SSERAFIM",
+    "agency": "쏘스뮤직",
+    "source": "https://www.le-sserafim.jp/profile/",
+    "role": "가수",
+    "members": [
+      {
+        "code": "LSF-01",
+        "name": "사쿠라",
+        "alias": "Sakura",
+        "id": "2fa1ccd9-19dc-576e-a262-fda86da70792"
+      },
+      {
+        "code": "LSF-02",
+        "name": "김채원",
+        "alias": "Kim Chaewon",
+        "id": "5264781f-b564-52e1-af56-9ec223e6dd03"
+      },
+      {
+        "code": "LSF-03",
+        "name": "허윤진",
+        "alias": "Huh Yunjin",
+        "id": "a23d5b78-374c-5940-a53d-69fe9058d841"
+      },
+      {
+        "code": "LSF-04",
+        "name": "카즈하",
+        "alias": "Kazuha",
+        "id": "b3f266ec-c403-5043-9fbf-364a6e944656"
+      },
+      {
+        "code": "LSF-05",
+        "name": "홍은채",
+        "alias": "Hong Eunchae",
+        "id": "d17b9b32-4e3e-5252-9e8a-896b281b1203"
+      }
+    ]
+  },
+  {
+    "group": "트와이스",
+    "english": "TWICE",
+    "agency": "JYP엔터테인먼트",
+    "source": "https://twice.jype.com/Default/Profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "TW-01",
+        "name": "나연",
+        "alias": "Nayeon",
+        "id": "0b2ea096-6e2e-5627-8034-00a96e567669"
+      },
+      {
+        "code": "TW-02",
+        "name": "정연",
+        "alias": "Jeongyeon",
+        "id": "ac3649ec-a10d-5fea-86c2-18e39617ba0c"
+      },
+      {
+        "code": "TW-03",
+        "name": "모모",
+        "alias": "Momo",
+        "id": "1d25e422-9aa9-5110-9096-4bc12be7d6a4"
+      },
+      {
+        "code": "TW-04",
+        "name": "사나",
+        "alias": "Sana",
+        "id": "58522a95-f434-54b1-8e4a-3d8714c20ff6"
+      },
+      {
+        "code": "TW-05",
+        "name": "지효",
+        "alias": "Jihyo",
+        "id": "79613626-976c-5311-8d15-ef82d4c06fe0"
+      },
+      {
+        "code": "TW-06",
+        "name": "미나",
+        "alias": "Mina",
+        "id": "481ab443-bbe0-5397-b3f4-b64228c440f6"
+      },
+      {
+        "code": "TW-07",
+        "name": "다현",
+        "alias": "Dahyun",
+        "id": "607233ed-70b9-5892-840e-f368603b638d"
+      },
+      {
+        "code": "TW-08",
+        "name": "채영",
+        "alias": "Chaeyoung",
+        "id": "2a830a28-3ae0-5f74-b5ad-7823199249a5"
+      },
+      {
+        "code": "TW-09",
+        "name": "쯔위",
+        "alias": "Tzuyu",
+        "id": "93224a69-6d3f-5875-9d8c-57a4c28e9d8b"
+      }
+    ]
+  },
+  {
+    "group": "스트레이 키즈",
+    "english": "Stray Kids",
+    "agency": "JYP엔터테인먼트",
+    "source": "https://straykids.jype.com/Default/Profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "SKZ-01",
+        "name": "방찬",
+        "alias": "Bang Chan",
+        "id": "f9286a2b-2152-5999-ab58-70e4512c149f"
+      },
+      {
+        "code": "SKZ-02",
+        "name": "리노",
+        "alias": "Lee Know",
+        "id": "7944ae3c-3f36-5c35-aec8-3639bb6e9b19"
+      },
+      {
+        "code": "SKZ-03",
+        "name": "창빈",
+        "alias": "Changbin",
+        "id": "4118a51e-9834-5a39-a6d0-8fd744f4081e"
+      },
+      {
+        "code": "SKZ-04",
+        "name": "현진",
+        "alias": "Hyunjin",
+        "id": "71b1f544-0df5-5b3b-a83a-fabe99e16c0a"
+      },
+      {
+        "code": "SKZ-05",
+        "name": "한",
+        "alias": "Han",
+        "id": "45d005e2-9ae8-5ea1-9980-83f95c5ba345"
+      },
+      {
+        "code": "SKZ-06",
+        "name": "필릭스",
+        "alias": "Felix",
+        "id": "1fcc477a-e9c6-538c-ad7c-baa359660b34"
+      },
+      {
+        "code": "SKZ-07",
+        "name": "승민",
+        "alias": "Seungmin",
+        "id": "f286758f-96ea-506e-93ee-726df5723d1d"
+      },
+      {
+        "code": "SKZ-08",
+        "name": "아이엔",
+        "alias": "I.N",
+        "id": "8e4d8031-c611-54b6-bd99-a05cee90ae53"
+      }
+    ]
+  },
+  {
+    "group": "있지",
+    "english": "ITZY",
+    "agency": "JYP엔터테인먼트",
+    "source": "https://itzy.jype.com/Default/Profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "ITZY-01",
+        "name": "예지",
+        "alias": "Yeji",
+        "id": "9d5017c1-af57-5a81-af3d-288867e3f203"
+      },
+      {
+        "code": "ITZY-02",
+        "name": "리아",
+        "alias": "Lia",
+        "id": "249a603d-82cc-5713-8739-f0c9c9762f52"
+      },
+      {
+        "code": "ITZY-03",
+        "name": "류진",
+        "alias": "Ryujin",
+        "id": "8cae322b-0b37-53fd-99dd-a1a010e078d4"
+      },
+      {
+        "code": "ITZY-04",
+        "name": "채령",
+        "alias": "Chaeryeong",
+        "id": "4d485006-30b4-5e11-b81e-248fd52a2ed4"
+      },
+      {
+        "code": "ITZY-05",
+        "name": "유나",
+        "alias": "Yuna",
+        "id": "5993d8f8-59db-52cf-b8b9-4e263ca1da17"
+      }
+    ]
+  },
+  {
+    "group": "엔믹스",
+    "english": "NMIXX",
+    "agency": "JYP엔터테인먼트",
+    "source": "https://nmixx.jype.com/Default/Profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "NMX-01",
+        "name": "릴리",
+        "alias": "Lily",
+        "id": "cc91692c-9219-5ccd-af9b-ae3b48e5ae77"
+      },
+      {
+        "code": "NMX-02",
+        "name": "해원",
+        "alias": "Haewon",
+        "id": "3a9300f7-96d8-534a-962d-08a92892b006"
+      },
+      {
+        "code": "NMX-03",
+        "name": "설윤",
+        "alias": "Sullyoon",
+        "id": "3d7807bd-dc5b-50ba-bbef-4601e0874a5b"
+      },
+      {
+        "code": "NMX-04",
+        "name": "배이",
+        "alias": "Bae",
+        "id": "ca35725d-3743-5fea-a7e1-7c8e81a709d1"
+      },
+      {
+        "code": "NMX-05",
+        "name": "지우",
+        "alias": "Jiwoo",
+        "id": "20208fd5-a041-584b-9433-e039bcf5528e"
+      },
+      {
+        "code": "NMX-06",
+        "name": "규진",
+        "alias": "Kyujin",
+        "id": "cf6f2c63-1e76-552f-aa68-a09a17b4daed"
+      }
+    ]
+  },
+  {
+    "group": "데이식스",
+    "english": "DAY6",
+    "agency": "JYP엔터테인먼트",
+    "source": "https://day6.jype.com/Default/Profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "DAY6-01",
+        "name": "성진",
+        "alias": "Sungjin",
+        "id": "80f03b79-242b-5347-b410-c0b6bc65c771"
+      },
+      {
+        "code": "DAY6-02",
+        "name": "Young K",
+        "alias": "영케이",
+        "id": "3e538e4e-dd5f-59d0-ae58-10c655496cd8"
+      },
+      {
+        "code": "DAY6-03",
+        "name": "원필",
+        "alias": "Wonpil",
+        "id": "91094146-4c29-509c-a10f-4d047f732c15"
+      },
+      {
+        "code": "DAY6-04",
+        "name": "도운",
+        "alias": "Dowoon",
+        "id": "0d3bf7a0-497c-581b-85af-d71e60f01b60"
+      }
+    ]
+  },
+  {
+    "group": "투피엠",
+    "english": "2PM",
+    "agency": "JYP엔터테인먼트",
+    "source": "https://2pm.jype.com/Default/Profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "2PM-01",
+        "name": "준케이",
+        "alias": "Jun.K",
+        "id": "1b494a33-faf9-5f5c-9e81-eeedea374a47"
+      },
+      {
+        "code": "2PM-02",
+        "name": "닉쿤",
+        "alias": "Nichkhun",
+        "id": "be53bbe0-85de-507e-9a69-9e57132136ce"
+      },
+      {
+        "code": "2PM-03",
+        "name": "택연",
+        "alias": "옥택연",
+        "id": "e9f77993-ec23-51ad-bffa-83d7ebf0437a"
+      },
+      {
+        "code": "2PM-04",
+        "name": "우영",
+        "alias": "장우영",
+        "id": "5f3cb75e-88e9-5d37-a4b1-0ea2b9a8a3ba"
+      },
+      {
+        "code": "2PM-05",
+        "name": "준호",
+        "alias": "이준호",
+        "id": "813afa35-f956-5ae7-8df9-7e47a0454e7a"
+      },
+      {
+        "code": "2PM-06",
+        "name": "찬성",
+        "alias": "황찬성",
+        "id": "3d978f45-6824-56e9-bd9f-e0d1eb4bf36a"
+      }
+    ]
+  },
+  {
+    "group": "",
+    "english": "",
+    "agency": "JYP엔터테인먼트",
+    "source": "https://jyp.jype.com/Default/Profile",
+    "role": "가수·프로듀서",
+    "members": [
+      {
+        "code": "JYP-01",
+        "name": "박진영",
+        "alias": "J.Y. Park",
+        "id": "41c0585d-a3e6-53f1-99e1-02d14e84006d"
+      }
+    ]
+  },
+  {
+    "group": "블랙핑크",
+    "english": "BLACKPINK",
+    "agency": "YG엔터테인먼트",
+    "source": "https://www.ygfamily.com/ko/artists/blackpink/profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "BP-01",
+        "name": "지수",
+        "alias": "Jisoo",
+        "id": "f14f3e11-7eb4-5da7-a813-0147c73c4041"
+      },
+      {
+        "code": "BP-02",
+        "name": "제니",
+        "alias": "Jennie",
+        "id": "e0da2f44-3233-59d1-a320-ca185294effc"
+      },
+      {
+        "code": "BP-03",
+        "name": "로제",
+        "alias": "Rosé",
+        "id": "992f1bc9-593e-5fa7-bd9d-8dfc1219a4ea"
+      },
+      {
+        "code": "BP-04",
+        "name": "리사",
+        "alias": "Lisa",
+        "id": "84179c22-c5c3-5968-a46a-2d9c27885629"
+      }
+    ]
+  },
+  {
+    "group": "트레저",
+    "english": "TREASURE",
+    "agency": "YG엔터테인먼트",
+    "source": "https://www.ygfamily.com/ko/artists/treasure/profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "TR-01",
+        "name": "최현석",
+        "id": "22015c51-8bcf-5400-8a9a-29b70fcdd303"
+      },
+      {
+        "code": "TR-02",
+        "name": "지훈",
+        "id": "f10c7eaa-822e-53c1-9d45-f4a2733f6b75"
+      },
+      {
+        "code": "TR-03",
+        "name": "요시",
+        "id": "f21b4ba4-e58c-5319-a9e0-e3b5d256f120"
+      },
+      {
+        "code": "TR-04",
+        "name": "준규",
+        "id": "ac668ce3-4339-5b47-b780-5f04752a654e"
+      },
+      {
+        "code": "TR-05",
+        "name": "윤재혁",
+        "id": "25e56d17-9f81-5f36-93fe-1a385b683581"
+      },
+      {
+        "code": "TR-06",
+        "name": "아사히",
+        "id": "feffa168-da48-5f29-a1a2-091483663fd6"
+      },
+      {
+        "code": "TR-07",
+        "name": "도영",
+        "id": "147b5dc3-f815-58d1-b5ae-f4e2280a396d"
+      },
+      {
+        "code": "TR-08",
+        "name": "하루토",
+        "id": "95e14009-b1ec-5039-8605-c5faf005a707"
+      },
+      {
+        "code": "TR-09",
+        "name": "박정우",
+        "id": "1b22e9e7-df1e-56c9-8158-7a9e3ab2c406"
+      },
+      {
+        "code": "TR-10",
+        "name": "소정환",
+        "id": "08a3196f-a3be-55be-9e24-ac798683b42a"
+      }
+    ]
+  },
+  {
+    "group": "위너",
+    "english": "WINNER",
+    "agency": "YG엔터테인먼트",
+    "source": "https://www.ygfamily.com/ko/artists/winner/profile",
+    "role": "가수",
+    "members": [
+      {
+        "code": "WIN-01",
+        "name": "강승윤",
+        "alias": "YOON",
+        "id": "de28395f-5831-5b0b-b1ce-c34b78b2f27a"
+      },
+      {
+        "code": "WIN-02",
+        "name": "김진우",
+        "alias": "JINU",
+        "id": "281745b5-bf52-5ada-8e5d-1131f3a0a3c1"
+      },
+      {
+        "code": "WIN-03",
+        "name": "송민호",
+        "alias": "MINO",
+        "id": "876b9459-26bb-5661-bfbc-d89c759aa5c6"
+      },
+      {
+        "code": "WIN-04",
+        "name": "이승훈",
+        "alias": "HOONY",
+        "id": "41bc3715-7d01-57dd-b278-f8f93653a997"
+      }
+    ]
+  },
+  {
+    "group": "에이티즈",
+    "english": "ATEEZ",
+    "agency": "KQ엔터테인먼트",
+    "source": "https://ateez-official.jp/profiles",
+    "role": "가수",
+    "members": [
+      {
+        "code": "ATZ-01",
+        "name": "홍중",
+        "id": "736d4168-07db-50c9-9e23-581200bdad10"
+      },
+      {
+        "code": "ATZ-02",
+        "name": "성화",
+        "id": "39c58047-f2f6-55b4-9da9-38a893ba4a01"
+      },
+      {
+        "code": "ATZ-03",
+        "name": "윤호",
+        "id": "e3e43826-943b-5a84-a460-8166515a99b2"
+      },
+      {
+        "code": "ATZ-04",
+        "name": "여상",
+        "id": "1965b683-a426-57ff-a9ee-17264da62b44"
+      },
+      {
+        "code": "ATZ-05",
+        "name": "산",
+        "id": "1022275e-d9a3-5527-966e-4c1c781f806d"
+      },
+      {
+        "code": "ATZ-06",
+        "name": "민기",
+        "id": "17575451-ea8f-5292-a818-11907f353246"
+      },
+      {
+        "code": "ATZ-07",
+        "name": "우영",
+        "alias": "Wooyoung",
+        "id": "c08c8ddb-aaba-5ed2-bead-cc94544c8aea"
+      },
+      {
+        "code": "ATZ-08",
+        "name": "종호",
+        "id": "773a356e-0a8d-5947-9a7f-07e3c4dbdaec"
+      }
+    ]
+  },
+  {
+    "group": "에스파",
+    "english": "aespa",
+    "agency": "SM엔터테인먼트",
+    "source": "https://aespa-official.jp/",
+    "role": "가수",
+    "members": [
+      {
+        "code": "AES-01",
+        "name": "카리나",
+        "alias": "Karina",
+        "id": "5ac0ad56-5327-5ffd-96ac-951555801288"
+      },
+      {
+        "code": "AES-02",
+        "name": "윈터",
+        "alias": "Winter",
+        "id": "47c85bc9-efbb-53df-b10e-c109d823b732"
+      },
+      {
+        "code": "AES-03",
+        "name": "지젤",
+        "alias": "Giselle",
+        "id": "a71d515f-e13e-5d5c-bb97-3c994f04246b"
+      },
+      {
+        "code": "AES-04",
+        "name": "닝닝",
+        "alias": "Ningning",
+        "id": "a5d9d731-6ecd-55de-b9ba-46a74a7fc975"
+      }
+    ]
+  },
+  {
+    "group": "우주소녀",
+    "english": "WJSN",
+    "agency": "스타쉽엔터테인먼트",
+    "source": "https://www.starship-ent.com/musician/wjsn?page=1&tab=1",
+    "role": "가수",
+    "members": [
+      {
+        "code": "WJSN-01",
+        "name": "엑시",
+        "id": "5a30937e-f4b7-5ac6-9eb9-f99445ebb759"
+      },
+      {
+        "code": "WJSN-02",
+        "name": "설아",
+        "id": "0ee620f9-cd05-59fb-a18c-c192557aa299"
+      },
+      {
+        "code": "WJSN-03",
+        "name": "보나",
+        "id": "d3e8dae4-5e5e-5f4b-a981-93910fbf3a0e"
+      },
+      {
+        "code": "WJSN-04",
+        "name": "수빈",
+        "alias": "Soobin",
+        "id": "556024bb-29a5-5652-a43a-73e225274ff2"
+      },
+      {
+        "code": "WJSN-05",
+        "name": "은서",
+        "id": "a72c27a5-db2f-5742-8e2e-e6ae92b6f03e"
+      },
+      {
+        "code": "WJSN-06",
+        "name": "여름",
+        "id": "1c8f1943-14da-5599-a2fa-b07968f5b7da"
+      },
+      {
+        "code": "WJSN-07",
+        "name": "다영",
+        "id": "7e2cff59-4ed1-5a7f-aa74-02e7a0f8e7f6"
+      },
+      {
+        "code": "WJSN-08",
+        "name": "연정",
+        "id": "a3f91a61-e117-5880-bd2e-3fea0de9b156"
+      }
+    ]
+  },
+  {
+    "group": "몬스타엑스",
+    "english": "MONSTA X",
+    "agency": "스타쉽엔터테인먼트",
+    "source": "https://www.starship-ent.com/musician/monstax?page=1&tab=1",
+    "role": "가수",
+    "members": [
+      {
+        "code": "MX-01",
+        "name": "셔누",
+        "id": "16019fb0-308d-56e1-8e29-48e218152012"
+      },
+      {
+        "code": "MX-02",
+        "name": "민혁",
+        "id": "0f3c907c-486b-51dc-87a1-47b409b89901"
+      },
+      {
+        "code": "MX-03",
+        "name": "기현",
+        "id": "38bd3870-6602-5c75-bb31-1edbc4715b76"
+      },
+      {
+        "code": "MX-04",
+        "name": "형원",
+        "id": "56d81f82-ffbe-5744-a8fa-33c8be20b73c"
+      },
+      {
+        "code": "MX-05",
+        "name": "주헌",
+        "id": "1c2f5c0c-1cb4-5cbe-97ef-b88c8953bda0"
+      },
+      {
+        "code": "MX-06",
+        "name": "아이엠",
+        "alias": "I.M",
+        "id": "8cd2f39c-1fd3-5521-9ddc-d604b0032044"
+      }
+    ]
+  },
+  {
+    "group": "아이브",
+    "english": "IVE",
+    "agency": "스타쉽엔터테인먼트",
+    "source": "https://starship-ent.com/musician/ive?tab=1",
+    "role": "가수",
+    "members": [
+      {
+        "code": "IVE-01",
+        "name": "안유진",
+        "id": "1738f8d7-2ee9-5a63-a958-1ca2675739b2"
+      },
+      {
+        "code": "IVE-02",
+        "name": "가을",
+        "id": "fe74c4dc-6c14-5904-8de7-f17d0c2aab38"
+      },
+      {
+        "code": "IVE-03",
+        "name": "레이",
+        "id": "c02f3e34-300e-5e6f-b74d-2d092a51a39c"
+      },
+      {
+        "code": "IVE-04",
+        "name": "장원영",
+        "id": "7bfd1fcf-d2fa-5afc-be60-09bdc515a02d"
+      },
+      {
+        "code": "IVE-05",
+        "name": "리즈",
+        "id": "956f43ca-e31c-55c2-b856-2b8062642e76"
+      },
+      {
+        "code": "IVE-06",
+        "name": "이서",
+        "id": "d04e3450-00bb-573a-b928-25747c5cf508"
+      }
+    ]
+  },
+  {
+    "group": "",
+    "english": "",
+    "agency": "BH엔터테인먼트",
+    "source": "https://bhent.co.kr/artist/",
+    "role": "배우",
+    "members": [
+      {
+        "code": "BH-01",
+        "name": "고수",
+        "id": "672b7e8b-bd36-581e-ac5d-311f1890233b"
+      },
+      {
+        "code": "BH-02",
+        "name": "금새록",
+        "id": "4282f7fa-af69-568c-8632-9f5c979867f2"
+      },
+      {
+        "code": "BH-03",
+        "name": "길은성",
+        "id": "a1603cfd-d4b5-5929-8cea-4316aabd1e0a"
+      },
+      {
+        "code": "BH-04",
+        "name": "김고은",
+        "id": "1744108c-6bb8-5fab-9e3b-d91af4b34553"
+      },
+      {
+        "code": "BH-05",
+        "name": "박보영",
+        "id": "18cac2f4-01aa-54f9-9cae-d9bf816a385d"
+      },
+      {
+        "code": "BH-06",
+        "name": "박성훈",
+        "id": "c06a4991-9bb5-54cf-a55f-555d32264407"
+      },
+      {
+        "code": "BH-07",
+        "name": "박유림",
+        "id": "a598d53e-d0fd-53f8-a965-1f2a149f1bec"
+      },
+      {
+        "code": "BH-08",
+        "name": "박지후",
+        "id": "3dfeff5f-5bb4-566d-adb0-4b151b14cb66"
+      },
+      {
+        "code": "BH-09",
+        "name": "박진영",
+        "alias": "Park Jin Young",
+        "id": "11d4ec70-7fb4-5cb0-9174-45d54c66a787"
+      },
+      {
+        "code": "BH-10",
+        "name": "박해수",
+        "id": "8ee0b0f2-8017-5ed3-9413-6a54677e9243"
+      },
+      {
+        "code": "BH-11",
+        "name": "안소희",
+        "id": "1acc4850-b52f-5996-b531-7c337085b49c"
+      },
+      {
+        "code": "BH-12",
+        "name": "이병헌",
+        "id": "f5149ba4-8ee1-5ad0-8ea2-9bf86479c66d"
+      },
+      {
+        "code": "BH-13",
+        "name": "이지아",
+        "id": "c557a686-90b0-5b33-b17f-77d848c4af6e"
+      },
+      {
+        "code": "BH-14",
+        "name": "이진욱",
+        "id": "0d865d9c-e629-549b-9bd3-d682445213af"
+      },
+      {
+        "code": "BH-15",
+        "name": "이희준",
+        "id": "5e92bdda-3562-5140-8368-b69f3d565705"
+      },
+      {
+        "code": "BH-16",
+        "name": "장동윤",
+        "id": "0abeb442-fe22-5ad3-97ea-6f5e87c4a054"
+      },
+      {
+        "code": "BH-17",
+        "name": "정채연",
+        "id": "785a1bf5-1cd5-5dea-a170-ef375e904146"
+      },
+      {
+        "code": "BH-18",
+        "name": "정호연",
+        "id": "78e4ab7b-4558-55b7-a976-fd0d65cd7fa4"
+      },
+      {
+        "code": "BH-19",
+        "name": "조혜정",
+        "id": "f702c003-c3ba-58dd-9cf6-26d664ed2422"
+      },
+      {
+        "code": "BH-20",
+        "name": "주종혁",
+        "id": "0d6ce07b-64d0-5d45-b7c4-81db065c4305"
+      },
+      {
+        "code": "BH-21",
+        "name": "추자현",
+        "id": "409e58b4-eb97-54d6-af51-3342458684ca"
+      },
+      {
+        "code": "BH-22",
+        "name": "한가인",
+        "id": "a728810d-478f-5880-93eb-e6c78472edd1"
+      },
+      {
+        "code": "BH-23",
+        "name": "한지민",
+        "id": "12701abe-5f2f-5e2d-ba38-eedefc0c1d8b"
+      },
+      {
+        "code": "BH-24",
+        "name": "한효주",
+        "id": "094c4fed-4107-5424-b2c7-c07fa4ad27ee"
+      },
+      {
+        "code": "BH-25",
+        "name": "홍화연",
+        "id": "ef73b244-66b4-5a42-960a-cfbbc2a644af"
+      }
+    ]
+  }
+]

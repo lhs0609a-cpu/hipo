@@ -47,13 +47,12 @@ module.exports = ({ router, optionalAuth, route, post, pageFor, check, clean }) 
     const q = String(query.q || '')
       .trim()
       .slice(0, 80);
-    const like = { [Op.like]: '%' + q + '%' };
     const limit = 60,
       offset = Math.min(60000, Math.max(0, parseInt(query.offset, 10) || 0));
     const watch = typeof query.watch === 'string' ? query.watch.split(',').filter(uuid).slice(0, 100) : null;
     const wanted = watch ? { id: watch } : {};
     const pages = await PersonPage.findAll({
-      where: { state: 'active', ...wanted, ...(q ? { name: like } : {}) },
+      where: { state: 'active', ...wanted, ...(q ? require('../services/personDirectory').search(q) : {}) },
       order: [
         ['updatedAt', 'DESC'],
         ['id', 'ASC'],
@@ -70,6 +69,7 @@ module.exports = ({ router, optionalAuth, route, post, pageFor, check, clean }) 
           type: 'person',
           name: p.name,
           job: p.info.job,
+          catalogCode: p.info.catalogCode,
           phase: ex.phase(
             p,
             markets.find((m) => m.pageId === p.id),

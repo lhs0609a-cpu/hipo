@@ -534,6 +534,13 @@
       el('h2', title),
       el('p', '관심 ' + f.interests + '명 · 공식 참여 요청 ' + f.requests + '명'),
     );
+    if (state.catalogCode) {
+      card.append(el('b', state.catalogCode + ' · ' + state.catalogJob));
+      if (!state.marketOpen) card.append(
+        el('p', '거래 대기 · 본인 인증과 계약 확인, 발행 심사 후 단일가 거래를 시작해요.'),
+        link('모의 발행 수요 확인', '/app?person=' + state.pageId),
+      );
+    }
     if (f.early) card.append(el('b', '초기 팬 · 인증 전 참여'));
     if (!state.marketOpen)
       card.append(

@@ -104,7 +104,7 @@ function summary(p, m) {
     version: p.version,
     verified: !!p.ownerId,
     marketAccess: ex.authorized(p),
-    price: p.price,
+    price: p.info.catalogCode && !ex.authorized(p) ? null : p.price,
     remaining: (m?.cap ?? limit) - p.issued,
     escrow: p.escrow,
     paid: p.paid,
@@ -118,7 +118,7 @@ router.get(
   route(async (req) => {
     const q = String(req.query.q || '').slice(0, 80);
     const where = { state: 'active' };
-    if (q) where.name = { [Op.like]: '%' + q + '%' };
+    if (q) Object.assign(where, require('../services/personDirectory').search(q));
     const offset = offsetOf(req.query.offset),
       mineOffset = offsetOf(req.query.mineOffset);
     const { rows: pages, count: total } = await Page.findAndCountAll({
@@ -207,7 +207,7 @@ router.get(
         ...r.toJSON(),
         data:
           r.kind === 'claim'
-            ? {}
+            ? { proofUrl: r.data.proofUrl }
             : r.kind === 'license'
               ? { acceptedAt: r.data.acceptedAt, terms: r.data.terms }
               : r.data,
@@ -622,12 +622,17 @@ post('/:id/review', async ({ user, body, params }, opt) => {
       409,
     );
     data = { challenge: 'HIPO-' + randomUUID() };
+    if (page.info.catalogCode) {
+      data.proofUrl = link(body.proofUrl);
+      check(data.proofUrl.split('#')[0] !== page.handle.split('#')[0], '개인 공식 계정 주소가 필요합니다.');
+    }
   } else if (kind === 'event') {
     data = discovery.eventData(body, { link, clean, check });
   } else if (kind === 'edit') {
     check(body.version === page.version, '문서가 변경됐습니다. 다시 확인하세요.', 409);
     data = {
       ...profile(body),
+      ...(page.info.catalogCode ? { job: page.info.job, agency: page.info.agency } : {}),
       holder: !!(await Position.count({
         where: { pageId: page.id, userId: user.id, shares: { [Op.gt]: 0 } },
         ...opt,

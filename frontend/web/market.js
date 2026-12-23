@@ -101,7 +101,7 @@ let quoteQuery = '',
 function initQuotes() {
   const q = $('quotes');
   q.innerHTML =
-    '<div class="spread"><h2>인물 시세</h2><small id="qtime"></small></div><div id="filters"></div><div id="tickers">시세를 불러오고 있어요.</div><div id="qpages"></div>';
+    '<div class="spread"><h2>인물 종목</h2><small id="qtime"></small></div><div id="filters"></div><div id="tickers">시세를 불러오고 있어요.</div><div id="qpages"></div>';
   $('filters').append(
     switcher(
       [
@@ -174,11 +174,11 @@ async function loadQuotes(q = '', start = 0) {
         name = el('div'),
         value = el('div', null, 'tickprice');
       name.append(
-        el('strong', p.name),
+        el('strong', p.name + (p.catalogCode ? ' · ' + p.catalogCode : '')),
         el('small', p.type === 'person' ? p.job : '개인 주식 · @' + p.username),
       );
       value.append(
-        el('strong', p.phase === 'wiki' ? '참여 대기' : num(p.price) + ' PO'),
+        el('strong', p.phase === 'wiki' ? '거래 대기' : num(p.price) + ' PO'),
         el(
           'small',
           p.type === 'stock' && p.phase !== 'halt' ? pct(p.change) : phaseName[p.phase],

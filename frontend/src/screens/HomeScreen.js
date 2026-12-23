@@ -97,7 +97,7 @@ export default function HomeScreen({ navigation }) {
               {p.name} {p.verified ? '· 공식' : ''} ›
             </Text>
             <Text style={s.body}>
-              {p.job} · 최근 7일 공식 게시 {p.week || 0}건 {p.following ? '· 관심 등록됨' : ''}
+              {p.job} · {p.week ? '최근 7일 공식 게시 ' + p.week + '건' : p.trading ? '모의 거래 중' : '거래 대기'} {p.following ? '· 관심 등록됨' : ''}
             </Text>
             {!!p.schedule && <Text style={s.body}>일정 · {p.schedule}</Text>}
             {p.news.map((n, i) => (
