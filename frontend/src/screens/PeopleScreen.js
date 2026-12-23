@@ -765,10 +765,26 @@ export default function PeopleScreen({ navigation, route }) {
               거래가 열려요.
             </Text>
             <Button label="최초 발견자와 기여 보상 보기  ›" onPress={() => go('hub', null)} />
-            <Field label="이름·소속·작품·종목 코드 검색" value={query} onChange={setQuery} max={80} />
+            <Field label="이름·소속·작품·채널 주소 검색" value={query} onChange={setQuery} max={80} />
             <Button primary label="인물 검색" onPress={() => go('list')} />
             <View style={s.row}>
-              {['전체', '국내', '해외', '배우', '가수', '축구', 'KBO', 'MLB', 'NHL'].map((label) => (
+              {[
+                '전체',
+                '국내',
+                '해외',
+                '연예인',
+                '인플루언서',
+                '유튜버',
+                '스트리머',
+                '틱톡',
+                '인스타그램',
+                '배우',
+                '가수',
+                '축구',
+                'KBO',
+                'MLB',
+                'NHL',
+              ].map((label) => (
                 <Button
                   key={label}
                   label={label}
@@ -980,6 +996,13 @@ export default function PeopleScreen({ navigation, route }) {
             </Text>
             <Clay seed={page.name} size={62} />
             <Text style={s.title}>{page.name}</Text>
+            {page.channels?.map((channel, index) => (
+              <Link
+                key={channel.url}
+                url={channel.url}
+                title={channel.label + ' · ' + (channel.handle || '활동 채널 ' + (index + 1))}
+              />
+            ))}
             {mode === '마켓' && page.marketAccess && (
               <>
                 <Text style={{ fontSize: 30, fontWeight: '800', color: '#152238' }}>

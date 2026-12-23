@@ -30,6 +30,7 @@ const entries = groups.flatMap(({ group, english, agency, source, role, members 
       handle: source + '#hipo-' + code,
       keys: [
         '국내',
+        '연예인',
         name,
         alias,
         code,
@@ -48,7 +49,8 @@ const entries = groups.flatMap(({ group, english, agency, source, role, members 
   }),
 );
 
-const extra = require('../data/international.json');
+const creators = require('../data/creators.json');
+const extra = require('../data/international.json').concat(creators);
 for (const { id, code, name, role, org, source, alias, area, tags } of extra) {
   const job = role + ' · ' + org;
   const nameLine = name + (alias ? ' (' + alias + ')' : '');
@@ -69,14 +71,87 @@ for (const { id, code, name, role, org, source, alias, area, tags } of extra) {
     name,
     info,
     handle: individual ? source : source + '#hipo-' + code,
-    keys: [code, code.split('-')[0], name, alias, role, org, area, ...tags.split(' '), tags]
+    keys: [
+      code,
+      code.split('-')[0],
+      name,
+      alias,
+      role,
+      org,
+      area,
+      /배우|가수|방송인|뮤지션|팝 음악/.test(role) ? '연예인' : '',
+      ...tags.split(' '),
+      tags,
+    ]
       .filter(Boolean)
       .map(normalize),
   });
 }
+// YouTube channel IDs are case-sensitive. Handle case and share parameters are not identity.
+function channelKey(input) {
+  try {
+    const url = new URL(input);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.port) return;
+    const host = url.hostname.replace(/^(www|m)\./, '');
+    const [kind, value] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    if (host === 'youtube.com' && kind === 'channel' && /^UC[\w-]{22}$/.test(value || ''))
+      return 'yt:' + value;
+    const handle = kind?.normalize('NFKC').toLowerCase();
+    if (['youtube.com', 'tiktok.com'].includes(host) && /^@[\p{L}\p{N}._-]+$/u.test(handle || ''))
+      return host + ':' + handle;
+    if (host === 'instagram.com' && /^[a-z0-9_.]+$/.test(handle || '')) return host + ':' + handle;
+  } catch {
+    return;
+  }
+}
+const byChannel = new Map(),
+  profiles = new Map();
+const channelsFor = (id) => profiles.get(id);
+const channelOwner = (url) => byChannel.get(channelKey(url));
+const links = new Map(creators.map((r) => [r.code, r.channels]));
+for (const [code, urls] of Object.entries(require('../data/creatorLinks.json'))) links.set(code, urls);
+for (const e of entries) {
+  const urls = links.get(e.info.catalogCode);
+  if (!urls?.length) continue;
+  const display = [];
+  let prevId = false;
+  for (const url of urls) {
+    const key = channelKey(url);
+    if (!key || byChannel.has(key)) throw new Error('Invalid or duplicate channel ' + e.info.catalogCode);
+    byChannel.set(key, e.id);
+    const platform = key.startsWith('instagram')
+      ? 'Instagram'
+      : key.startsWith('tiktok')
+        ? 'TikTok'
+        : 'YouTube';
+    const label = { Instagram: '인스타그램', TikTok: '틱톡', YouTube: '유튜브' }[platform];
+    const isHandle = key.startsWith('youtube.com:');
+    if (isHandle && prevId)
+      display[display.length - 1].handle = decodeURIComponent(new URL(url).pathname.slice(1));
+    else display.push({ platform, label, url });
+    prevId = key.startsWith('yt:');
+    e.keys.push(normalize(platform), normalize(label), normalize(key.split(':')[1]));
+  }
+  profiles.set(e.id, display);
+}
 // Keep the first screen mixed even when thousands of athletes arrive in a single import.
 const featured = [
   'BTS-06',
+  'KRC-001',
+  'YT-039',
+  'SBX-300',
+  'YT-002',
+  'SME-010',
+  'YT-016',
+  'SBX-286',
+  'YT-118',
+  'TTK-001',
+  'UU-000',
+  'TRH-201',
+  'YT-015',
+  'YT-029',
+  'YT-044',
+  'YK-008',
   'EDAM-01',
   'KFA-21',
   'POP-01',
@@ -136,6 +211,8 @@ for (const e of entries) {
   }
 }
 function search(q) {
+  const linked = channelOwner(q);
+  if (linked) return { [Op.or]: [{ id: linked }] };
   const key = normalize(q);
   const words = q.trim().split(/\s+/).map(normalize).filter(Boolean);
   const exact = exactNames.get(key);
@@ -155,4 +232,4 @@ function search(q) {
   const name = exact || league ? q.trim() : { [Op.like]: '%' + q + '%' };
   return { [Op.or]: [{ name }, { id: ids }] };
 }
-module.exports = { entries, normalize, search, order };
+module.exports = { entries, normalize, search, order, channelOwner, channelsFor, channelKey };

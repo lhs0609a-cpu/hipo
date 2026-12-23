@@ -216,10 +216,19 @@ async function profile() {
   const links = el('div', null, 'links');
   links.append(
     link('공동 위키 열기', '/records/' + p.id + '.html'),
-    external(p.catalogCode ? '등록 근거' : '공식 채널', p.handle),
-    external('출처 확인', p.source),
+    ...(!p.catalogCode ? [external('공식 채널', p.handle)] : []),
+    external(p.catalogCode ? '등록 근거' : '출처 확인', p.source),
     link('편집 제안', '/write?edit=' + id),
   );
+  if (p.channels?.length) {
+    const channels = el('div',null,'links');
+    for (const [i,c] of p.channels.entries()) {
+      const multiple = p.channels.filter(other=>other.platform===c.platform).length > 1;
+      const suffix = c.handle || (multiple ? String(i+1) : '');
+      channels.append(external(c.label + (suffix ? ' · ' + suffix : ''), c.url));
+    }
+    bio.append(el('h3','활동 채널'),channels);
+  }
   bio.append(links);
   if (growth.events.length) bio.append(el('hr'), el('h2', '성장 기록'));
   for (const event of growth.events.slice().reverse())
@@ -440,6 +449,7 @@ async function start() {
     $('search').onsubmit = (e) => {
       e.preventDefault();
       const q = $('search').elements[0].value.trim();
+      history.replaceState(null,'',q ? '/?q=' + encodeURIComponent(q) : '/');
       search(q);
       if (quoteFilter === 'watch') $('filters').querySelector('button').click();
       loadQuotes(q);
@@ -452,8 +462,12 @@ async function start() {
         $('search').requestSubmit();
       };
     }
-    search();
+    const initial = (params.get('q') || '').trim().slice(0,80);
+    $('search').elements[0].value = initial;
+    quoteQuery = initial;
+    search(initial);
     initQuotes();
+    if (initial) $('quotes').scrollIntoView();
     api(people + '/pulse', undefined, true)
       .then(({ pages, records }) => {
         const box = $('pulseNews');

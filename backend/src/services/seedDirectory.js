@@ -1,5 +1,5 @@
 const { PersonPage, PersonMarket, WikiEntry, sequelize } = require('../models');
-const { entries, normalize } = require('./personDirectory');
+const { entries, normalize, channelOwner } = require('./personDirectory');
 const launch = require('./fanLaunch');
 const system = { id: 'e3fab7d1-7a44-43d8-8dee-413dca8f1da7' };
 module.exports = async function seed(apply = false) {
@@ -8,6 +8,7 @@ module.exports = async function seed(apply = false) {
     const pages = await PersonPage.findAll(opt);
     const policies = await WikiEntry.findAll({ ...opt, where: { kind: 'policy' } });
     const byId = new Map(pages.map((p) => [p.id, p]));
+    const occupied = new Set(pages.map((p) => channelOwner(p.handle)).filter(Boolean));
     const handles = new Set(pages.map((p) => p.handle));
     const registered = new Set(pages.map((p) => p.info.catalogCode));
     const manual = new Set(pages.filter((p) => !p.info.catalogCode).map((p) => normalize(p.name)));
@@ -27,6 +28,7 @@ module.exports = async function seed(apply = false) {
       }
       if (
         found ||
+        occupied.has(e.id) ||
         handles.has(e.handle) ||
         registered.has(e.info.catalogCode) ||
         [e.name, e.info.alias].filter(Boolean).some((n) => manual.has(normalize(n))) ||

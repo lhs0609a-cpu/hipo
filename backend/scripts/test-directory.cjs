@@ -52,6 +52,15 @@ async function main() {
   assert.equal(await db.PersonMarket.count({ where: { nextAt: null, opensAt: null, due: null } }), total);
   for (const [q, n] of Object.entries({
     수빈: 2,
+    도영: 2,
+    김재원: 2,
+    침착맨: 1,
+    '미스터 비스트': 1,
+    딜리버리없는채널: 0,
+    '@MrBeastGaming': 1,
+    'https://m.youtube.com/@mrbeast/videos?si=test': 1,
+    'https://www.instagram.com/ggulggulsuna/': 1,
+    'https://www.tiktok.com/@a.bite': 1,
     박진영: 2,
     우영: 2,
     BTS: 7,
@@ -79,7 +88,15 @@ async function main() {
     const list = await call(1, base + '/?q=' + encodeURIComponent(q));
     assert.equal(list.total, n);
   }
-  for (const [q, n] of Object.entries({ KBO: 299, MLB: 1632, NHL: 701, 국내: 628, 해외: 2600 })) {
+  for (const [q, n] of Object.entries({
+    KBO: 299,
+    MLB: 1632,
+    NHL: 701,
+    국내: 914,
+    해외: 2859,
+    인플루언서: 495,
+    연예인: 640,
+  })) {
     const list = await call(1, base + '/?q=' + encodeURIComponent(q));
     assert.equal(list.total, n, q);
     assert.equal(list.pages.length, 100);
@@ -87,6 +104,23 @@ async function main() {
     assert.equal(last.items.length, 1);
     assert.equal(last.more, false);
   }
+  const mr = (await call(1, base + '/?q=MrBeast')).pages[0];
+  assert.equal(mr.channels.length, 4);
+  assert.equal((await call(1, base + '/?q=MrBeastGaming')).pages[0].id, mr.id);
+  const handle = 'https://youtube.com/@MrBeastGaming/videos?si=test';
+  await call(
+    1,
+    base + '/',
+    { name: '다른 이름', handle, source: handle, bio: '같은 채널', job: '유튜버' },
+    409,
+  );
+  await call(
+    1,
+    base + '/' + mr.id + '/review',
+    { kind: 'claim', proofUrl: 'https://www.youtube.com/@dlwlrma' },
+    400,
+  );
+  assert.equal((await call(1, base + '/?q=dlwlrma')).pages[0].catalogCode, 'EDAM-01');
   const v = await call(1, base + '/wiki/v');
   assert.equal(v.catalogCode, 'BTS-06');
   assert.equal(v.marketOpen, false);

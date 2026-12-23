@@ -100,6 +100,7 @@ function summary(p, m) {
   return {
     id: p.id,
     ...p.info,
+    channels: require('../services/personDirectory').channelsFor(p.id),
     handle: p.handle,
     version: p.version,
     verified: !!p.ownerId,
@@ -398,6 +399,7 @@ post('/', async ({ user, body }, opt) => {
   address.searchParams.sort();
   const handle = address.href.replace(/\/+$/, '');
   check(handle.length <= 255, '공식 주소가 너무 깁니다.');
+  check(!require('../services/personDirectory').channelOwner(handle), '이미 등록된 채널입니다. 인물 사전에서 채널 주소로 검색하세요.', 409);
   let page = await Page.findOne({ where: { handle }, ...opt });
   if (page) {
     check(page.state === 'rejected', '이미 등록된 공식 주소입니다.', 409);
@@ -621,7 +623,8 @@ post('/:id/review', async ({ user, body, params }, opt) => {
     data = { challenge: 'HIPO-' + randomUUID() };
     if (page.info.catalogCode) {
       data.proofUrl = link(body.proofUrl);
-      check(data.proofUrl.split('#')[0] !== page.handle.split('#')[0], '개인 공식 계정 주소가 필요합니다.');
+      const linked = require('../services/personDirectory').channelOwner(data.proofUrl);
+      check(linked ? linked === page.id : data.proofUrl.split('#')[0] !== page.handle.split('#')[0], '해당 인물의 개인 공식 계정 주소가 필요합니다.');
     }
   } else if (kind === 'event') {
     data = discovery.eventData(body, { link, clean, check });
