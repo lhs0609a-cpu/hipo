@@ -594,7 +594,7 @@ export default function AppNavigator() {
  if (target==='people') navigationRef.navigate('People');
  if (!isAuthenticated && (target==='login'||target==='register')) navigationRef.navigate(target==='login'?'Login':'Register');
  const pageId=params.get('person')
- if(/^[a-f0-9-]{36}$/i.test(pageId||''))navigationRef.navigate('People',{pageId,news:params.get('tab')==='news'})
+ if(/^[a-f0-9-]{36}$/i.test(pageId||''))navigationRef.navigate('People',{pageId,news:params.get('tab')==='news',section:params.get('tab')})
  }
  }}>
       <MainStack key={isAuthenticated ? 'authenticated' : 'guest'} initialRouteName={isAuthenticated ? 'MainTabs' : 'Welcome'} />

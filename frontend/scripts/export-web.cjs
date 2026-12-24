@@ -38,6 +38,7 @@ for (const file of [
   'directory.js',
   'fan-club.js',
   'fan-home.js',
+  'holders.js',
   'fan-home.css',
   'fan-club.css',
   'priceGrid.js',

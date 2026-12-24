@@ -287,6 +287,7 @@ async function profile() {
     const levels = policy.tiers.map(t => t.name + ' · ' + t.minimum + '주 이상');
     const entrance = policy.lounge === 'off' ? -1 : Number(policy.lounge.slice(-1));
     side.append(el('hr'), el('h3', '주주 혜택'), el('p', entrance < 0 ? '라운지 미개설' : '라운지 입장 · ' + levels[entrance]));
+    if(entrance>=0)side.append(link('주주 전용 소식·영상','/?home=holders&personId='+id,'btn'));
     if (entrance >= 0 && policy.loungeDays)
       side.append(el('p', (policy.match === 'any' ? '또는 ' : '그리고 ') + policy.loungeDays + '일 연속 보유 · 최소 1주 필요'));
     perks.forEach((text,i) => { if (text) side.append(el('p', (levels[i] || '90일 장기 보유') + ' · ' + text)); });

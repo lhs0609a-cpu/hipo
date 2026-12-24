@@ -384,9 +384,38 @@ test('studio enforces holder access, file revocation on sale, exact pool payout 
   expect((await get(a, url + '/studio')).text).toContain('private-message');
   const token = (await get(a, media)).body.ticket;
   const asset = '/people' + url + '/file/' + posted.body.id + '?ticket=' + token;
-  await request(app).get(asset).expect(200);
-  await send(d, url + '/studio-policy', { ...rules, revision: 1, lounge: 'off' }).expect(200);
   await request(app).get(asset).expect(403);
+  await request(app).get(asset).set('Authorization',tok(b)).expect(403);
+  await request(app).get(asset).set('Authorization',tok(a)).expect(200);
+  await request(app).get(asset).set('Authorization',tok(a)).set('Range','bytes=0-3').expect(206);
+  const target=url+'/stories/'+posted.body.id;
+  const privateFeed=url+'/studio?holders=1';
+  expect((await get(a,'/home/holders')).body.rooms.some(r=>r.id===id)).toBe(true);
+  expect((await get(b,privateFeed)).body.feed).toEqual([]);
+  await send(b,target,{kind:'comment',text:'no'}).expect(403);
+  await send(a,target,{kind:'comment',text:'question'}).expect(200);
+  const parent=(await get(a,privateFeed)).body.feed[0].comments[0].id;
+  await send(d,target,{kind:'reply',text:'answer',parent}).expect(200);
+  for(let i=0;i<2;i++) await send(a,target,{kind:'heart',enabled:true}).expect(200);
+  const note=(await get(a,privateFeed)).body.feed[0];
+  expect(note).toMatchObject({liked:true,hearts:1,comments:[{replies:[{text:'answer',official:true}]}]});
+  expect((await get(b,url+'/studio')).text).not.toContain('answer');
+  await send(a,target,{kind:'remove',id:parent}).expect(200);
+  await send(a,target,{kind:'reply',parent,text:'late'}).expect(404);
+  await send(d,url+'/stories',{holderOnly:true,body:'private short',minimum:0,revision:1}).expect(403);
+  await send(d,url+'/stories',{holderOnly:true,body:'private short',minimum:1,revision:0}).expect(409);
+  const short=await send(d,url+'/stories',{holderOnly:true,body:'private short',minimum:1,revision:1}).expect(200);
+  expect((await get(a,privateFeed)).text).toContain('private short');
+  expect((await get(b,privateFeed)).text).not.toContain('private short');
+  await send(d,url+'/stories/'+short.body.id,{kind:'hide'}).expect(200);
+  const movie=await request(app).post('/people'+url+'/upload').set('Authorization',tok(d))
+    .field({minimum:1,revision:1,holderOnly:'true',title:'주주 영상'})
+    .attach('asset',Buffer.from('000000186674797069736f6d','hex'),'clip.mp4').expect(200);
+  expect((await get(a,privateFeed)).body.feed.some(x=>x.mime==='video/mp4')).toBe(true);
+  await get(b,url+'/media/'+movie.body.id).expect(403);
+  await send(d,url+'/stories/'+movie.body.id,{kind:'hide'}).expect(200);
+  await send(d, url + '/studio-policy', { ...rules, revision: 1, lounge: 'off' }).expect(200);
+  await request(app).get(asset).set('Authorization',tok(a)).expect(403);
   await get(a, media).expect(403);
   await send(d, url + '/studio-policy', { ...rules, revision: 2, lounge: 'tier0' }).expect(200);
   await send(d, url + '/settings', { rate: 100, cycle: 'manual', perks: [] }).expect(400);
@@ -407,7 +436,7 @@ test('studio enforces holder access, file revocation on sale, exact pool payout 
     acknowledgedPrice: 80,
   }).expect(200);
   expect((await b.reload()).poBalance).toBe(before - 160);
-  await request(app).get(asset).expect(403);
+  await request(app).get(asset).set('Authorization',tok(a)).expect(403);
   expect((await PersonMarket.findByPk(id)).toJSON()).toMatchObject({ pool: 0, carry: 60, rate: 30 });
   await send(d, url + '/settings', { pay: true }).expect(400);
   await issue(id, b, 1).expect(200);

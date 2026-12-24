@@ -227,3 +227,112 @@
   background: #ffecf1;
   color: #982551;
 }
+
+#fanHome .hu-top {
+  background: linear-gradient(118deg, #19295b, #394bb5);
+  color: white;
+}
+#fanHome .hu-top :is(h2, p) {
+  color: inherit;
+}
+#fanHome .hu-write textarea,
+#fanHome .hu-write select {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 12px;
+  border: 1px solid #d5def2;
+  border-radius: 12px;
+  background: white;
+  color: #172858;
+  font: inherit;
+  font-size: 15px;
+}
+#fanHome .hu-write textarea {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+}
+#fanHome .hu-write input[hidden] {
+  display: none;
+}
+#fanHome .hu-write input[type='number'] {
+  flex: 0 1 80px;
+  min-width: 64px;
+}
+#fanHome .hu-write {
+  border-top: 4px solid #4863ea;
+}
+#fanHome .hu-feed :is(img, video, audio) {
+  width: 100%;
+  max-height: 550px;
+  object-fit: contain;
+  display: block;
+  border-radius: 16px;
+}
+#fanHome .hu-feed video {
+  background: #101932;
+}
+#fanHome .hu-feed .hu-text {
+  white-space: pre-wrap;
+  font-size: 16px;
+  color: #1f3354;
+  line-height: 1.6;
+}
+#fanHome .hu-comment {
+  padding: 12px 16px;
+  background: #f4f7fc;
+  border-radius: 14px;
+  margin-top: 10px;
+}
+#fanHome .hu-reply {
+  border-left: 3px solid #b7c5ef;
+  margin: 10px 0 2px 8px;
+  padding-left: 12px;
+}
+#fanHome .hu-comment button {
+  font-size: 13px;
+  padding: 7px 12px;
+  margin-right: 6px;
+}
+
+#fanHome:has(.hu-top) > h1,
+#fanHome:has(.hu-top) > small {
+  display: none;
+}
+#fanHome:has(.hu-top) .fh-box {
+  margin: 10px 0;
+  padding: 16px;
+}
+#fanHome:has(.hu-top) .fh-box h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+#fanHome:has(.hu-top) .fh-box p {
+  margin: 6px 0;
+}
+#fanHome:has(.hu-top) .fh-row {
+  margin: 6px 0;
+}
+#fanHome .hu-top .fh-row {
+  flex-wrap: nowrap;
+  overflow: auto;
+}
+#fanHome .hu-top .fh-row a {
+  flex-shrink: 0;
+}
+#fanHome .hu-feed > .fh-row {
+  flex-wrap: nowrap;
+  overflow: auto;
+}
+#fanHome .hu-feed > .fh-row button {
+  flex-shrink: 0;
+  font-size: 13px;
+  padding: 8px;
+}
+#fanHome:has(.hu-top) .fh-status:not(:empty) {
+  position: sticky;
+  top: 70px;
+  z-index: 3;
+  background: white;
+  padding: 10px;
+}

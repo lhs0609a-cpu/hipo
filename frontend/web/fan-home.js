@@ -72,6 +72,7 @@ window.openFanHome = async function (root) {
   const nav = row(
     ...Object.entries({
       feed: '오늘',
+      holders: '주주 소식',
       play: '팬 놀이터',
       pick: '관심 설정',
       inbox: '알림',
@@ -82,6 +83,7 @@ window.openFanHome = async function (root) {
   );
   root.replaceChildren(el('small', 'HIPO   /   FAN CLUB'), el('h1', '마이 히포'), nav, status);
   document.title = '마이 히포 · HIPO';
+  if(tab==='holders')return openHolderUpdates({box,row,action,login});
   const busy = box('오늘의 활동을 불러오는 중…');
   const data = await api(
     path +

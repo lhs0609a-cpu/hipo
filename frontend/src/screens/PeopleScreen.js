@@ -479,6 +479,8 @@ export default function PeopleScreen({ navigation, route }) {
         update({});
 
         choose(
+          route?.params?.section==='holders' && data.benefits && data.benefits.policy.lounge!=='off' ? '주주라운지' :
+          route?.params?.section==='studio' && data.owner && (data.page.contentConsent || data.page.marketAccess) ? '스튜디오' :
           route?.params?.news && (data.page.contentConsent || data.page.marketAccess) ? '공식소식' : '마켓',
         );
       }
@@ -513,6 +515,7 @@ export default function PeopleScreen({ navigation, route }) {
     route?.params?.mine,
     route?.params?.directory,
     route?.params?.news,
+    route?.params?.section,
   ]);
   useEffect(() => {
     if (!focused || view !== 'detail' || !page?.id) return;

@@ -1,6 +1,7 @@
 import Grid from '../../web/priceGrid';
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, View, Pressable, TextInput, StyleSheet, Platform, Image, Linking } from 'react-native';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import * as Picker from 'expo-image-picker';
 import api from '../api/client';
 import ExchangeChart from './ExchangeChart';
@@ -395,7 +396,7 @@ export function Book({ detail: d, send, requireUser }) {
     </>
   );
 }
-function Composer({ run, d }) {
+function Composer({ run, d, privateOnly=false }) {
   const [kind, type] = useState('post'),
     [title, name] = useState(''),
     [body, text] = useState(''),
@@ -404,20 +405,22 @@ function Composer({ run, d }) {
     [options, choices] = useState(''),
     [file, attach] = useState(null),
     [when, schedule] = useState(''),
-    [audience, scope] = useState('public'),
+    [audience, scope] = useState(privateOnly?'holders':'public'),
     [error, warn] = useState('');
   const scopeRule = d.policy.features[kind];
   const holderAccess = d.trading && d.policy.lounge !== 'off';
   const disabled = scopeRule === 'off' || (!holderAccess && scopeRule.startsWith('tier'));
   const link = kind === 'live' || kind === 'goods';
-  async function pick() {
+  async function pick(record=false) {
     try {
-      const result = await Picker.launchImageLibraryAsync({
+      if(record===true && !(await Picker.requestCameraPermissionsAsync()).granted)return warn('촬영 권한이 필요해요.');
+      const result = record===true ? await Picker.launchCameraAsync({mediaTypes:['videos'],videoMaxDuration:30}) : await Picker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
         quality: 0.85,
       });
       if (!result.canceled) {
         const a = result.assets[0];
+        if(a.fileSize>16777216)return warn('16MB 이하 영상을 선택해 주세요.');
         attach({
           uri: a.uri,
           name: a.fileName || 'file.mp4',
@@ -437,6 +440,7 @@ function Composer({ run, d }) {
     warn('');
     const data = {
       publishAt,
+      holderOnly:kind==='post'&&audience==='holders',revision:d.policy.revision,
       kind,
       title,
       body,
@@ -461,7 +465,7 @@ function Composer({ run, d }) {
   }
   return (
     <View style={s.card}>
-      <Text style={s.title}>공식 게시물 작성</Text>
+      <Text style={s.title}>{privateOnly?'주주에게 소식 쓰기':'공식 게시물 작성'}</Text>
       {d.scheduled?.map(job => (
         <View key={job.id}>
           <Text>{job.title} · {new Date(job.at+32400000).toISOString().slice(0,16).replace('T',' ')} KST</Text>
@@ -484,7 +488,7 @@ function Composer({ run, d }) {
         text('가장 궁금한 내용을 골라 주세요. 다음 게시물을 준비할 때 참고할게요.');
         choices(['준비 과정 사진','짧은 영상','질문에 대한 답변','일상 이야기'].join('\n'));
       }} />}
-      <Input label="제목" value={title} set={name} />
+      <Input label={kind==='post'?'제목 · 선택':'제목'} value={title} set={name} />
       <Input
         label={link ? '참여 주소 · HTTPS' : '본문'}
         lines={!link}
@@ -504,12 +508,12 @@ function Composer({ run, d }) {
           onChange={(e) => attach(e.target.files?.[0])}
         />
       ) : (
-        <Btn label="사진 또는 동영상 선택" click={pick} />
+        <><Btn label="사진 또는 동영상 선택" click={()=>pick()} /><Btn label="영상 촬영" click={()=>pick(true)} /></>
       )}
       <Text style={s.sub}>{error || file?.name || '첨부 1개 · 최대 16MB'}</Text>
       {!!file && <Btn label="첨부 취소" click={() => attach(null)} />}
       <Choices
-        items={{ public: '기능 설정 따름', following: '관심 팬만', ...(holderAccess ? { holders: '주주 조건 추가' } : {}) }}
+        items={privateOnly?{holders:'주주 전용'}:{ public: '기능 설정 따름', following: '관심 팬만', ...(holderAccess ? { holders: '주주 조건 추가' } : {}) }}
         value={audience}
         set={scope}
       />
@@ -527,17 +531,23 @@ function Composer({ run, d }) {
         label={when.trim() ? "예약하기" : "게시하기"}
         on
         click={submit}
-        disabled={disabled || !title || !body || (audience === 'holders' && (!holderAccess || !(+minimum > 0)))}
+        disabled={disabled || (kind!=='post' && !title) || (!body && !(file && kind==='post')) || (audience === 'holders' && (!holderAccess || !(+minimum > 0)))}
       />
     </View>
   );
 }
+function DevicePlayer({source}){
+  const player=useVideoPlayer(source);
+  return <VideoView player={player} nativeControls style={{width:'100%',height:240}} />;
+}
 function Media({ base, item }) {
-  const [url, set] = useState(''),
+  const [url, set] = useState(null),
     [error, warn] = useState('');
+  useEffect(()=>()=>{ if(url?.uri?.startsWith('blob:')) URL.revokeObjectURL(url.uri); },[url]);
   async function open() {
+    set(null);
     try {
-      const { data } = await api.get(base + '/media/' + item.id);
+      const { data,config } = await api.get(base + '/media/' + item.id);
       const uri =
         api.defaults.baseURL.replace(/\/$/, '') +
         base +
@@ -545,8 +555,13 @@ function Media({ base, item }) {
         item.id +
         '?ticket=' +
         encodeURIComponent(data.ticket);
-      if (Platform.OS !== 'web' && !item.mime.startsWith('image')) await Linking.openURL(uri);
-      else set(uri);
+      if(Platform.OS==='web'){
+        const response=await api.get(uri,{responseType:'blob',timeout:90000});
+        set({uri:URL.createObjectURL(response.data)});
+      }else{
+        const headers=config.headers.Authorization?{Authorization:config.headers.Authorization}:{};
+        set({uri,headers,useCaching:false,cache:'reload'});
+      }
       warn('');
     } catch {
       warn('열람 권한 또는 파일을 확인하세요.');
@@ -556,11 +571,11 @@ function Media({ base, item }) {
     <>
       {url &&
         (item.mime.startsWith('image') ? (
-          <Image resizeMode="contain" source={{ uri: url }} style={{ height: 240, width: '100%' }} />
-        ) : item.mime.startsWith('video') ? (
-          <video src={url} controls playsInline style={{ width: '100%' }} />
+          <Image resizeMode="contain" source={url} style={{ height: 240, width: '100%' }} />
+        ) : Platform.OS!=='web' ? <DevicePlayer source={url}/> : item.mime.startsWith('video') ? (
+          <video src={url.uri} controls controlsList="nodownload" playsInline style={{ width: '100%' }} />
         ) : (
-          <audio src={url} controls style={{ width: '100%' }} />
+          <audio src={url.uri} controls controlsList="nodownload" style={{ width: '100%' }} />
         ))}
       <Btn
         label={
@@ -580,6 +595,7 @@ function Media({ base, item }) {
 }
 function Story({ item: t, run, owner, base }) {
   const [reply, type] = useState('');
+  const [parent,selectParent]=useState(null);
   const action = (kind, data = {}) => run('stories/' + t.id, { kind, ...data });
   return (
     <View style={s.card}>
@@ -626,22 +642,31 @@ function Story({ item: t, run, owner, base }) {
                 ))}
             </>
           )}
+          <Btn label={(t.liked?'♥ ':'♡ ')+(t.hearts||0)} on={t.liked} click={()=>action('heart',{enabled:!t.liked})}/>
           {t.comments.map((c) => (
-            <View key={c.id} style={s.row}>
+            <View key={c.id}>
+            <View style={s.row}>
               <Text style={[s.body, { flex: 1 }]}>
                 {c.official ? '공식 답변 · ' : c.mine ? '나 · ' : ''}
                 {c.text}
               </Text>
-              {(c.mine || owner) && <Btn label="삭제" click={() => action('remove', { id: c.id })} />}
+              {t.commentsEnabled&&<Btn label="답글" click={()=>selectParent(c)}/>}
+              {(c.mine || owner) && <Btn label="삭제" click={async() => {if(await action('remove', { id: c.id })) selectParent(null);}} />}
+            </View>
+            {c.replies?.map(r=><View key={r.id} style={[s.row,{marginLeft:18}]}>
+              <Text style={[s.body,{flex:1}]}>↳ {r.official?'공식 답글 · ':r.mine?'나 · ':''}{r.text}</Text>
+              {(r.mine||owner)&&<Btn label="삭제" click={()=>action('remove',{id:r.id})}/>}
+            </View>)}
             </View>
           ))}
+          {parent&&<Btn label={'답글 취소 · '+parent.text.slice(0,20)} click={()=>selectParent(null)}/>}
           {t.commentsEnabled && <Input label="댓글 또는 질문" value={reply} set={type} max={400} />}
           <View style={s.row}>
             {t.commentsEnabled && <Btn
-              label="댓글 등록"
+              label={parent?'답글 등록':'댓글 등록'}
               disabled={!reply.trim()}
               click={async () => {
-                if (await action('comment', { text: reply })) type('');
+                if (await action(parent?'reply':'comment', { text: reply,parent:parent?.id })) {type('');selectParent(null);}
               }}
             />}
             {owner && <Btn label="게시물 삭제" tint={red} click={() => action('hide')} />}
@@ -795,7 +820,10 @@ export function Studio({ detail, mode, requireUser, onPolicy }) {
             <><PolicyPanel key={data.policy.revision} data={data} run={run} />
               {data.trading ? <Settings key={data.policy.revision} data={data} run={run} /> : <Composer run={run} d={data} />}</>}
           {mode === '주주라운지' && (
-            <BenefitPreview benefits={data} />
+            <>
+              {v.owner && data.trading && data.policy.lounge!=='off' && <Composer run={run} d={data} privateOnly />}
+              <BenefitPreview benefits={data} />
+            </>
           )}
           {feed.map((t) => (
             <Story key={t.id} item={t} owner={v.owner} run={run} base={base} />

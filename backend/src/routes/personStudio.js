@@ -56,7 +56,11 @@ async function viewer(page, userId, opt = {}) {
       }
     }
   }
-  const level = policy.read(page).tiers.filter(t => shares >= t.minimum).at(-1)?.name || '일반';
+  const level =
+    policy
+      .read(page)
+      .tiers.filter((t) => shares >= t.minimum)
+      .at(-1)?.name || '일반';
   return { owner, shares, following, days, level, member: !!userId };
 }
 
@@ -81,7 +85,33 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       route(fn),
     );
   require('./fanClub')({ router, get, post, route, auth, viewer, pageFor, clean, check });
-  get('studio', async ({ user, params }) => {
+  router.get(
+    '/home/holders',
+    auth,
+    route(async ({ user, res }) => {
+      res.set('Cache-Control', 'private, no-store');
+      const positions = await Position.findAll({
+        where: { userId: user.id, shares: { [Op.gt]: 0 } },
+        attributes: ['pageId', 'shares'],
+      });
+      const owned = new Map(positions.map((r) => [r.pageId, r.shares]));
+      const pages = await require('../models').PersonPage.findAll({
+        where: { state: 'active', [Op.or]: [{ ownerId: user.id }, { id: [...owned.keys()] }] },
+        order: [['name', 'ASC']],
+      });
+      return {
+        rooms: pages.filter(ex.authorized).map((p) => ({
+          id: p.id,
+          name: p.name,
+          job: p.info.job,
+          owner: p.ownerId === user.id,
+          shares: owned.get(p.id) || 0,
+          open: policy.read(p).lounge !== 'off',
+        })),
+      };
+    }),
+  );
+  get('studio', async ({ user, params, query }) => {
     const page = await pageFor(params.id, {}),
       pageId = page.id;
     const v = await viewer(page, user?.id);
@@ -92,6 +122,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       where: {
         pageId,
         hidden: false,
+        ...(query.holders === '1' && ex.authorized(page) ? { minimum: { [Op.gt]: 0 } } : {}),
         ...(ex.authorized(page) ? {} : { minimum: 0, kind: ['post', 'poll', 'event', 'qa'] }),
       },
       order: [['createdAt', 'DESC']],
@@ -109,7 +140,20 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       const meta = { id, kind, title, createdAt, ...gate, commentsEnabled: rules.comments };
       if (!policy.allowed(gate, v)) return { ...meta, title: '공개 조건이 있는 게시물', locked: true };
       const list = actions.filter((a) => a.storyId === id);
-      const mine = list.find((a) => a.userId === user?.id && a.kind !== 'comment');
+      const mine = list.find((a) => a.userId === user?.id && ['vote', 'join'].includes(a.kind));
+      const viewComment = (a) => ({
+        id: a.id,
+        text: a.text,
+        official: a.userId === page.ownerId,
+        mine: a.userId === user?.id,
+      });
+      const replies = new Map();
+      for (const a of list)
+        if (a.kind.startsWith('reply:')) {
+          const parent = a.kind.slice(6);
+          if (!replies.has(parent)) replies.set(parent, []);
+          replies.get(parent).push(viewComment(a));
+        }
       return {
         ...meta,
         body: s.body,
@@ -120,14 +164,14 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
         ),
         joined: list.filter((a) => a.kind === 'join').length,
         mine: mine?.text,
-        comments: !rules.comments && !v.owner ? [] : list
-          .filter((a) => a.kind === 'comment')
-          .map((a) => ({
-            id: a.id,
-            text: a.text,
-            official: a.userId === page.ownerId,
-            mine: a.userId === user?.id,
-          })),
+        comments:
+          !rules.comments && !v.owner
+            ? []
+            : list
+                .filter((a) => a.kind === 'comment')
+                .map((a) => ({ ...viewComment(a), replies: replies.get(a.id) || [] })),
+        hearts: list.filter((a) => a.kind === 'heart').length,
+        liked: list.some((a) => a.kind === 'heart' && a.userId === user?.id),
         ...(v.owner ? { applicants: list.filter((a) => a.kind === 'join').map((a) => a.userId) } : {}),
       };
     });
@@ -155,17 +199,19 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
         days: Math.floor(
           holders.reduce((n, h) => n + now() - h.since, 0) / Math.max(1, holders.length) / ex.day,
         ),
-        tiers: rules.tiers.map(t => holders.filter(h => h.shares >= t.minimum).length),
+        tiers: rules.tiers.map((t) => holders.filter((h) => h.shares >= t.minimum).length),
       };
     }
     return {
       trading: ex.authorized(page),
       viewer: v,
-      scheduled: v.owner ? await queue.list(user.id,pageId) : [],
+      scheduled: v.owner ? await queue.list(user.id, pageId) : [],
       followers,
       analytics,
       policy: rules,
-      feed: feed.filter(Boolean),
+      feed: feed.filter(
+        (t) => t && (query.holders !== '1' || (ex.authorized(page) && t.minimum && !t.locked && t.active)),
+      ),
       rewards,
       rate: RATE,
       pool: m?.pool || 0,
@@ -210,10 +256,16 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     const rules = policy.validate(page, body, check, ex.authorized(page));
     const before = policy.read(page);
     await page.update({ info: { ...page.info, studioPolicy: rules } }, opt);
-    await require('../models').PersonReview.create({
-      pageId: page.id, authorId: user.id, kind: 'studio-policy', state: 'approved',
-      data: { before, after: rules },
-    }, opt);
+    await require('../models').PersonReview.create(
+      {
+        pageId: page.id,
+        authorId: user.id,
+        kind: 'studio-policy',
+        state: 'approved',
+        data: { before, after: rules },
+      },
+      opt,
+    );
     await fans.alert(page, '팬 공간의 공개 조건이 변경됐어요.', opt);
     return { message: '공개 설정을 저장했어요.', policy: rules };
   });
@@ -272,8 +324,26 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       403,
     );
     const rules = policy.read(page);
-    const gate = policy.gate(rules, { kind, minimum, days, followers: String(body.followers) === 'true' }, ex.authorized(page));
+    const gate = policy.gate(
+      rules,
+      { kind, minimum, days, followers: String(body.followers) === 'true' },
+      ex.authorized(page),
+    );
     check(gate.active, '사용할 기능과 주주라운지 공개 설정을 확인하세요.', 403);
+    if (body.holderOnly === true || body.holderOnly === 'true') {
+      check(
+        kind === 'post' && gate.minimum > 0 && ex.authorized(page),
+        '주주 전용으로만 게시할 수 있어요.',
+        403,
+      );
+      check(
+        String(body.revision) === String(rules.revision),
+        '공개 설정이 변경됐어요. 다시 확인해 주세요.',
+        409,
+      );
+    }
+    const title = kind === 'post' && !body.title ? (file ? '사진·영상' : '근황') : clean(body.title, 100);
+    const caption = kind === 'post' && file && !body.body ? '' : body.body;
     const options =
       kind === 'poll'
         ? clean(body.options, 600)
@@ -283,19 +353,29 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     if (options) check(options.length >= 2 && options.length <= 8, '선택지는 2~8개입니다.');
     const mime = file && signature(file.buffer);
     check(!file || mime, 'JPEG, PNG, MP4, WebM, MP3, M4A 파일만 가능합니다.');
-    if (revision !== undefined) check(revision === rules.revision,'공개 설정이 변경됐어요.',409);
+    if (revision !== undefined) check(revision === rules.revision, '공개 설정이 변경됐어요.', 409);
     if (body.publishAt) {
-      check(!file,'첨부 파일은 즉시 발행만 가능합니다.');
-      const draft = {kind, title:clean(body.title,100),
-        body:['live','goods'].includes(kind)?link(body.body):clean(body.body,5000),
-        options:options?.join('\n'), minimum, days, followers:String(body.followers)==='true'};
-      return queue.add(user.id,page.id,draft,body.publishAt,rules.revision,opt);
+      check(!file, '첨부 파일은 즉시 발행만 가능합니다.');
+      const draft = {
+        kind,
+        title,
+        body: ['live', 'goods'].includes(kind) ? link(body.body) : clean(body.body, 5000),
+        options: options?.join('\n'),
+        minimum,
+        days,
+        followers: String(body.followers) === 'true',
+      };
+      return queue.add(user.id, page.id, draft, body.publishAt, rules.revision, opt);
     }
     const story = await Story.create(
       {
         pageId: page.id,
-        title: clean(body.title, 100),
-        body: ['live', 'goods'].includes(kind) ? link(body.body) : clean(body.body, 5000),
+        title,
+        body: ['live', 'goods'].includes(kind)
+          ? link(body.body)
+          : caption === '' && file && kind === 'post'
+            ? ''
+            : clean(caption, 5000),
         kind,
         minimum: gate.minimum,
         days,
@@ -309,17 +389,26 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     if (!gate.minimum) await fans.alert(page, '새 공식 소식이 게시됐어요.', opt);
     else {
       const holdings = await ex.holdings(page, opt, 0, now());
-      await fans.alert(page, '주주라운지에 새 글이 올라왔어요.', opt, false, id => {
+      await fans.alert(page, '주주라운지에 새 글이 올라왔어요.', opt, false, (id) => {
         const h = holdings.get(id);
-        return h && h.since != null && policy.allowed(gate, {
-          shares: h.shares, days: Math.floor((now() - h.since) / ex.day), member: true, following: true,
-        });
+        return (
+          h &&
+          h.since != null &&
+          policy.allowed(gate, {
+            shares: h.shares,
+            days: Math.floor((now() - h.since) / ex.day),
+            member: true,
+            following: true,
+          })
+        );
       });
     }
     return { message: '게시했어요.', id: story.id };
   }
   queue.bindPublisher(publish);
-  post('/:id/schedule-cancel', async ({params,user,body},opt) => queue.cancel(user.id,params.id,body.id,opt));
+  post('/:id/schedule-cancel', async ({ params, user, body }, opt) =>
+    queue.cancel(user.id, params.id, body.id, opt),
+  );
   post('/:id/stories', publish);
   router.post(
     '/:id/upload',
@@ -353,16 +442,57 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
   post('/:id/stories/:story', async ({ params, user, body }, opt) => {
     const { s, v, rules } = await storyFor(params, user.id, opt);
     const { kind } = body;
-    check(kind !== 'comment' || rules.comments, '댓글이 닫혀 있어요.', 403);
+    if (kind === 'heart') {
+      const where = { storyId: s.id, userId: user.id, kind };
+      if (body.enabled === true)
+        await Action.findOrCreate({
+          where,
+          defaults: { pageId: s.pageId, uniqueKey: 'heart:' + s.id + ':' + user.id, text: '♥' },
+          ...opt,
+        });
+      else if (body.enabled === false) await Action.destroy({ where, ...opt });
+      else check(false, '공감 여부를 선택하세요.');
+      return { message: '반영했어요.' };
+    }
+    check(!['reply', 'comment'].includes(kind) || rules.comments, '댓글이 닫혀 있어요.', 403);
     if (kind === 'hide') {
       check(v.owner, '본인만 삭제 가능합니다.', 403);
       await s.update({ hidden: true }, opt);
       await Asset.destroy({ where: { id: s.id }, ...opt });
       return { message: '삭제했어요.' };
     }
+    if (kind === 'reply') {
+      check(
+        typeof body.parent === 'string' &&
+          (await Action.findOne({ where: { storyId: s.id, id: body.parent, kind: 'comment' }, ...opt })),
+        '삭제된 댓글입니다.',
+        404,
+      );
+      await Action.create(
+        {
+          pageId: s.pageId,
+          storyId: s.id,
+          userId: user.id,
+          kind: 'reply:' + body.parent,
+          text: clean(body.text, 400),
+        },
+        opt,
+      );
+      return { message: '답글을 등록했어요.' };
+    }
     if (kind === 'remove') {
-      const a = await Action.findOne({ where: { id: body.id, storyId: s.id, kind: 'comment' }, ...opt });
+      check(typeof body.id === 'string', '댓글을 확인하세요.');
+      const a = await Action.findOne({
+        where: {
+          id: body.id,
+          storyId: s.id,
+          [Op.or]: [{ kind: 'comment' }, { kind: { [Op.like]: 'reply:%' } }],
+        },
+        ...opt,
+      });
       check(a && (a.userId === user.id || v.owner), '삭제 권한이 없어요.', 403);
+      if (a.kind === 'comment')
+        await Action.destroy({ where: { storyId: s.id, kind: 'reply:' + a.id }, ...opt });
       await a.destroy(opt);
       return { message: '댓글 삭제 완료' };
     }
@@ -395,12 +525,13 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     });
     return { ticket };
   });
-  router.get('/:id/file/:story', async (req, res) => {
+  router.get('/:id/file/:story', optionalAuth, async (req, res) => {
     try {
       check(!economy.enabled() || req.baseUrl === '/api/virtual/people', '가상 모드 전용', 403);
       const claims = jwt.verify(req.query.ticket, mediaKey(), { audience: 'person-media' });
       check(claims.asset === req.params.story, '파일이 일치하지 않습니다.', 403);
-      const { s } = await storyFor(req.params, claims.viewer, {});
+      check(!claims.viewer || claims.viewer === req.user?.id, '시청 계정을 확인하세요.', 403);
+      const { s } = await storyFor(req.params, claims.viewer || undefined, {});
       const asset = await Asset.findByPk(s.id);
       const bytes = asset.bytes,
         n = bytes.length;
