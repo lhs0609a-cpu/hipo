@@ -26,7 +26,12 @@ window.openFanClub = async function (view, id, requested, { api, root, people, e
   document.title = page.name + ' 팬 공간 · HIPO';
   view.classList.add('club');
   view.replaceChildren(heading, nav, status, panel);
-  heading.append(link('← 인물 페이지', '/person/' + id), el('h1', page.name + ' 팬 공간'), el('p', page.job));
+  heading.append(
+    link('← 인물 페이지', '/person/' + id),
+    link('마이 히포', '/?home=feed'),
+    el('h1', page.name + ' 팬 공간'),
+    el('p', page.job),
+  );
   for (const key of available()) {
     const a = link(
       tabs[key] + (club.access[key] === 'locked' ? ' · 잠김' : ''),
@@ -172,11 +177,11 @@ window.openFanClub = async function (view, id, requested, { api, root, people, e
               if (busy) return;
               busy = true;
               try {
-                const result = await write(path + '/' + tab, {
-                  date: data.date,
-                  choice: i,
-                  version: data.version,
-                });
+                const answer = { date: data.date, choice: i, version: data.version };
+                const result =
+                  quiz && !club.logged
+                    ? await api(base + '/try-quiz', answer)
+                    : await write(path + '/' + tab, answer);
                 if (result) render(result);
               } finally {
                 busy = false;
@@ -196,8 +201,33 @@ window.openFanClub = async function (view, id, requested, { api, root, people, e
               : '예측을 저장했습니다.',
           ),
         );
-        if (quiz) panel.append(external('프로필 출처 확인', data.source));
-        else panel.append(el('p', '내일 투표가 끝난 뒤 이곳에서 결과를 확인하세요.'));
+        if (quiz) {
+          if (!club.logged)
+            panel.append(
+              button(
+                '로그인하고 결과 저장',
+                () => {
+                  sessionStorage.setItem(
+                    'hipo.try.' + id,
+                    JSON.stringify({ date: data.date, choice: data.choice, version: data.version }),
+                  );
+                  login();
+                },
+                'btn',
+              ),
+            );
+          panel.append(
+            external('프로필 출처 확인', data.source),
+            button('결과 카드 저장', () =>
+              window.fanImage(
+                page.name + ' 퀴즈',
+                data.date + ' · ' + (data.correct === data.choice ? '정답!' : '도전 완료'),
+                location.href,
+              ),
+            ),
+            link('내 미션 확인', '/?home=feed'),
+          );
+        } else panel.append(el('p', '내일 투표가 끝난 뒤 이곳에서 결과를 확인하세요.'));
         panel.append(link('내 카드와 배지', '/person/' + id + '?club=card'));
         if (quiz && club.access.predict === 'open')
           panel.append(link('내일의 투표 예측하기', '/person/' + id + '?club=predict', 'btn'));
@@ -215,7 +245,18 @@ window.openFanClub = async function (view, id, requested, { api, root, people, e
         panel.append(block);
       }
     }
-    render(await read(path + '/' + tab));
+    let state = await read(path + '/' + tab);
+    if (quiz && club.logged) {
+      const key = 'hipo.try.' + id,
+        raw = sessionStorage.getItem(key);
+      if (raw) {
+        sessionStorage.removeItem(key);
+        const attempt = JSON.parse(raw);
+        if (state.choice === null && attempt.date === state.date && attempt.version === state.version)
+          state = await write(path + '/quiz', attempt);
+      }
+    }
+    render(state);
     return;
   }
   const chat = tab === 'chat',

@@ -1,0 +1,161 @@
+.fan-start,
+#fanHome {
+  margin: 24px auto;
+  max-width: 830px;
+  overflow-wrap: anywhere;
+}
+.fan-start {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 17px 22px;
+  background: #e5ecff;
+  color: #2141be;
+  border-radius: 18px;
+  font-size: 14px;
+}
+#fanHome h1 {
+  font-size: 36px;
+  margin: 0 0 16px;
+  letter-spacing: -0.05em;
+}
+#fanHome h2 {
+  font-size: 22px;
+  margin: 0 0 8px;
+  line-height: 1.35;
+}
+#fanHome small {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+  color: #516384;
+}
+#fanHome p {
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 6px 0 14px;
+}
+.fh-box {
+  background: white;
+  border: 1px solid #e0e7f6;
+  border-radius: 23px;
+  margin: 18px 0;
+  padding: clamp(18px, 4vw, 34px);
+  color: #142552;
+  box-shadow: 0 6px 24px #19377506;
+}
+.fh-box article {
+  border-top: 1px solid #e5edfc;
+  padding: 17px 0 4px;
+  margin-top: 12px;
+}
+.fh-row {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 12px 0;
+}
+#fanHome button,
+#fanHome .fh-link,
+#fanHome .sub,
+#fanHome .fh-active {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #eef3ff;
+  font-weight: 600;
+  line-height: 1.4;
+  font-family: inherit;
+  font-size: 14px;
+  color: #2547c2;
+  padding: 10px 13px;
+  border: 0;
+  border-radius: 12px;
+  margin: 2px 0;
+  min-height: 42px;
+}
+#fanHome .fh-active,
+#fanHome button:hover {
+  background: #2349ee;
+  color: white;
+}
+#fanHome input:not([type='checkbox']) {
+  flex: 1;
+  min-width: 120px;
+  padding: 12px;
+  border: 1px solid #cbd7f2;
+  border-radius: 10px;
+}
+#fanHome .fh-name {
+  font-size: 19px;
+  font-weight: 800;
+  color: #123379;
+}
+#fanHome .fh-news {
+  display: block;
+  padding: 10px 0;
+  color: #274dbe;
+}
+#fanHome .fh-hero,
+#fanHome .night {
+  color: white;
+  background: radial-gradient(circle at 100% 0, #584adf, transparent 56%), #182e78;
+}
+#fanHome .fh-hero p,
+#fanHome .night p,
+#fanHome .fh-hero small {
+  color: #dae5ff;
+}
+#fanHome .fh-hero h2,
+#fanHome .night h2 {
+  color: white;
+}
+#fanHome .fh-room {
+  text-align: center;
+  padding-top: 35px;
+  background-color: #dfeeff;
+}
+#fanHome .peach {
+  background: #ffe4d5;
+}
+#fanHome .mint {
+  background: #d4f6df;
+}
+#fanHome .night {
+  background-color: #192b60;
+}
+.fh-item {
+  font-size: 86px;
+  margin: 20px 0;
+  background: linear-gradient(transparent 80%, #0001 80%);
+  border-radius: 16px;
+}
+.fh-status:not(:empty) {
+  position: sticky;
+  top: 76px;
+  padding: 12px;
+  z-index: 4;
+  background: #ffedc2;
+  border-radius: 14px;
+  color: #753003;
+}
+#fanHome progress {
+  width: 100%;
+  accent-color: #334fe7;
+}
+@media (max-width: 600px) {
+  #fanHome > .fh-row {
+    gap: 4px;
+  }
+  #fanHome > .fh-row a {
+    font-size: 13px;
+    padding: 9px 7px;
+  }
+  .fan-start {
+    font-size: 13px;
+    padding: 12px;
+  }
+}

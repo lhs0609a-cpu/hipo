@@ -94,6 +94,14 @@ module.exports = ({ router, get, post, route, auth, viewer, pageFor, clean, chec
           : null,
     };
   });
+  router.post('/:id/try-quiz',route(async ({params,body})=>{
+    const {page}=await context(params,null,{},'quiz');
+    const result=await games.play(page,null,'quiz',null,{},check);
+    check(result.date===body.date && result.version===body.version,'문제가 변경됐어요.',409);
+    check(Number.isInteger(body.choice)&&result.options[body.choice],'선택지를 확인하세요.');
+    const {correct,source}=games.quiz(page,games.today());
+    return {...result,choice:body.choice,correct,source};
+  }));
   get('club/:section', async ({ params, user }) => {
     const kind = params.section;
     if (kind === 'review') {

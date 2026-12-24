@@ -115,6 +115,7 @@ function summary(p, m) {
 const daily = require('../services/fanDaily');
 post('/:id/daily', async ({ params, user, body }, opt) =>
   daily(await pageFor(params.id, opt), user.id, opt, body || {}, check));
+require('./fanHome')({router,route,optionalAuth,post,pageFor,check});
 launch.mount({ router, route, optionalAuth, post, pageFor, check });
 router.get(
   '/',

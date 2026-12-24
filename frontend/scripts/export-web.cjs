@@ -37,6 +37,8 @@ for (const file of [
   'discovery.css',
   'directory.js',
   'fan-club.js',
+  'fan-home.js',
+  'fan-home.css',
   'fan-club.css',
   'priceGrid.js',
   'intervals.js',

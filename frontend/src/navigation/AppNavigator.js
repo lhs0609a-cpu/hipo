@@ -534,6 +534,12 @@ export default function AppNavigator() {
   const { loading, isAuthenticated } = useAuth();
   React.useEffect(()=>{
     if (!loading && isAuthenticated && typeof window !== 'undefined' && window.location) {
+      if(new URLSearchParams(window.location.search).get('return')==='fans'){
+        const path=window.sessionStorage.getItem('hipo.fanReturn')||'';
+        window.sessionStorage.removeItem('hipo.fanReturn');
+        window.location.replace(/^\/\?home=[a-z]+(&room=[0-9a-f-]{36})?$/.test(path)?path:'/?home=feed');
+        return;
+      }
       const raw = window.sessionStorage.getItem('hipo.clubReturn');
       if (raw && new URLSearchParams(window.location.search).get('return') === 'club') {
         window.sessionStorage.removeItem('hipo.clubReturn');
@@ -564,7 +570,7 @@ export default function AppNavigator() {
     }
     if (next==='write' || next==='home') {
       const path=window.sessionStorage.getItem('hipo.writeReturn')||'/write';
-      window.location.replace(next==='home' ? '/' : /^\/write(?:\?edit=[a-f0-9-]{36})?$/i.test(path)?path:'/write');
+      window.location.replace(next==='home' ? '/?home=feed' : /^\/write(?:\?edit=[a-f0-9-]{36})?$/i.test(path)?path:'/write');
     }
   },[loading,isAuthenticated]);
 

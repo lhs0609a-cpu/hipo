@@ -532,6 +532,12 @@ async function editor() {
 }
 async function start() {
   if (id && !validId(id)) throw Error('잘못된 인물 주소입니다.');
+  if (!id && !writing && params.has('home')) {
+    show('fanHome');
+    $('fanHome').hidden=false;
+    await account();
+    return openFanHome($('fanHome'));
+  }
   if (writing) await editor();
   else if (id) {
     await profile();
@@ -585,6 +591,7 @@ async function start() {
   await account();
 }
 start().catch((e) => {
+  $('fanHome').hidden=true;
   show('profile');
   $('profile').replaceChildren(empty('페이지를 열 수 없습니다.', e.message, link('인물 사전으로', '/')));
 });

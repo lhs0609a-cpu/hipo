@@ -187,6 +187,9 @@ async function startServer() {
       console.log('📊 스키마 동기화 건너뜀 (DB_SYNC=none) — 변경이 필요하면 `npm run migrate`');
     }
 
+    // Additive migration only. Never alter existing production tables.
+    if (dbConnected && syncMode === 'none') await models.FanEvent.sync();
+
     // 4. Routes 로드 (DB 동기화 후)
     const routesLoaded = loadRoutes();
 
