@@ -72,7 +72,9 @@ window.openFanHome = async function (root) {
   const nav = row(
     ...Object.entries({
       feed: '오늘',
+      play: '팬 놀이터',
       pick: '관심 설정',
+      inbox: '알림',
       room: '미니홈피',
       rank: '팬덤 리그',
       lab: '연습장',
@@ -81,20 +83,42 @@ window.openFanHome = async function (root) {
   root.replaceChildren(el('small', 'HIPO   /   FAN CLUB'), el('h1', '마이 히포'), nav, status);
   document.title = '마이 히포 · HIPO';
   const busy = box('오늘의 활동을 불러오는 중…');
-  const data = await api(path + 'feed?view=' + encodeURIComponent(tab), null, true);
+  const data = await api(
+    path +
+      'feed?view=' +
+      encodeURIComponent(tab) +
+      (tab === 'play'
+        ? '&ids=' +
+          encodeURIComponent(params.get('ids') || '') +
+          '&topic=' +
+          encodeURIComponent(params.get('topic') || '')
+        : ''),
+    null,
+    true,
+  );
   busy.remove();
-  const { stats: s, pages, room, board } = data;
+  const { stats: s, pages = [], room, board } = data;
   const track = (k) => s && save(k).catch(() => {});
+  const incoming = params.get('src') || (tab === 'visit' ? 'invite' : '');
+  if (
+    ['invite', 'cup', 'quiz', 'taste', 'search', 'instagram', 'youtube', 'kakao', 'x'].includes(incoming) &&
+    !sessionStorage.getItem('hipo.channel')
+  )
+    sessionStorage.setItem('hipo.channel', incoming);
+  if (s && sessionStorage.getItem('hipo.sourceUser') !== data.accountId)
+    save('source', { channel: sessionStorage.getItem('hipo.channel') || 'direct' })
+      .then(() => sessionStorage.setItem('hipo.sourceUser', data.accountId))
+      .catch(() => {});
   if (s && sessionStorage.getItem('hipo.visit') !== data.date + data.visitTag) {
     save('visit')
       .then(() => sessionStorage.setItem('hipo.visit', data.date + data.visitTag))
       .catch(() => {});
   }
-  const share = async (url) => {
+  const share = async (url, title = '마이 히포') => {
     const full = location.origin + url;
-    if (navigator.share) await navigator.share({ title: '마이 히포', url: full });
+    if (navigator.share) await navigator.share({ title, text: title, url: full });
     else {
-      await navigator.clipboard.writeText(full);
+      await navigator.clipboard.writeText(title === '마이 히포' ? full : title + ' ' + full);
       status.textContent = '초대 링크를 복사했어요.';
     }
     track('share');
@@ -151,6 +175,264 @@ window.openFanHome = async function (root) {
     }
     parent.append(group);
   };
+  const guestbook = (book, code, mine) => {
+    if (!book) return;
+    const panel = box('응원 방명록', '방마다 하루 한 번 · 최근 30개만 표시합니다. 작성자는 익명입니다.');
+    if (!mine)
+      panel.append(
+        row(
+          ...book.stamps.map((label, index) =>
+            action(label, async () => {
+              if (!s) return login();
+              await save('stamp', { index, code });
+              location.reload();
+            }),
+          ),
+        ),
+      );
+    for (const n of book.notes) {
+      const note = row(el('span', n.label), el('small', n.date));
+      if (mine || n.mine)
+        note.append(
+          action('삭제', async () => {
+            await save('eraseStamp', { id: n.id });
+            note.remove();
+          }),
+        );
+      panel.append(note);
+    }
+    if (!book.notes.length) panel.append(el('p', '첫 응원을 기다리고 있어요.'));
+  };
+  if (tab === 'creator' && validId(params.get('personId'))) {
+    const id = params.get('personId');
+    const { page } = await api(people + '/' + id);
+    box(
+      page.name + ' · 공식 프로필 신청',
+      '인물 페이지에서 본인 인증 신청을 선택하고 공식 채널을 통한 확인을 진행하세요. 심사 후 콘텐츠 운영에 동의하면 팬 투표와 소식을 관리할 수 있습니다. 거래는 별도 계약과 심사가 필요합니다.',
+    ).append(
+      row(
+        link('인물 페이지에서 신청하기', '/app?person=' + id, 'fh-active'),
+        action('크리에이터 초대 링크 공유', () =>
+          share(href('creator') + '&personId=' + id + '&src=invite', page.name + ' · 히포 공식 프로필 초대'),
+        ),
+      ),
+    );
+    return;
+  }
+  if (tab === 'inbox') {
+    if (!s) {
+      box('내 알림').append(action('로그인', login));
+      return;
+    }
+    const panel = box(
+      '내 알림',
+      '최근 7일의 관심 인물 소식 · 피드 요약 주기는 미니홈피에서 변경할 수 있어요.',
+    );
+    const news = pages
+      .flatMap((p) => (p.news || []).map((n) => ({ ...n, p })))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    panel.append(row(jump('알림 설정', 'room'), jump('관심 설정', 'pick')));
+    if (!news.length) panel.append(el('p', '아직 새 소식이 없어요.'));
+    if (news.some((n) => Date.parse(n.createdAt) > data.readAt))
+      panel.append(
+        action('모두 읽음', async () => {
+          await save('readNews');
+          location.reload();
+        }),
+      );
+    for (const n of news)
+      panel.append(
+        link(
+          (Date.parse(n.createdAt) > data.readAt ? '● 새 소식 · ' : '') + n.p.name + ' · ' + n.title,
+          n.kind === 'record' ? person(n.p, 'news') : '/app?person=' + n.p.id + '&tab=news',
+          'fh-news',
+        ),
+      );
+    return;
+  }
+  if (tab === 'play') {
+    const play = (k) => href('play') + '&game=' + k + '&src=' + k;
+    const mode = params.get('game');
+    const area = box(
+      '오늘의 팬 놀이터',
+      '가입 없이 바로 즐겨요. 게임 결과는 XP와 주가에 영향을 주지 않아요.',
+      'fh-games',
+    );
+    area.append(
+      row(
+        ...[
+          ['cup', '최애 월드컵'],
+          ['quiz', '팬심 퀴즈'],
+          ['taste', '취향 테스트'],
+        ].map(([k, v]) => link(v, play(k), mode === k ? 'fh-active' : 'fh-link')),
+      ),
+    );
+    if (mode === 'cup' || mode === 'quiz') {
+      const filters = el('div', null, 'fh-fields');
+      filters.append(
+        ...['전체', ...data.topics].map((t) =>
+          link(
+            t,
+            play(mode) + '&topic=' + encodeURIComponent(t),
+            (data.selected[0] || '전체') === t ? 'chosen' : 'field',
+          ),
+        ),
+      );
+      area.append(filters);
+    }
+    const stage = el('div', null, 'fh-stage');
+    stage.setAttribute('aria-live', 'polite');
+    area.append(stage);
+    const pool = data.suggest.slice(0, 8),
+      url =
+        play(mode) +
+        '&topic=' +
+        encodeURIComponent(data.selected[0] || '') +
+        '&ids=' +
+        pool.map((p) => p.id).join(',');
+    const finish = (title, sub, winner) => {
+      stage.replaceChildren(
+        el('small', 'HIPO  /  MY RESULT'),
+        el('h2', title),
+        el('p', sub),
+        row(
+          action('결과 카드 저장', async () => {
+            await fanImage(title, sub, location.origin + url);
+            track('download');
+          }),
+          action('친구에게 도전 보내기', () => share(url, title + ' · ' + sub)),
+          link('다시 하기', play(mode)),
+        ),
+      );
+      if (winner) {
+        stage.append(
+          row(
+            link(winner.name + ' 프로필', person(winner)),
+            link('관심 인물로 등록하기', href('pick') + '&candidate=' + winner.id),
+            link('첫 퀴즈 풀기', person(winner, 'quiz')),
+          ),
+        );
+      } else stage.append(jump('관심 인물 고르기', 'pick'));
+    };
+    if (mode === 'taste') {
+      const tests = [
+        ['처음 알게 된 인물, 제일 먼저 볼 것은?', '데뷔부터 지금까지의 기록', '오늘 올라온 새 소식'],
+        ['기념일을 즐기는 방법은?', '지난 활동 사진과 연표 보기', '팬들과 축하 메시지 나누기'],
+        ['친구에게 추천한다면?', '숨은 명작을 찾아 소개하기', '다음 활동을 함께 기다리기'],
+        ['새 소식이 올라왔을 때 나는?', '기억해 둘 기록으로 저장', '바로 친구에게 공유'],
+        ['오늘의 작은 목표는?', '프로필 퀴즈 만점 받기', '팬덤 공동 미션 함께 깨기'],
+      ];
+      function ask(i, score) {
+        if (i === tests.length)
+          return finish(
+            score >= 4 ? '기록 수집가' : score <= 1 ? '응원 메신저' : '균형 잡힌 탐험가',
+            '기록 ' + score + ' · 소통 ' + (5 - score) + ' / 재미로 보는 팬 유형',
+          );
+        const [q, ...answers] = tests[i];
+        stage.replaceChildren(
+          el('small', '취향 테스트 · ' + (i + 1) + ' / 5'),
+          el('h2', q),
+          row(...answers.map((v, j) => action(v, () => ask(i + 1, score + 1 - j)))),
+        );
+      }
+      ask(0, 0);
+    } else if (mode === 'cup') {
+      let round = pool.slice(0, 2 ** Math.floor(Math.log2(pool.length))),
+        next = [],
+        i = 0;
+      function pair() {
+        if (round.length < 2) {
+          stage.replaceChildren(el('p', '후보가 두 명 이상 필요해요. 취향 테스트도 즐겨 보세요.'));
+          return;
+        }
+        const choices = round.slice(i, i + 2).map((p) =>
+          action(p.name + ' · ' + (p.job || '프로필'), () => {
+            next.push(p);
+            i += 2;
+            if (i === round.length) {
+              if (next.length === 1) return finish('나의 최애 · ' + p.name, p.job || '오늘의 선택', p);
+              round = next;
+              next = [];
+              i = 0;
+            }
+            pair();
+          }),
+        );
+        choices.forEach((button, j) => {
+          const p = round[i + j];
+          button.classList.add('fh-contender');
+          button.replaceChildren(el('strong', p.name), el('span', p.job || '프로필'));
+        });
+        stage.replaceChildren(
+          el(
+            'small',
+            round.length === 2 ? '결승' : round.length + '강 · ' + (i / 2 + 1) + ' / ' + round.length / 2,
+          ),
+          el('h2', '누구를 더 응원하고 싶나요?'),
+          row(...choices),
+        );
+      }
+      pair();
+    } else if (mode === 'quiz') {
+      let hits = 0,
+        played = 0;
+      async function ask() {
+        stage.replaceChildren(el('p', '문제를 고르고 있어요…'));
+        while (pool.length && played < 5) {
+          const p = pool.shift(),
+            base = people + '/' + p.id;
+          let q;
+          try {
+            q = await api(base + '/club/quiz');
+          } catch (e) {
+            if ([403, 404].includes(e.status)) continue;
+            throw e;
+          }
+          stage.replaceChildren(
+            el('small', '체험 ' + (played + 1) + '번째 문제'),
+            el('h2', q.question),
+            row(
+              ...q.options.map((opt, choice) =>
+                action(opt, async (btn) => {
+                  const buttons = [...btn.parentElement.children];
+                  buttons.forEach((b) => (b.disabled = true));
+                  try {
+                    const result = await api(base + '/try-quiz', {
+                      date: q.date,
+                      version: q.version,
+                      choice,
+                    });
+                    played++;
+                    const hit = result.correct === choice;
+                    if (hit) hits++;
+                    stage.replaceChildren(
+                      el('h2', hit ? '정답이에요!' : '정답은 ' + q.options[result.correct]),
+                      el('p', p.name + ' · ' + q.question),
+                      row(
+                        action(played === 5 || !pool.length ? '결과 보기' : '다음 문제', ask, 'fh-active'),
+                        link('프로필 보기', person(p)),
+                      ),
+                    );
+                  } finally {
+                    buttons.forEach((b) => (b.disabled = false));
+                  }
+                }),
+              ),
+            ),
+          );
+          return;
+        }
+        if (!played) {
+          stage.replaceChildren(el('p', '오늘은 풀 수 있는 문제가 없어요.'));
+          return;
+        }
+        finish('팬심 퀴즈 · ' + hits + ' / ' + played, data.date + ' · 프로필 퀴즈');
+      }
+      await ask();
+    } else
+      stage.append(el('h2', '오늘 내 최애는 누구일까?'), link('월드컵 시작 →', play('cup'), 'fh-active'));
+    return;
+  }
   if (tab === 'lab') {
     const key = 'hipo.paper.v2.' + (data.accountId || 'guest');
     let a = JSON.parse(localStorage.getItem(key) || 'null') || {
@@ -218,6 +500,7 @@ window.openFanHome = async function (root) {
         '장 · ' +
         (r.match == null ? '관심 인물을 설정하면 취향을 비교할 수 있어요.' : '취향 일치율 ' + r.match + '%'),
     );
+    guestbook(r.book, code, r.mine);
     if (s && !r.mine && sessionStorage.getItem('hipo.invitation') === code) {
       await save('invitation', { code });
       sessionStorage.removeItem('hipo.invitation');
@@ -255,10 +538,16 @@ window.openFanHome = async function (root) {
     };
     list('주간 참여 팬 순위', board);
     list('참여자 증가 순위', data.rising);
+    list('작은 팬덤 · 참여자 10명 이하 활동 순위', data.small);
     return;
   }
   if (tab === 'pick') {
     const b = box('누구를 응원하세요?', '관심 인물은 한 명부터 선택할 수 있어요. 분야는 추천에 활용됩니다.');
+    const candidate = params.get('candidate');
+    if (validId(candidate)) {
+      const { page } = await api(people + '/' + candidate);
+      item(page, b, true);
+    }
     const selected = new Set(data.selected);
     b.append(
       row(
@@ -308,6 +597,12 @@ window.openFanHome = async function (root) {
       box('나만의 미니홈피', '출석 카드와 활동 기록을 모아 보세요.').append(action('로그인', login));
       return;
     }
+    const collected = [
+      ['🌟', 1],
+      ['🎀', 3],
+      ['👑', 7],
+      ['🪩', 15],
+    ];
     const r = { theme: 'sky', decoration: '🪴', alerts: 'off', ...room };
     const card = paint(
       r,
@@ -338,17 +633,40 @@ window.openFanHome = async function (root) {
     open.checked = !!r.open;
     const label = el('label', '링크로 공개 ');
     label.append(open);
+    const allow = el('input');
+    allow.type = 'checkbox';
+    allow.checked = !!r.book;
+    const bookLabel = el('label', '응원 방명록 열기 · 공개 시에만 사용 ');
+    bookLabel.append(allow);
     config.append(
       choose('theme', { sky: '하늘', peach: '노을', mint: '정원', night: '밤' }),
-      choose('decoration', Object.fromEntries(['🌻', '🎧', '🏆', '🪴', '🎸'].map((v) => [v, v]))),
+      choose(
+        'decoration',
+        Object.fromEntries(
+          [
+            '🌻',
+            '🎧',
+            '🏆',
+            '🪴',
+            '🎸',
+            ...collected.filter(([, n]) => s.cards.length >= n).map(([v]) => v),
+          ].map((v) => [v, v]),
+        ),
+      ),
+      el(
+        'small',
+        '기념 카드로 여는 장식 · ' +
+          collected.map(([v, n]) => v + ' ' + n + '장' + (s.cards.length >= n ? ' ✓' : '')).join('　'),
+      ),
       el('h3', '피드 알림'),
       choose('alerts', { off: '끄기', daily: '매일', weekly: '매주' }),
       row(
         label,
+        bookLabel,
         action(
           '설정 저장',
           async () => {
-            await save('room', { ...r, open: open.checked });
+            await save('room', { ...r, book: allow.checked, open: open.checked });
             location.reload();
           },
           'fh-active',
@@ -356,6 +674,30 @@ window.openFanHome = async function (root) {
       ),
     );
     if (room?.open) config.append(action('친구 초대 링크 공유', () => share(roomUrl(room.code))));
+    guestbook(data.book, r.code, true);
+    const m = s.summary;
+    const recap = box(
+      m.month + ' 팬 활동 결산',
+      '출석 ' +
+        m.attendance +
+        '일 · 활동 ' +
+        m.actions +
+        '회 · 퀴즈 정답 ' +
+        m.correct +
+        '회 · ' +
+        m.xp +
+        ' XP',
+    );
+    recap.append(
+      action('월간 결산 저장', async () => {
+        await fanImage(
+          m.month + ' 팬 활동',
+          '출석 ' + m.attendance + '일 · 활동 ' + m.actions + '회 · ' + m.xp + ' XP',
+          location.origin,
+        );
+        track('download');
+      }),
+    );
     const friends = box('팔로우 중인 미니홈피', '서로 팔로우하면 각자의 목록에서 방문할 수 있어요.');
     for (const code of data.unavailable || [])
       friends.append(
@@ -409,6 +751,7 @@ window.openFanHome = async function (root) {
       s.streak + '일 연속 출석' + (s.next ? ' · ' + s.next[2] + '까지 ' + (s.next[1] - s.xp) + ' XP' : ''),
       'fh-hero',
     );
+    if (!pages.length) hero.append(row(jump('첫 관심 인물 선택', 'pick'), jump('내 공간 꾸미기', 'room')));
     if (!s.checked)
       hero.append(
         action('오늘 출석하기 +10 XP', async () => {
@@ -459,6 +802,30 @@ window.openFanHome = async function (root) {
     if (target) intro.append(link(target.name + ' 퀴즈 풀기', person(target, 'quiz'), 'fh-link'));
     intro.append(action('로그인하고 시작', login));
   }
+  if (s) {
+    const m = s.summary;
+    const goals = box('나의 미션', '퀴즈, 투표, 예측으로 함께 채우는 활동 기록이에요.');
+    for (const [label, count, goal] of [
+      ['오늘', m.daily, 1],
+      ['이번 주', m.weekly, 5],
+      ['이번 달', m.actions, 20],
+    ]) {
+      const bar = el('progress');
+      bar.max = goal;
+      bar.value = Math.min(count, goal);
+      goals.append(row(el('strong', label + ' ' + count + ' / ' + goal + (count >= goal ? ' ✓' : '')), bar));
+    }
+    goals.append(jump('월간 결산 보기', 'room'));
+  }
+  box('1분 팬 챌린지', '오늘의 후보로 친구와 같은 대진을 즐겨 보세요.', 'fh-games').append(
+    row(
+      ...[
+        ['cup', '최애 월드컵'],
+        ['quiz', '팬심 퀴즈'],
+        ['taste', '취향 테스트'],
+      ].map(([k, v]) => link(v, href('play') + '&game=' + k + '&src=' + k)),
+    ),
+  );
   const feedBox = box(
     pages.length ? '내 관심 인물 ' + pages.length + '명' : '좋아하는 인물을 골라 보세요',
     pages.length
@@ -518,6 +885,13 @@ window.openFanHome = async function (root) {
     );
     metrics.append(
       el('p', '초대 후 신규 계정으로 방문 ' + a.invited + '명 · 활동 카드 저장 ' + a.downloads + '인일'),
+    );
+    metrics.append(
+      el(
+        'p',
+        '첫 로그인 홈 유입 · ' +
+          (a.sources.map((x) => x.channel + ' ' + x.count + '명').join(' / ') || '기록 없음'),
+      ),
     );
     for (const r of a.retention)
       metrics.append(el('p', 'D' + r.d + ' 방문 ' + r.returned + ' / ' + r.eligible));

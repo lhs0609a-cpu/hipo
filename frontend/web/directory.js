@@ -236,6 +236,7 @@ async function profile() {
   const links = el('div', null, 'links');
   links.append(
     link('팬 공간 · 퀴즈와 채팅', '/person/' + id + '?club=quiz','btn'),
+    ...(!p.verified?[link('본인 인증 신청 안내','/?home=creator&personId='+id)]:[]),
     link('공동 위키 열기', '/records/' + p.id + '.html'),
     ...(!p.catalogCode ? [external('공식 채널', p.handle)] : []),
     external(p.catalogCode ? '등록 근거' : '출처 확인', p.source),

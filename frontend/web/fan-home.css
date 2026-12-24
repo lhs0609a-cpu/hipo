@@ -159,3 +159,71 @@
     padding: 12px;
   }
 }
+
+.fh-challenge {
+  margin-top: -12px;
+  background: #e2faf1;
+  color: #065144;
+}
+#fanHome .fh-games {
+  background: linear-gradient(135deg, #f1f6ff, #f8f4ff);
+  border-color: #d4defb;
+}
+.fh-stage {
+  padding: clamp(16px, 4vw, 32px);
+  background: white;
+  border-radius: 18px;
+  margin-top: 20px;
+}
+#fanHome .fh-stage .fh-row button {
+  flex: 1 1 42%;
+  padding: 18px 12px;
+  min-height: 76px;
+  overflow-wrap: anywhere;
+}
+#fanHome .fh-stage small {
+  color: #5732be;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+}
+#fanHome .fh-stage button:disabled {
+  opacity: 0.65;
+}
+#fanHome progress {
+  max-width: 100%;
+}
+
+.fh-fields {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#fanHome .fh-fields a {
+  padding: 7px;
+  font-size: 13px;
+  color: #405077;
+}
+#fanHome .fh-fields .chosen {
+  font-weight: 800;
+  color: #163fbe;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+#fanHome .fh-stage .fh-row .fh-contender {
+  flex-direction: column;
+  gap: 10px;
+  min-height: 145px;
+  padding: 16px 9px;
+  word-break: keep-all;
+}
+#fanHome .fh-contender strong {
+  font-size: 20px;
+}
+#fanHome .fh-contender span {
+  font-size: 13px;
+  font-weight: 500;
+}
+#fanHome .fh-contender:last-child:not(:hover) {
+  background: #ffecf1;
+  color: #982551;
+}

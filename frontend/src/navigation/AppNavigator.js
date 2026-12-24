@@ -537,7 +537,7 @@ export default function AppNavigator() {
       if(new URLSearchParams(window.location.search).get('return')==='fans'){
         const path=window.sessionStorage.getItem('hipo.fanReturn')||'';
         window.sessionStorage.removeItem('hipo.fanReturn');
-        window.location.replace(/^\/\?home=[a-z]+(&room=[0-9a-f-]{36})?$/.test(path)?path:'/?home=feed');
+        window.location.replace(/^\/\?home=[a-z]+(&(?:room|candidate|personId)=[0-9a-f-]{36})?$/.test(path)?path:'/?home=feed');
         return;
       }
       const raw = window.sessionStorage.getItem('hipo.clubReturn');

@@ -13,7 +13,7 @@
     },
     {
       "source": "/person/:id",
-      "destination": "/api/records?file=index.html"
+      "destination": "/api/records?file=index.html&profile=:id"
     },
     {
       "source": "/stock/:id",

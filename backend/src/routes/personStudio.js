@@ -18,6 +18,7 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 16 * 1024 * 1024, files: 1, fields: 12, fieldSize: 20000 },
 }).single('asset');
+const queue = require('../services/studioQueue');
 const now = () => Date.now();
 const policy = require('../services/studioPolicy');
 const fans = require('../services/personFans');
@@ -160,6 +161,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     return {
       trading: ex.authorized(page),
       viewer: v,
+      scheduled: v.owner ? await queue.list(user.id,pageId) : [],
       followers,
       analytics,
       policy: rules,
@@ -253,7 +255,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     await m.update({ cycle, perks, due: ex.periodEnd(cycle) }, opt);
     return { message: '지급 주기와 혜택을 저장했어요.' };
   });
-  async function publish({ params, user, body, file }, opt) {
+  async function publish({ params, user, body, file }, opt, revision) {
     const page = await pageFor(params.id, opt);
     creator(page, user);
     const minimum = Number(body.minimum || 0),
@@ -281,6 +283,14 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     if (options) check(options.length >= 2 && options.length <= 8, '선택지는 2~8개입니다.');
     const mime = file && signature(file.buffer);
     check(!file || mime, 'JPEG, PNG, MP4, WebM, MP3, M4A 파일만 가능합니다.');
+    if (revision !== undefined) check(revision === rules.revision,'공개 설정이 변경됐어요.',409);
+    if (body.publishAt) {
+      check(!file,'첨부 파일은 즉시 발행만 가능합니다.');
+      const draft = {kind, title:clean(body.title,100),
+        body:['live','goods'].includes(kind)?link(body.body):clean(body.body,5000),
+        options:options?.join('\n'), minimum, days, followers:String(body.followers)==='true'};
+      return queue.add(user.id,page.id,draft,body.publishAt,rules.revision,opt);
+    }
     const story = await Story.create(
       {
         pageId: page.id,
@@ -308,6 +318,8 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     }
     return { message: '게시했어요.', id: story.id };
   }
+  queue.bindPublisher(publish);
+  post('/:id/schedule-cancel', async ({params,user,body},opt) => queue.cancel(user.id,params.id,body.id,opt));
   post('/:id/stories', publish);
   router.post(
     '/:id/upload',

@@ -403,6 +403,7 @@ function Composer({ run, d }) {
     [days, day] = useState('0'),
     [options, choices] = useState(''),
     [file, attach] = useState(null),
+    [when, schedule] = useState(''),
     [audience, scope] = useState('public'),
     [error, warn] = useState('');
   const scopeRule = d.policy.features[kind];
@@ -428,7 +429,14 @@ function Composer({ run, d }) {
     }
   }
   async function submit() {
+    const stamp = when.trim().replace(' ', 'T');
+    const publishAt = stamp && Date.parse(stamp + ':00+09:00');
+    if (stamp && (file || !Number.isFinite(publishAt) || new Date(publishAt + 32400000).toISOString().slice(0,16) !== stamp)) {
+      return warn('첨부 없이 한국 날짜와 시간을 입력하세요. 예) 2027-01-02 18:30');
+    }
+    warn('');
     const data = {
+      publishAt,
       kind,
       title,
       body,
@@ -444,6 +452,7 @@ function Composer({ run, d }) {
       form.append('asset', file);
     }
     if (await run(file ? 'upload' : 'stories', form || data)) {
+      schedule('');
       name('');
       text('');
       choices('');
@@ -453,6 +462,12 @@ function Composer({ run, d }) {
   return (
     <View style={s.card}>
       <Text style={s.title}>공식 게시물 작성</Text>
+      {d.scheduled?.map(job => (
+        <View key={job.id}>
+          <Text>{job.title} · {new Date(job.at+32400000).toISOString().slice(0,16).replace('T',' ')} KST</Text>
+          <Btn label={job.failed ? '발행 중단 · 기록 삭제' : '예약 취소'} click={() => run('schedule-cancel',{id:job.id})} />
+        </View>
+      ))}
       <Choices
         items={
           d.trading
@@ -506,8 +521,10 @@ function Composer({ run, d }) {
           <Input num label="연속 보유 일수 · 0이면 제한 없음" value={days} set={day} max={4} />
         </>
       )}
+      <Input label="예약 발행 · 한국 시간 YYYY-MM-DD HH:mm · 비워두면 즉시 게시" value={when} set={schedule} max={16} />
+      <Text style={s.sub}>첨부 없이 1분 뒤부터 30일 이내 · 공개 설정이 변경되면 발행이 중단됩니다.</Text>
       <Btn
-        label="게시하기"
+        label={when.trim() ? "예약하기" : "게시하기"}
         on
         click={submit}
         disabled={disabled || !title || !body || (audience === 'holders' && (!holderAccess || !(+minimum > 0)))}

@@ -210,7 +210,10 @@ async function startServer() {
         // Socket.IO 초기화
         const io = initSocket(server);
         require('./src/services/personExchange').connect(io);
-        if (dbConnected) require('./src/services/personExchange').start();
+        if (dbConnected) {
+          require('./src/services/personExchange').start();
+          require('./src/services/studioQueue').start();
+        }
 
         // 방장 자동 교체 스케줄러 시작
         startAdminScheduler();

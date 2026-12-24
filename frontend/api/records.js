@@ -44,6 +44,62 @@ module.exports = async (req, res) => {
         );
     }
     const pages = build('.', revisions, new Set(visible));
+    if (file === 'index.html' && req.query.profile) {
+      const id = req.query.profile;
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))
+        return stop(404);
+      if (!native.includes(id)) {
+        res.setHeader('X-Robots-Tag', 'noindex, noarchive');
+      } else {
+        const wiki = await fetch('https://hipo-backend.fly.dev/api/virtual/people/wiki/' + id, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!wiki.ok) return stop([404, 410].includes(wiki.status) ? 410 : 503);
+        const data = await wiki.json();
+        if (data.pageId !== id) return stop(410);
+        const escape = (v) =>
+          String(v)
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;');
+        const title = escape(data.name + ' · 프로필과 팬 활동 | HIPO');
+        const desc = escape(
+          (
+            data.blocks.find((b) => b.type === 'lead')?.text || data.name + '의 공개 프로필과 활동 기록'
+          ).slice(0, 155),
+        );
+        const canonical = escape(
+          new URL(process.env.HIPO_PUBLIC_URL || 'https://frontend-ruddy-eight-75.vercel.app').origin +
+            '/person/' +
+            id,
+        );
+        pages.set(
+          file,
+          pages
+            .get(file)
+            .replace(/<title>.*?<\/title>/, () => '<title>' + title + '</title>')
+            .replace(
+              /<meta\s+name="description"[^>]*>/,
+              () => '<meta name="description" content="' + desc + '">',
+            )
+            .replace(
+              /<link rel="canonical"[^>]*>/,
+              () =>
+                '<link rel="canonical" href="' +
+                canonical +
+                '"><meta property="og:url" content="' +
+                canonical +
+                '"><meta property="og:title" content="' +
+                title +
+                '"><meta property="og:description" content="' +
+                desc +
+                '">',
+            ),
+        );
+      }
+    }
     if (file === 'sitemap.xml' && Array.isArray(native)) {
       const origin = new URL(process.env.HIPO_PUBLIC_URL || 'https://frontend-ruddy-eight-75.vercel.app')
         .origin;
@@ -61,7 +117,7 @@ module.exports = async (req, res) => {
     return res.status(200).end(pages.get(file));
   } catch (error) {
     console.error('Record visibility unavailable', error.message);
-    if (file === 'index.html') {
+    if (file === 'index.html' && !req.query.profile) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.status(200).end(build('.', {}, new Set()).get(file));
     }
