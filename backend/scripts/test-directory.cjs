@@ -152,7 +152,16 @@ async function main() {
   const directory = require('../src/services/personDirectory');
   const facts = require('../src/data/profileFacts.json');
   const catalog = new Map(entries.map(e => [e.info.catalogCode, e]));
+  assert.equal(Object.keys(facts).length, entries.length);
+  const photos = require('../src/data/profilePhotos.json');
+  for (const [code, photo] of Object.entries(photos)) {
+    assert(catalog.has(code) && photo.credit);
+    assert(['thumb.wikimedia.org', 'upload.wikimedia.org'].includes(new URL(photo.url).host));
+    assert(photo.source.startsWith('https://commons.wikimedia.org/wiki/File:'));
+    assert(photo.terms.startsWith('https://creativecommons.org/licenses/'));
+  }
   for (const [code, fact] of Object.entries(facts)) {
+    assert(Object.keys(fact).length > 0, code);
     const entry = catalog.get(code);
     assert(entry, code);
     const p = directory.displayProfile(entry.id, entry.info);
@@ -161,9 +170,16 @@ async function main() {
     assert(p.bio.length <= 1200 && p.source.startsWith('https://'));
     if (p.birthDate) assert.equal(new Date(p.birthDate).toISOString().slice(0,10), p.birthDate);
     if (fact.channelSource) assert.equal(directory.channelOwner(fact.channelSource), entry.id);
+    const blocks = directory.profileBlocks(entry.id, entry.info);
+    assert(blocks.every(b => b.source.startsWith('https://') && b.text && b.text.length <= 2400), code);
+    if (fact.subscribers) assert(fact.channelSource && fact.subscribers.includes('조회'));
     const edited = { ...entry.info, bio: '검수한 소개' };
     assert.equal(directory.displayProfile(entry.id, edited), edited);
   }
+  const iu = catalog.get('EDAM-01');
+  const iuDetail = await call(1, base + '/' + iu.id);
+  assert.equal(iuDetail.page.portrait.source, photos['EDAM-01'].source);
+  assert(!('portrait' in (await call(1, base + '/?q=EDAM-01')).pages[0]));
   const singer = (await call(1, base + '/?q=' + encodeURIComponent('별빛 같은 나의 사랑아'))).pages[0];
   assert.equal(singer.catalogCode, 'GD-04');
   assert(singer.debut.includes('2016'));

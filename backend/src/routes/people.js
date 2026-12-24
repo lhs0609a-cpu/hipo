@@ -368,6 +368,9 @@ router.get(
       },
       page: {
         ...summary(page, m),
+        portrait: page.state === 'active'
+          ? require('../services/profileFacts').portrait(page.id, page.info)
+          : undefined,
         remaining:
           (m?.cap ?? limit) - page.issued - (m?.opensAt && page.info.allocation === 'rounds' ? 0 : queued),
       },

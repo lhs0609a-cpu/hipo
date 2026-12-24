@@ -210,7 +210,26 @@ async function profile() {
   const cols = el('div', null, 'columns'),
     bio = el('section', null, 'paper'),
     side = el('aside');
-  bio.append(el('h2', '소개'), el('p', p.bio));
+  if (p.portrait && !stockMode) {
+    const photo = p.portrait;
+    const figure = el('figure');
+    figure.style.cssText = 'margin:0 0 18px;display:flex;align-items:center;gap:16px';
+    const img = el('img');
+    img.alt = p.name + ' 인물 사진';
+    img.referrerPolicy = 'no-referrer';
+    img.style.cssText = 'width:clamp(94px,30%,155px);max-height:210px;object-fit:contain;border-radius:12px';
+    img.onerror = () => figure.remove();
+    img.src = photo.url;
+    const caption = el('figcaption');
+    caption.style.cssText = 'font-size:12px;overflow-wrap:anywhere;line-height:1.7';
+    caption.append(el('strong', p.name), el('br'), el('span', '사진 · ' + photo.credit),
+      el('br'), external('Wikimedia Commons', photo.source), el('br'), external(photo.license, photo.terms));
+    figure.append(img, caption);
+    bio.append(figure);
+  }
+  const intro = el('p', p.bio);
+  intro.style.whiteSpace = 'pre-line';
+  bio.append(el('h2', '소개'), intro);
   for (const k of Object.keys(fields).slice(5))
     if (p[k]) bio.append(el('hr'), el('h3', fields[k][0]), el('p', p[k]));
   const links = el('div', null, 'links');
@@ -229,6 +248,7 @@ async function profile() {
     }
     bio.append(el('h3','활동 채널'),channels);
   }
+  for (const ref of p.references || []) links.append(external(ref.label, ref.url));
   bio.append(links);
   if (growth.events.length) bio.append(el('hr'), el('h2', '성장 기록'));
   for (const event of growth.events.slice().reverse())
