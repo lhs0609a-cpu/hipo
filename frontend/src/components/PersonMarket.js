@@ -17,7 +17,102 @@ const types = {
   live: '라이브 링크',
   goods: '굿즈 우선 구매',
 };
-const levels = ['1주', '10주', '50주', '100주', '500주', '90일 장기 보유'];
+function tierOptions(policy) {
+  return Object.fromEntries(policy.tiers.map((t, i) => ['tier' + i, t.name + ' · ' + t.minimum + '주 이상']));
+}
+function tierLabels(policy) {
+  return [...Object.values(tierOptions(policy)), '90일 장기 보유'];
+}
+function PolicyPanel({ data, run }) {
+  const [draft, edit] = useState(data.policy);
+  const [kind, setKind] = useState('post');
+  const [pending, confirm] = useState(false);
+  const patch = fields => { edit(old => ({ ...old, ...fields })); confirm(false); };
+  const tiers = tierOptions(draft);
+  const visible = Object.fromEntries(Object.entries(types).filter(([k]) => data.trading || !['live','goods'].includes(k)));
+  const changeTier = (i, fields) => patch({ tiers: draft.tiers.map((t,j) => i === j ? {...t, ...fields} : t) });
+  return (
+    <View style={s.card}>
+      <Text style={s.title}>팬 공간 운영</Text>
+      <Text style={s.sub}>콘텐츠 종류를 고른 뒤 공개 범위를 정하세요. 운영 중단 시 기존 게시물도 숨겨집니다.</Text>
+      <Choices items={visible} value={kind} set={setKind} />
+      <Text style={s.title}>{types[kind]} 공개 범위</Text>
+      <Choices
+        items={{ off: '사용 안 함', public: '전체', member: '로그인 회원', following: '관심 팬', ...(data.trading ? tiers : {}) }}
+        value={draft.features[kind]}
+        set={scope => patch({features: {...draft.features, [kind]: scope}})}
+      />
+      <Text style={s.title}>공식 게시물 댓글</Text>
+      <Choices items={{on:'허용',off:'닫기'}} value={draft.comments ? 'on':'off'} set={v => patch({ comments:v==='on' })} />
+      <Text style={s.title}>히포의 오늘의 팬 투표</Text>
+      <Choices items={{on:'표시',off:'숨기기'}} value={draft.daily ? 'on':'off'} set={v => patch({ daily:v==='on' })} />
+      {data.trading && <>
+        <Text style={s.title}>주주라운지 입장 조건</Text>
+        <Choices items={{off:'개설 안 함', ...tiers}} value={draft.lounge} set={lounge => patch({lounge})} />
+        {draft.lounge !== 'off' && <>
+          <Input num label="라운지 연속 보유 일수 · 0이면 수량만 적용" max={4}
+            value={String(draft.loungeDays || '')} set={v => patch({loungeDays:Number(v)})} />
+          {!!draft.loungeDays && <Choices items={{all:'수량과 기간 모두',any:'수량 또는 기간'}} value={draft.match} set={match => patch({match})} />}
+        </>}
+        <Text style={s.sub}>라운지를 닫으면 주주 전용 글과 첨부 파일도 닫힙니다. 라운지와 게시물의 조건을 모두 충족해야 열립니다.</Text>
+        <Text style={s.title}>등급 이름과 최소 보유량</Text>
+        {draft.tiers.map((t,i) => (
+          <View key={i} style={s.row}>
+            <View style={{flex:2}}><Input label={(i+1)+'단계 이름'} value={t.name} max={16} set={name => changeTier(i,{name})} /></View>
+            <View style={{flex:1}}>{i ? <Input label="최소 수량" num max={4} value={String(t.minimum || '')} set={v => changeTier(i,{ minimum:Number(v) })} /> : <Text style={s.body}>1주부터</Text>}</View>
+          </View>
+        ))}
+      </>}
+      {pending && <Text style={s.body}>기존 글에도 새 설정을 적용하고 관심 팬에게 변경 알림을 보냅니다. 개별 글에 저장된 최소 수량과 기간은 유지됩니다.</Text>}
+      <Btn on label={pending ? '변경 사항 적용' : '공개 설정 저장'} click={() => pending ? run('studio-policy',draft) : confirm(true)} />
+      {pending && <Btn label="취소" click={() => confirm(false)} />}
+    </View>
+  );
+}
+export function BenefitPreview({ benefits }) {
+  if (!benefits) return null;
+  const { policy, perks } = benefits;
+  const labels = tierLabels(policy);
+  return (
+    <View style={s.card}>
+      <Text style={s.title}>주주 혜택</Text>
+      {benefits.viewer?.shares > 0 && <Text style={s.body}>
+        내 등급 · {benefits.viewer.level} / 연속 보유 {benefits.viewer.days}일
+      </Text>}
+      <Text style={s.body}>{policy.lounge === 'off' ? '주주라운지 미개설' : '라운지 입장 · ' + tierOptions(policy)[policy.lounge]}</Text>
+      {policy.lounge !== 'off' && !!policy.loungeDays && <Text style={s.body}>
+        {policy.match === 'any' ? '또는' : '그리고'} 연속 {policy.loungeDays}일 이상 보유 · 최소 1주 필요
+      </Text>}
+      {policy.lounge !== 'off' && Object.entries(policy.features).map(([kind,scope]) =>
+        scope.startsWith('tier') ? <Text key={kind} style={s.sub}>{types[kind]} · {labels[+scope.slice(-1)]}</Text> : null)}
+      {perks.some(Boolean) ? perks.map((text,i) => text ? <Text key={i} style={s.body}>{labels[i]} · {text}</Text> : null) :
+        <Text style={s.sub}>인물이 등록한 추가 혜택이 없습니다.</Text>}
+      <Text style={s.sub}>게시물마다 추가 보유 조건이 있을 수 있습니다. 혜택 안내가 별도 신청이나 배송을 대신하지는 않습니다.</Text>
+    </View>
+  );
+}
+export function DailyFan({ daily, vote }) {
+  if (!daily) return null;
+  const { today, yesterday, participated } = daily;
+  const total = today.counts.reduce((a,b) => a+b,0);
+  const voted = today.choice !== null;
+  return (
+    <View style={s.card}>
+      <Text style={s.sub}>히포 팬 투표 · 최근 7일 중 {participated}일 참여</Text>
+      <View style={s.line}>
+        {daily.week.map(day => <Text key={day.date} style={[s.cell, {color: day.done ? blue : '#63738f'}]}>
+          {day.date.slice(8)}일{'\n'}{day.done ? '●' : '○'}
+        </Text>)}
+      </View>
+      <Text style={s.title}>{today.question}</Text>
+      {today.options.map((text,i) => <Btn key={i} label={text + (voted ? ' · '+today.counts[i]+'표':'')}
+        on={today.choice===String(i)} disabled={voted} click={() => vote({ date:today.date,choice:i })} />)}
+      <Text style={s.sub}>{total}명 참여 · 매일 한국 시간 자정에 새 질문이 열립니다. 인물의 공식 투표와 별개입니다.</Text>
+      {yesterday.counts.some(Boolean) && <Text style={s.body}>어제 · {yesterday.question}{'\n'}{yesterday.options.map((x,i)=>x+' '+yesterday.counts[i]+'표').join(' · ')}</Text>}
+    </View>
+  );
+}
+
 const cycles = { month: '매월', quarter: '분기별', manual: '직접 지급' };
 function Btn({ label, click, on, disabled, tint = blue }) {
   return (
@@ -307,6 +402,9 @@ function Composer({ run, d }) {
     [file, attach] = useState(null),
     [audience, scope] = useState('public'),
     [error, warn] = useState('');
+  const scopeRule = d.policy.features[kind];
+  const holderAccess = d.trading && d.policy.lounge !== 'off';
+  const disabled = scopeRule === 'off' || (!holderAccess && scopeRule.startsWith('tier'));
   const link = kind === 'live' || kind === 'goods';
   async function pick() {
     try {
@@ -363,7 +461,12 @@ function Composer({ run, d }) {
         value={kind}
         set={type}
       />
-      <Input label="제목 · 비회원에게도 표시돼요" value={title} set={name} />
+      {kind === 'poll' && <Btn label="첫 투표 예시 채우기" disabled={!!(title || body || options)} click={() => {
+        name('다음에 어떤 소식이 보고 싶나요?');
+        text('가장 궁금한 내용을 골라 주세요. 다음 게시물을 준비할 때 참고할게요.');
+        choices(['준비 과정 사진','짧은 영상','질문에 대한 답변','일상 이야기'].join('\n'));
+      }} />}
+      <Input label="제목" value={title} set={name} />
       <Input
         label={link ? '참여 주소 · HTTPS' : '본문'}
         lines={!link}
@@ -388,12 +491,14 @@ function Composer({ run, d }) {
       <Text style={s.sub}>{error || file?.name || '첨부 1개 · 최대 16MB'}</Text>
       {!!file && <Btn label="첨부 취소" click={() => attach(null)} />}
       <Choices
-        items={{ public: '전체 공개', following: '팔로워', ...(d.trading ? { holders: '주주 전용' } : {}) }}
+        items={{ public: '기능 설정 따름', following: '관심 팬만', ...(holderAccess ? { holders: '주주 조건 추가' } : {}) }}
         value={audience}
         set={scope}
       />
+      <Text style={s.sub}>{disabled ? '먼저 기능과 라운지를 열어 주세요.' : '기본 공개 범위 · ' + ({public:'전체',member:'회원',following:'관심 팬',...tierOptions(d.policy)})[scopeRule]}</Text>
       {audience === 'holders' && (
         <>
+          <Choices items={tierOptions(d.policy)} value={''} set={v => min(String(d.policy.tiers[+v.slice(-1)].minimum))} />
           <Input num label="최소 보유 수량" value={minimum} set={min} max={4} />
           <Input num label="연속 보유 일수 · 0이면 제한 없음" value={days} set={day} max={4} />
         </>
@@ -402,7 +507,7 @@ function Composer({ run, d }) {
         label="게시하기"
         on
         click={submit}
-        disabled={!title || !body || (audience === 'holders' && !(+minimum > 0))}
+        disabled={disabled || !title || !body || (audience === 'holders' && (!holderAccess || !(+minimum > 0)))}
       />
     </View>
   );
@@ -460,7 +565,7 @@ function Story({ item: t, run, owner, base }) {
     <View style={s.card}>
       <Text style={s.sub}>
         {types[t.kind]} · {date(t.createdAt)} ·{' '}
-        {t.followers ? '팔로워' : t.minimum ? t.minimum + '주 이상' : '전체 공개'}
+        {!t.active ? '운영 중단' : [t.followers && '관심 팬', t.minimum && t.minimum + '주 이상', t.member && '회원'].filter(Boolean).join(' · ') || '전체 공개'}
         {t.days ? ' · ' + t.days + '일 이상' : ''}
       </Text>
       <Text style={s.title}>{t.title}</Text>
@@ -510,15 +615,15 @@ function Story({ item: t, run, owner, base }) {
               {(c.mine || owner) && <Btn label="삭제" click={() => action('remove', { id: c.id })} />}
             </View>
           ))}
-          <Input label="댓글 또는 질문" value={reply} set={type} max={400} />
+          {t.commentsEnabled && <Input label="댓글 또는 질문" value={reply} set={type} max={400} />}
           <View style={s.row}>
-            <Btn
+            {t.commentsEnabled && <Btn
               label="댓글 등록"
               disabled={!reply.trim()}
               click={async () => {
                 if (await action('comment', { text: reply })) type('');
               }}
-            />
+            />}
             {owner && <Btn label="게시물 삭제" tint={red} click={() => action('hide')} />}
           </View>
         </>
@@ -529,6 +634,7 @@ function Story({ item: t, run, owner, base }) {
 function Settings({ data: d, run }) {
   const [cycle, change] = useState(d.cycle),
     [perks, update] = useState(d.perks);
+  const levels = tierLabels(d.policy);
   const a = d.analytics;
   return (
     <>
@@ -564,12 +670,12 @@ function Settings({ data: d, run }) {
         {levels.map((v, i) => (
           <Input
             key={v}
-            label={v + (i < 5 ? ' 이상 · ' + a.tiers[i] + '명' : '')}
+            label={v + (i < 5 ? ' · ' + a.tiers[i] + '명' : '')}
             value={perks[i]}
             set={(value) => update(levels.map((_, j) => (j === i ? value : perks[j] || '')))}
           />
         ))}
-        <Btn label="설정 저장" on click={() => run('settings', { cycle, perks })} />
+        <Btn label="혜택 안내와 지급 주기 저장" on click={() => run('settings', { cycle, perks })} />
         <Btn
           label={'누적 ' + fmt(d.pool) + ' PO 지금 분배'}
           disabled={!d.pool}
@@ -579,7 +685,7 @@ function Settings({ data: d, run }) {
     </>
   );
 }
-export function Studio({ detail, mode, requireUser }) {
+export function Studio({ detail, mode, requireUser, onPolicy }) {
   const base = '/virtual/people/' + detail.page.id;
   const [data, save] = useState(null),
     [message, tell] = useState(''),
@@ -612,6 +718,7 @@ export function Studio({ detail, mode, requireUser }) {
         path === 'upload' ? { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 90000 } : {},
       );
       await load();
+      if (res.data.policy) onPolicy(res.data.policy);
       tell(res.data.message);
       return true;
     } catch (e) {
@@ -665,16 +772,10 @@ export function Studio({ detail, mode, requireUser }) {
         <>
           {mode === '스튜디오' &&
             v.owner &&
-            (data.trading ? <Settings data={data} run={run} /> : <Composer run={run} d={data} />)}
+            <><PolicyPanel key={data.policy.revision} data={data} run={run} />
+              {data.trading ? <Settings key={data.policy.revision} data={data} run={run} /> : <Composer run={run} d={data} />}</>}
           {mode === '주주라운지' && (
-            <View style={s.card}>
-              <Text style={s.title}>주주 혜택</Text>
-              {levels.map((l, i) => (
-                <Text key={i} style={s.body}>
-                  {l} · {data.perks[i] || '혜택 미등록'}
-                </Text>
-              ))}
-            </View>
+            <BenefitPreview benefits={data} />
           )}
           {feed.map((t) => (
             <Story key={t.id} item={t} owner={v.owner} run={run} base={base} />

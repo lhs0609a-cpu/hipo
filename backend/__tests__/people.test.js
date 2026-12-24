@@ -364,6 +364,8 @@ test('studio enforces holder access, file revocation on sale, exact pool payout 
   await closeBatch(id);
   await send(a, url + '/follow', {}).expect(200);
   await closeBatch(id);
+  const rules = require('../src/services/studioPolicy').read({ info: {} });
+  await send(d, url + '/studio-policy', { ...rules, lounge: 'tier0' }).expect(200);
   const story = { title: '팬 전용', body: 'private-message', minimum: 4 };
   await send(a, url + '/stories', story).expect(403);
   const posted = await request(app)
@@ -383,6 +385,10 @@ test('studio enforces holder access, file revocation on sale, exact pool payout 
   const token = (await get(a, media)).body.ticket;
   const asset = '/people' + url + '/file/' + posted.body.id + '?ticket=' + token;
   await request(app).get(asset).expect(200);
+  await send(d, url + '/studio-policy', { ...rules, revision: 1, lounge: 'off' }).expect(200);
+  await request(app).get(asset).expect(403);
+  await get(a, media).expect(403);
+  await send(d, url + '/studio-policy', { ...rules, revision: 2, lounge: 'tier0' }).expect(200);
   await send(d, url + '/settings', { rate: 100, cycle: 'manual', perks: [] }).expect(400);
   await PersonMarket.update({ rate: 100, carry: 99 }, { where: { pageId: id } });
   expect((await get(d, url + '/studio')).body.rate).toBe(30);

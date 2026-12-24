@@ -2,7 +2,7 @@ import { rememberPerson } from '../navigation/personResume';
 import { Intro, Clay } from '../components/Clay';
 import { DiscoveryHub, Growth } from '../components/Discovery';
 import { useSocket } from '../contexts/SocketContext';
-import { MarketClock, Book, Studio } from '../components/PersonMarket';
+import { MarketClock, Book, Studio, DailyFan, BenefitPreview } from '../components/PersonMarket';
 import { Share, Platform } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import React, { useState, useRef, useEffect } from 'react';
@@ -1108,7 +1108,7 @@ export default function PeopleScreen({ navigation, route }) {
               '마켓',
               '성장 기록',
               ...(page.marketAccess
-                ? ['공식소식', '주주라운지', '리워드', ...(detail.owner ? ['스튜디오'] : [])]
+                ? ['공식소식', ...(detail.benefits && detail.benefits.policy.lounge !== 'off' ? ['주주라운지'] : []), '리워드', ...(detail.owner ? ['스튜디오'] : [])]
                 : page.contentConsent
                   ? ['공식소식', ...(detail.owner ? ['스튜디오'] : [])]
                   : []),
@@ -1144,6 +1144,12 @@ export default function PeopleScreen({ navigation, route }) {
               </Pressable>
             ))}
           </View>
+          {mode === '마켓' && (
+            <>
+              <BenefitPreview benefits={detail.benefits} />
+              <DailyFan daily={detail.daily} vote={vote => requireUser(() => send('/' + page.id + '/daily', vote))} />
+            </>
+          )}
           {mode === '마켓' && page.marketAccess && (
             <>
               {!!page.primaryLimit && (
@@ -1175,7 +1181,12 @@ export default function PeopleScreen({ navigation, route }) {
           {(page.marketAccess || page.contentConsent) &&
             ['공식소식', '주주라운지', '리워드', '스튜디오'].includes(mode) && (
               <Studio
-                key={page.id + mode + detail.position?.shares}
+                key={page.id + mode + detail.position?.shares + ':' + (page.studioPolicy?.revision || 0)}
+                onPolicy={policy => setDetail(old => old?.page.id !== page.id ? old : ({
+                  ...old, page: {...old.page, studioPolicy:policy},
+                  daily:policy.daily ? old.daily : null,
+                  benefits:old.benefits ? {...old.benefits, policy} : null,
+                }))}
                 mode={mode}
                 detail={detail}
                 requireUser={requireUser}

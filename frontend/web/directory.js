@@ -195,7 +195,7 @@ async function profile() {
       return;
     }
   }
-  const [{ page: p, holders, fans, demand }, growth] = await Promise.all([
+  const [{ page: p, holders, fans, demand, daily, benefits }, growth] = await Promise.all([
     api(people + '/' + id, undefined, true),
     api(people + '/' + id + '/growth'),
   ]);
@@ -279,6 +279,73 @@ async function profile() {
     link('공식 소식 · 팬 활동', '/app?person=' + id + '&tab=news'),
     link('기록 추가 · 인증 · 신고', '/app?person=' + id),
   );
+  if (benefits) {
+    const { policy, perks } = benefits;
+    const levels = policy.tiers.map(t => t.name + ' · ' + t.minimum + '주 이상');
+    const entrance = policy.lounge === 'off' ? -1 : Number(policy.lounge.slice(-1));
+    side.append(el('hr'), el('h3', '주주 혜택'), el('p', entrance < 0 ? '라운지 미개설' : '라운지 입장 · ' + levels[entrance]));
+    if (entrance >= 0 && policy.loungeDays)
+      side.append(el('p', (policy.match === 'any' ? '또는 ' : '그리고 ') + policy.loungeDays + '일 연속 보유 · 최소 1주 필요'));
+    perks.forEach((text,i) => { if (text) side.append(el('p', (levels[i] || '90일 장기 보유') + ' · ' + text)); });
+    if (!perks.some(Boolean)) side.append(el('p', '등록된 추가 혜택이 없습니다.'));
+  }
+  if (daily) {
+    const card = el('section');
+    card.style.cssText = 'padding:18px;border-radius:18px;background:#f1f6ff;margin:16px 0;overflow-wrap:anywhere';
+    function renderPoll({ today, yesterday, participated, week }) {
+      const voted = today.choice !== null, count = today.counts.reduce((a,b) => a+b,0);
+      const status = el('p', count + '명 참여 · 최근 7일 중 ' + participated + '일 참여');
+      status.setAttribute('role','status');
+      card.replaceChildren(el('strong','오늘의 팬 투표 · HIPO'),el('h3',today.question),status);
+      const days = el('div');
+      days.style.cssText = 'display:flex;justify-content:space-between;gap:3px;margin:12px 0 16px';
+      for (const day of week) {
+        const badge = el('span',day.date.slice(8)+'일');
+        badge.title = day.date + (day.done ? ' 참여 완료' : ' 미참여');
+        badge.setAttribute('aria-label',badge.title);
+        badge.style.cssText = 'text-align:center;padding:6px 0;flex:1;font-size:12px;border-radius:8px;' +
+          (day.done ? 'background:#215dcd;color:white' : 'background:white;color:#52657e');
+        days.append(badge);
+      }
+      card.append(days);
+      const choices = el('div');
+      choices.style.cssText = 'display:grid;gap:8px';
+      today.options.forEach((label,choice) => {
+        const selected = today.choice === String(choice);
+        const b = el('button', (selected ? '✓ ' : '') + label + (voted ? ' · '+today.counts[choice]+'표' : ''));
+        b.style.cssText = 'text-align:left;min-height:44px;border:1px solid #ceddf6;border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer;color:#173876;background:'+(selected?'#d7e5ff':'white');
+        b.disabled = voted;
+        b.onclick = async () => {
+          if (!token()) {
+            sessionStorage.setItem('hipo.resume', JSON.stringify({ id, until: Date.now()+900000 }));
+            return location.assign('/app?target=login');
+          }
+          for (const child of choices.children) child.disabled = true;
+          try {
+            renderPoll(await api(people+'/'+id+'/daily',{date:today.date,choice},true));
+          } catch(e) {
+            status.textContent = e.message;
+            for (const child of choices.children) child.disabled = false;
+            if (e.status === 409) {
+              const refresh = el('button','결과 새로고침','btn');
+              refresh.onclick = () => location.reload();
+              status.append(refresh);
+            }
+          }
+        };
+        choices.append(b);
+      });
+      card.append(choices,el('p',voted ? '참여 완료 · 한국 시간 자정에 다음 질문이 열려요.' : '로그인 후 하루 한 번 · 인물의 공식 투표와 별도로 진행됩니다.'));
+      if (yesterday.counts.some(Boolean)) {
+        const history = el('details');
+        history.append(el('summary','어제의 결과 · '+yesterday.question));
+        yesterday.options.forEach((text,i) => history.append(el('p',text+' · '+yesterday.counts[i]+'표')));
+        card.append(history);
+      }
+    }
+    renderPoll(daily);
+    side.prepend(card);
+  }
   cols.append(bio, side);
   if (fans) {
     const controls = el('div', null, 'links'),

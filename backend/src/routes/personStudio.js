@@ -19,18 +19,7 @@ const upload = multer({
   limits: { fileSize: 16 * 1024 * 1024, files: 1, fields: 12, fieldSize: 20000 },
 }).single('asset');
 const now = () => Date.now();
-const level = (shares) =>
-  shares >= 500
-    ? 'VIP'
-    : shares >= 100
-      ? '다이아'
-      : shares >= 50
-        ? '골드'
-        : shares >= 10
-          ? '실버'
-          : shares
-            ? '브론즈'
-            : '일반';
+const policy = require('../services/studioPolicy');
 const fans = require('../services/personFans');
 const content = (page) =>
   ex.authorized(page) || (page.state === 'active' && page.ownerId && page.info?.contentConsent === true);
@@ -66,10 +55,10 @@ async function viewer(page, userId, opt = {}) {
       }
     }
   }
-  return { owner, shares, following, days, level: level(shares) };
+  const level = policy.read(page).tiers.filter(t => shares >= t.minimum).at(-1)?.name || '일반';
+  return { owner, shares, following, days, level, member: !!userId };
 }
-const allowed = (s, v) =>
-  v.owner || ((!s.followers || v.following) && v.shares >= s.minimum && v.days >= s.days);
+
 function signature(data) {
   if (data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return 'image/png';
   if (data.subarray(0, 3).toString('hex') === 'ffd8ff') return 'image/jpeg';
@@ -110,10 +99,13 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       where: { pageId, storyId: stories.map((s) => s.id) },
       order: [['createdAt', 'ASC']],
     });
+    const rules = policy.read(page);
     const feed = stories.map((s) => {
-      const { id, kind, title, minimum, days, followers, createdAt } = s;
-      const meta = { id, kind, title, minimum, days, followers, createdAt };
-      if (!allowed(s, v)) return { ...meta, locked: true };
+      const { id, kind, title, createdAt } = s;
+      const gate = policy.gate(rules, s, ex.authorized(page));
+      if (!gate.active && !v.owner) return null;
+      const meta = { id, kind, title, createdAt, ...gate, commentsEnabled: rules.comments };
+      if (!policy.allowed(gate, v)) return { ...meta, title: '공개 조건이 있는 게시물', locked: true };
       const list = actions.filter((a) => a.storyId === id);
       const mine = list.find((a) => a.userId === user?.id && a.kind !== 'comment');
       return {
@@ -126,7 +118,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
         ),
         joined: list.filter((a) => a.kind === 'join').length,
         mine: mine?.text,
-        comments: list
+        comments: !rules.comments && !v.owner ? [] : list
           .filter((a) => a.kind === 'comment')
           .map((a) => ({
             id: a.id,
@@ -161,7 +153,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
         days: Math.floor(
           holders.reduce((n, h) => n + now() - h.since, 0) / Math.max(1, holders.length) / ex.day,
         ),
-        tiers: [1, 10, 50, 100, 500].map((min) => holders.filter((h) => h.shares >= min).length),
+        tiers: rules.tiers.map(t => holders.filter(h => h.shares >= t.minimum).length),
       };
     }
     return {
@@ -169,7 +161,8 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       viewer: v,
       followers,
       analytics,
-      feed,
+      policy: rules,
+      feed: feed.filter(Boolean),
       rewards,
       rate: RATE,
       pool: m?.pool || 0,
@@ -207,6 +200,19 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
     const page = await pageFor(params.id, opt);
     const enabled = !(await fans.stats(page, null, user.id, opt)).following;
     return fans.set(page, null, user, { kind: 'interest', enabled }, opt, check);
+  });
+  post('/:id/studio-policy', async ({ params, user, body }, opt) => {
+    const page = await pageFor(params.id, opt);
+    creator(page, user);
+    const rules = policy.validate(page, body, check, ex.authorized(page));
+    const before = policy.read(page);
+    await page.update({ info: { ...page.info, studioPolicy: rules } }, opt);
+    await require('../models').PersonReview.create({
+      pageId: page.id, authorId: user.id, kind: 'studio-policy', state: 'approved',
+      data: { before, after: rules },
+    }, opt);
+    await fans.alert(page, '팬 공간의 공개 조건이 변경됐어요.', opt);
+    return { message: '공개 설정을 저장했어요.', policy: rules };
   });
   post('/:id/settings', async ({ user, params, body }, opt) => {
     const page = await pageFor(params.id, opt);
@@ -262,6 +268,9 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       '발행 전에는 일반 소식과 팬 활동만 가능합니다.',
       403,
     );
+    const rules = policy.read(page);
+    const gate = policy.gate(rules, { kind, minimum, days, followers: String(body.followers) === 'true' }, ex.authorized(page));
+    check(gate.active, '사용할 기능과 주주라운지 공개 설정을 확인하세요.', 403);
     const options =
       kind === 'poll'
         ? clean(body.options, 600)
@@ -277,16 +286,25 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
         title: clean(body.title, 100),
         body: ['live', 'goods'].includes(kind) ? link(body.body) : clean(body.body, 5000),
         kind,
-        minimum,
+        minimum: gate.minimum,
         days,
-        followers: String(body.followers) === 'true',
+        followers: gate.followers,
         options,
         mime,
       },
       opt,
     );
     if (file) await Asset.create({ id: story.id, bytes: file.buffer }, opt);
-    if (!minimum) await fans.alert(page, '새 공식 소식이 게시됐어요.', opt);
+    if (!gate.minimum) await fans.alert(page, '새 공식 소식이 게시됐어요.', opt);
+    else {
+      const holdings = await ex.holdings(page, opt, 0, now());
+      await fans.alert(page, '주주라운지에 새 글이 올라왔어요.', opt, false, id => {
+        const h = holdings.get(id);
+        return h && h.since != null && policy.allowed(gate, {
+          shares: h.shares, days: Math.floor((now() - h.since) / ex.day), member: true, following: true,
+        });
+      });
+    }
     return { message: '게시했어요.', id: story.id };
   }
   post('/:id/stories', publish);
@@ -315,12 +333,14 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       404,
     );
     const v = await viewer(page, userId, opt);
-    check(allowed(s, v), '보유 조건을 확인하세요.', 403);
-    return { s, v };
+    const rules = policy.read(page);
+    check(policy.allowed(policy.gate(rules, s, ex.authorized(page)), v), '공개 조건을 확인하세요.', 403);
+    return { s, v, rules };
   };
   post('/:id/stories/:story', async ({ params, user, body }, opt) => {
-    const { s, v } = await storyFor(params, user.id, opt);
+    const { s, v, rules } = await storyFor(params, user.id, opt);
     const { kind } = body;
+    check(kind !== 'comment' || rules.comments, '댓글이 닫혀 있어요.', 403);
     if (kind === 'hide') {
       check(v.owner, '본인만 삭제 가능합니다.', 403);
       await s.update({ hidden: true }, opt);

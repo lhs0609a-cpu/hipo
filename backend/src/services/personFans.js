@@ -129,9 +129,10 @@ async function qualifiedDemand(page, opt) {
   if (owner?.email) eligible.delete(normalize(owner.email));
   return eligible.size;
 }
-async function alert(page, message, opt, includeInvites = false) {
+async function alert(page, message, opt, includeInvites = false, eligible = null) {
   const { interest, invite } = await members(page.id, null, opt);
   if (includeInvites) for (const id of invite) interest.add(id);
+  if (eligible) for (const id of interest) if (!eligible(id)) interest.delete(id);
   interest.delete(page.ownerId);
   if (interest.size)
     await Notification.bulkCreate(

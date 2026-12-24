@@ -112,6 +112,9 @@ function summary(p, m) {
     state: p.state,
   };
 }
+const daily = require('../services/fanDaily');
+post('/:id/daily', async ({ params, user, body }, opt) =>
+  daily(await pageFor(params.id, opt), user.id, opt, body || {}, check));
 launch.mount({ router, route, optionalAuth, post, pageFor, check });
 router.get(
   '/',
@@ -345,6 +348,8 @@ router.get(
       limit: 500,
     });
     return {
+      daily: await daily(page, userId),
+      benefits: ex.authorized(page) ? { policy: require('../services/studioPolicy').read(page), perks: m?.perks || [] } : null,
       demand: !page.info.marketAccess && !page.info.closure ? await launch.survey(page, req.user) : null,
       sandbox: await require('./studioSandbox').dashboard(page, req.user, {}),
       phase,

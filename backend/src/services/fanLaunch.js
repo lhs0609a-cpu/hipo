@@ -65,6 +65,8 @@ async function feed(user) {
     : [];
   const pages = [...new Map([...subscriptions, ...recent].map((p) => [p.id, p])).values()];
   const authorized = pages.filter((p) => p.ownerId && (p.info.contentConsent || ex.authorized(p)));
+  const rules = require('./studioPolicy');
+  const publicStory = s => rules.read(authorized.find(p => p.id === s.pageId)).features[s.kind] === 'public';
   const stories = await Story.findAll({
     where: {
       pageId: authorized.map((p) => p.id),
@@ -91,12 +93,12 @@ async function feed(user) {
       minimum: 0,
       kind: ['post', 'poll', 'event', 'qa'],
     },
-    attributes: ['pageId', [require('sequelize').fn('COUNT', require('sequelize').col('id')), 'total']],
-    group: ['pageId'],
+    attributes: ['pageId', 'kind', [require('sequelize').fn('COUNT', require('sequelize').col('id')), 'total']],
+    group: ['pageId', 'kind'],
     raw: true,
   });
   const news = [
-    ...stories.map((s) => s.toJSON()),
+    ...stories.filter(publicStory).map((s) => s.toJSON()),
     ...events.map((r) => ({ pageId: r.pageId, title: r.data.title, createdAt: r.updatedAt, kind: 'record' })),
   ].sort((a, b) => b.createdAt - a.createdAt);
   return {
@@ -106,7 +108,7 @@ async function feed(user) {
       name: p.name,
       job: p.info.job,
       schedule: p.info.schedule,
-      week: Number(week.find((w) => w.pageId === p.id)?.total || 0),
+      week: week.filter(w => w.pageId === p.id && publicStory(w)).reduce((n,w) => n + Number(w.total), 0),
       verified: !!p.ownerId,
       following: ids.includes(p.id),
       trading: ex.authorized(p),
