@@ -113,9 +113,21 @@ function summary(p, m) {
   };
 }
 const daily = require('../services/fanDaily');
-post('/:id/daily', async ({ params, user, body }, opt) =>
-  daily(await pageFor(params.id, opt), user.id, opt, body || {}, check));
-require('./fanHome')({router,route,optionalAuth,post,pageFor,check});
+const fanWrites = require('../services/fanWrites');
+router.post(
+  '/:id/daily',
+  auth,
+  route(({ params, user, body }) =>
+    fanWrites.votes({ pageId: params.id, userId: user.id, body: body || {} }),
+  ),
+);
+router.post(
+  '/home/save',
+  (req, res, next) => (['visit', 'share', 'check'].includes(req.body?.kind) ? next() : next('route')),
+  auth,
+  route(({ user, body }) => fanWrites.checks({ userId: user.id, kind: body.kind })),
+);
+require('./fanHome')({ router, route, optionalAuth, post, pageFor, check });
 launch.mount({ router, route, optionalAuth, post, pageFor, check });
 router.get(
   '/',
@@ -199,10 +211,23 @@ router.get(
     const pages = await Page.findAll({ where: { id: [...new Set(pending.map((r) => r.pageId))] } });
     const byId = new Map(pages.map((p) => [p.id, p]));
     return {
-      clubQueue: await require('../models').MarketMessage.findAll({
-        where: { symbol:{[Op.like]:'club:%'}, kind:['pending','flag-chat','flag-guest','flag-album'] },
-        attributes:['symbol'],group:['symbol'],limit:100,raw:true,
-      }).then(rows => Page.findAll({ where:{id:rows.map(x=>x.symbol.slice(5)),state:'active'}, attributes:['id','name'] })),
+      clubQueue: await require('../models')
+        .MarketMessage.findAll({
+          where: {
+            symbol: { [Op.like]: 'club:%' },
+            kind: ['pending', 'flag-chat', 'flag-guest', 'flag-album'],
+          },
+          attributes: ['symbol'],
+          group: ['symbol'],
+          limit: 100,
+          raw: true,
+        })
+        .then((rows) =>
+          Page.findAll({
+            where: { id: rows.map((x) => x.symbol.slice(5)), state: 'active' },
+            attributes: ['id', 'name'],
+          }),
+        ),
       pulse: await launch.report(),
       signals: await require('../services/reviewSignals')(),
       offset,
@@ -354,7 +379,9 @@ router.get(
     });
     return {
       daily: await daily(page, userId),
-      benefits: ex.authorized(page) ? { policy: require('../services/studioPolicy').read(page), perks: m?.perks || [] } : null,
+      benefits: ex.authorized(page)
+        ? { policy: require('../services/studioPolicy').read(page), perks: m?.perks || [] }
+        : null,
       demand: !page.info.marketAccess && !page.info.closure ? await launch.survey(page, req.user) : null,
       sandbox: await require('./studioSandbox').dashboard(page, req.user, {}),
       phase,
@@ -378,9 +405,10 @@ router.get(
       },
       page: {
         ...summary(page, m),
-        portrait: page.state === 'active'
-          ? require('../services/profileFacts').portrait(page.id, page.info)
-          : undefined,
+        portrait:
+          page.state === 'active'
+            ? require('../services/profileFacts').portrait(page.id, page.info)
+            : undefined,
         remaining:
           (m?.cap ?? limit) - page.issued - (m?.opensAt && page.info.allocation === 'rounds' ? 0 : queued),
       },
@@ -412,7 +440,11 @@ post('/', async ({ user, body }, opt) => {
   address.searchParams.sort();
   const handle = address.href.replace(/\/+$/, '');
   check(handle.length <= 255, '공식 주소가 너무 깁니다.');
-  check(!require('../services/personDirectory').channelOwner(handle), '이미 등록된 채널입니다. 인물 사전에서 채널 주소로 검색하세요.', 409);
+  check(
+    !require('../services/personDirectory').channelOwner(handle),
+    '이미 등록된 채널입니다. 인물 사전에서 채널 주소로 검색하세요.',
+    409,
+  );
   let page = await Page.findOne({ where: { handle }, ...opt });
   if (page) {
     check(page.state === 'rejected', '이미 등록된 공식 주소입니다.', 409);
@@ -637,7 +669,10 @@ post('/:id/review', async ({ user, body, params }, opt) => {
     if (page.info.catalogCode) {
       data.proofUrl = link(body.proofUrl);
       const linked = require('../services/personDirectory').channelOwner(data.proofUrl);
-      check(linked ? linked === page.id : data.proofUrl.split('#')[0] !== page.handle.split('#')[0], '해당 인물의 개인 공식 계정 주소가 필요합니다.');
+      check(
+        linked ? linked === page.id : data.proofUrl.split('#')[0] !== page.handle.split('#')[0],
+        '해당 인물의 개인 공식 계정 주소가 필요합니다.',
+      );
     }
   } else if (kind === 'event') {
     data = discovery.eventData(body, { link, clean, check });
@@ -974,7 +1009,7 @@ post('/:id/cancel', async ({ user, body, params }, opt) => {
   return { message: '미체결 잔량을 취소했어요.' };
 });
 function order(ask) {
-  return async ({ user, body, params }, opt) => {
+  return async ({ user, body, params, rejectSoldOut }, opt) => {
     const page = await pageFor(params.id, opt),
       pageId = page.id,
       userId = user.id;
@@ -1015,12 +1050,9 @@ function order(ask) {
         409,
       );
     }
-    if (primarySale)
-      check(
-        page.issued + (m.opensAt && page.info.allocation === 'rounds' ? 0 : pending) + quantity <= m.cap,
-        '최초 판매 잔여 수량이 부족합니다.',
-        409,
-      );
+    const allocated = page.issued + (m.opensAt && page.info.allocation === 'rounds' ? 0 : pending);
+    if (primarySale && allocated >= m.cap) rejectSoldOut?.(page.ownerId);
+    if (primarySale) check(allocated + quantity <= m.cap, '최초 판매 잔여 수량이 부족합니다.', 409);
     if (!ask && body.offerId)
       check(
         orders.asks.some((a) => a.id === body.offerId && a.price === price && a.remaining >= quantity),
@@ -1065,8 +1097,65 @@ function order(ask) {
     };
   };
 }
+router.get(
+  '/:id/order-result/:key',
+  auth,
+  route(async ({ params, user }) => {
+    const key = requestKey(user, params);
+    const entry = await Entry.findOne({
+      where: { key, pageId: params.id, userId: user.id, kind: ['bid', 'offer'] },
+    });
+    check(entry, '아직 접수가 확인되지 않습니다. 내 주문 내역을 확인하세요.', 404);
+    return { message: '이미 접수한 주문입니다. 내 주문 내역을 확인하세요.', id: entry.offerId };
+  }),
+);
 post('/:id/offer', order(true));
-post('/:id/buy', order(false));
+const buy = route(order(false), true);
+const issueQueues = new Map();
+// Only requests already waiting at the instant of the inventory check may
+// share its rejection. Every accepted order still runs the settlement path.
+router.post('/:id/buy', auth, async (req, res) => {
+  const {
+    body,
+    params: { id },
+  } = req;
+  if (
+    body?.kind !== 'issue' ||
+    body.replace ||
+    body.offerId ||
+    body.price !== 100 ||
+    body.quantity !== 1 ||
+    typeof body.key !== 'string' ||
+    !/^[a-z0-9-]{12,80}$/i.test(body.key) ||
+    (economy.enabled() && req.baseUrl !== '/api/virtual/people')
+  )
+    return buy(req, res);
+  const pending = issueQueues.get(id);
+  if (pending) {
+    pending.push({ req, res });
+    return;
+  }
+  const queue = [{ req, res }];
+  issueQueues.set(id, queue);
+  try {
+    while (queue.length) {
+      const current = queue.shift();
+      if (current.res.destroyed) continue;
+      current.req.rejectSoldOut = (owner) => {
+        const waiting = queue.splice(0);
+        for (const job of waiting) {
+          if (job.res.destroyed) continue;
+          if (job.req.user.id === owner)
+            job.res.status(400).json({ error: '본인 종목은 매수할 수 없습니다.' });
+          else job.res.status(409).json({ error: '최초 판매 잔여 수량이 부족합니다.' });
+        }
+      };
+      await buy(current.req, current.res);
+    }
+  } finally {
+    issueQueues.delete(id);
+  }
+});
 require('./wiki')({ router, optionalAuth, route, post, check, clean, link });
 require('./marketBoard')({ router, optionalAuth, route, post, pageFor, check, clean });
 require('./personStudio')({ router, auth, optionalAuth, route, post, pageFor, check, clean, link });

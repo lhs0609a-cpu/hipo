@@ -1,5 +1,12 @@
 const express = require('express');
 const router = express.Router();
+router.param('communityId', async (req, res, next, value) => {
+  try {
+    if (!require('sequelize').Validator.isUUID(value) || !await require('../models').ShareholderCommunity.findByPk(value,{attributes:['id']}))
+      return res.status(404).json({error:'커뮤니티를 찾을 수 없습니다.'});
+    next();
+  } catch (e) { next(e); }
+});
 const chatController = require('../controllers/chatController');
 const levelController = require('../controllers/levelController');
 const contentRequestController = require('../controllers/contentRequestController');

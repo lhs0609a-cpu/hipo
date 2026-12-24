@@ -479,13 +479,14 @@ async function openMarket(view, type, symbol, profile) {
       )
     )
       return;
+    const key=crypto.randomUUID();
     transact(() =>
       person
         ? api(
             path + (side === 'sell' ? '/offer' : '/buy'),
-            { key: crypto.randomUUID(), kind: side, quantity: n, price: v, acknowledgedPrice },
+            { key, kind: side, quantity: n, price: v, acknowledgedPrice },
             true,
-          )
+          ).catch(e=>{if(e.status && e.status<500)throw e;return api(path+'/order-result/'+key,null,true)})
         : api(
             '/stock-orders',
             {

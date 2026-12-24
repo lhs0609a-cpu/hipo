@@ -86,12 +86,12 @@ exports.createBooking = async (req, res) => {
         {
           model: User,
           as: 'requester',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'host',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ]
     });
@@ -134,12 +134,12 @@ exports.confirmBooking = async (req, res) => {
         {
           model: User,
           as: 'requester',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'host',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ]
     });
@@ -182,12 +182,12 @@ exports.cancelBooking = async (req, res) => {
         {
           model: User,
           as: 'requester',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'host',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ]
     });
@@ -230,12 +230,12 @@ exports.rejectBooking = async (req, res) => {
         {
           model: User,
           as: 'requester',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'host',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ]
     });
@@ -274,12 +274,12 @@ exports.completeBooking = async (req, res) => {
         {
           model: User,
           as: 'requester',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'host',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ]
     });
@@ -315,12 +315,12 @@ exports.getMyBookings = async (req, res) => {
         {
           model: User,
           as: 'requester',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'host',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ],
       order: [['scheduledAt', 'ASC']],
@@ -356,12 +356,12 @@ exports.getBooking = async (req, res) => {
         {
           model: User,
           as: 'requester',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'host',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ]
     });

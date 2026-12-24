@@ -34,41 +34,48 @@ async function metric(userId, pageId, kind, opt = {}, value = 1, fixed = false) 
   const key = [userId, pageId, kind, stamp].join(':');
   await Activity.upsert({ userId, pageId, kind, key, value }, opt);
 }
-async function feed(user) {
-  const policies = await Wiki.findAll({ where: { kind: 'policy' } });
-  const bySlug = new Map(policies.map((p) => [p.slug, p.data]));
-  const records = Object.entries(seeds)
-    .filter(([slug]) => !bySlug.get(slug)?.hidden && !bySlug.get(slug)?.pageId)
-    .map(([slug, r]) => ({ slug, name: r.name }));
-  const mine = user
-    ? await Wiki.findAll({
-        where: { kind: 'interest', state: 'active', authorId: user.id },
-        attributes: ['slug'],
-      })
-    : [];
+const { rows, grouped } = require('./requestBatch');
+const policiesNow = grouped(() => Wiki.findAll({ where: { kind: 'policy' } }));
+const interests = rows(Wiki, 'authorId', {
+  where: { kind: 'interest', state: 'active' },
+  attributes: ['slug', 'authorId'],
+  raw: true,
+});
+const follows = rows(Action, 'userId', {
+  where: { kind: 'follow' },
+  attributes: ['pageId', 'userId'],
+  raw: true,
+});
+async function feed(user, onlyMine = false) {
+  const [mine, existing] = user ? await Promise.all([interests(user.id), follows(user.id)]) : [[], []];
+  if (onlyMine && !mine.length && !existing.length) return { pages: [], records: [] };
+  const bySlug = new Map((await policiesNow('policy')).map((p) => [p.slug, p.data]));
+  const records = onlyMine
+    ? []
+    : Object.entries(seeds)
+        .filter(([slug]) => !bySlug.get(slug)?.hidden && !bySlug.get(slug)?.pageId)
+        .map(([slug, r]) => ({ slug, name: r.name }));
   const followed = new Set(mine.map((r) => r.slug));
-  for (const [slug, p] of bySlug) if (followed.has(slug) && p.pageId) followed.add(p.pageId);
-  if (user)
-    for (const a of await Action.findAll({
-      where: { kind: 'follow', userId: user.id },
-      attributes: ['pageId'],
-    }))
-      followed.add(a.pageId);
+  for (const slug of mine.map((r) => r.slug)) {
+    const id = bySlug.get(slug)?.pageId;
+    if (id) followed.add(id);
+  }
+  for (const a of existing) followed.add(a.pageId);
   const ids = [...followed].filter(uid);
   const order = [
     ['updatedAt', 'DESC'],
     ['id', 'ASC'],
   ];
-  const recent = await Page.findAll({ where: { state: 'active' }, order, limit: 20 });
-  const subscriptions = ids.length
-    ? await Page.findAll({ where: { state: 'active', id: ids }, order, limit: 100 })
-    : [];
+  const recent = onlyMine ? [] : await Page.findAll({ where: { state: 'active' }, order, limit: 20 });
+  const subscriptions = ids.length ? await Page.findAll({ where: { state: 'active', id: ids }, order }) : [];
   const pages = [...new Map([...subscriptions, ...recent].map((p) => [p.id, p])).values()];
   const authorized = pages.filter((p) => p.ownerId && (p.info.contentConsent || ex.authorized(p)));
   const rules = require('./studioPolicy');
-  const publicStory = s => rules.read(authorized.find(p => p.id === s.pageId)).features[s.kind] === 'public';
+  const publicStory = (s) =>
+    rules.read(authorized.find((p) => p.id === s.pageId)).features[s.kind] === 'public';
   const stories = await Story.findAll({
     where: {
+      ...(onlyMine ? { createdAt: since(7) } : {}),
       pageId: authorized.map((p) => p.id),
       hidden: false,
       minimum: 0,
@@ -77,12 +84,17 @@ async function feed(user) {
     },
     attributes: ['title', 'pageId', 'createdAt', 'kind'],
     order: [['createdAt', 'DESC']],
-    limit: 25,
+    ...(onlyMine ? {} : { limit: 25 }),
   });
   const events = await Review.findAll({
-    where: { pageId: pages.map((p) => p.id), state: 'approved', kind: 'event' },
+    where: {
+      pageId: pages.map((p) => p.id),
+      state: 'approved',
+      kind: 'event',
+      ...(onlyMine ? { updatedAt: since(7) } : {}),
+    },
     order,
-    limit: 25,
+    ...(onlyMine ? {} : { limit: 25 }),
   });
   const week = await Story.findAll({
     where: {
@@ -93,7 +105,11 @@ async function feed(user) {
       minimum: 0,
       kind: ['post', 'poll', 'event', 'qa'],
     },
-    attributes: ['pageId', 'kind', [require('sequelize').fn('COUNT', require('sequelize').col('id')), 'total']],
+    attributes: [
+      'pageId',
+      'kind',
+      [require('sequelize').fn('COUNT', require('sequelize').col('id')), 'total'],
+    ],
     group: ['pageId', 'kind'],
     raw: true,
   });
@@ -108,11 +124,16 @@ async function feed(user) {
       name: p.name,
       job: p.info.job,
       schedule: p.info.schedule,
-      week: week.filter(w => w.pageId === p.id && publicStory(w)).reduce((n,w) => n + Number(w.total), 0),
+      week: week.filter((w) => w.pageId === p.id && publicStory(w)).reduce((n, w) => n + Number(w.total), 0),
       verified: !!p.ownerId,
       following: ids.includes(p.id),
       trading: ex.authorized(p),
-      news: news.filter((n) => n.pageId === p.id).slice(0, 3),
+      news: news.filter((n) => n.pageId === p.id).slice(0, onlyMine ? undefined : 3),
+      missions: {
+        daily: rules.read(p).daily,
+        quiz: rules.gate(rules.read(p), { kind: 'quiz' }, ex.authorized(p)).active,
+        predict: rules.gate(rules.read(p), { kind: 'predict' }, ex.authorized(p)).active,
+      },
     })),
   };
 }

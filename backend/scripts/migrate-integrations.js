@@ -25,12 +25,23 @@ async function main() {
     'WikiEntry',
     'PersonDeadline',
     'PersonActivity',
+    'FanEvent',
     'StudioRecord',
   ];
   await db.sequelize.transaction(async (transaction) => {
     for (const name of tables) {
       const model = db[name];
       if (!existing.has(model.tableName)) await model.sync({ transaction });
+    }
+    for(const name of ['PersonAction','WikiEntry','MarketMessage']){
+      const model=db[name];
+      if(!existing.has(model.tableName))continue;
+      const qi=db.sequelize.getQueryInterface();
+      const indexes=await qi.showIndex(model.tableName,{transaction});
+      for(const idx of model.options.indexes){
+        if(idx.unique||!idx.name||indexes.some(x=>x.name===idx.name))continue;
+        await qi.addIndex(model.tableName,idx.fields,{name:idx.name,transaction});
+      }
     }
     if (!existing.has(db.PersonDeadline.tableName)) {
       const rows = await db.PersonPage.findAll({

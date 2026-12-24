@@ -100,7 +100,7 @@ module.exports = (sequelize) => {
 
     ViceAdmin.belongsTo(models.User, {
       foreignKey: 'userId',
-      as: 'viceAdmin'
+      as: 'appointedUser'
     });
 
     ViceAdmin.belongsTo(models.User, {

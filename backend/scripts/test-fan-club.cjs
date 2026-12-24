@@ -52,8 +52,12 @@ async function main() {
   const answer = games.quiz(page, games.today()).correct;
   const payload = { choice: answer, date: quiz.date, version: quiz.version };
   const trial = await call(null, '/try-quiz', payload);
-  assert.equal(trial.correct, answer);
+  assert.equal(trial.correct, games.trialQuiz(page, games.today()).correct);
+  assert.notEqual(trial.question, quiz.question);
+  assert.notDeepEqual(trial.options, quiz.options);
   assert.equal(await db.PersonAction.count(), 0);
+  await call(1, '/save-trial', payload);
+  assert.equal((await call(1, '/club/quiz')).choice, null);
   const solved = await call(1, '/club/quiz', payload);
   assert.equal(solved.correct, answer);
   await call(1, '/club/quiz', payload, 409);

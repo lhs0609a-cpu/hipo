@@ -1,9 +1,38 @@
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
 
-async function restricted(user) {
-  return user.role !== 'admin' && (await require('../models').AccountRestriction.findByPk(user.id))?.active;
+const { batch } = require('../services/requestBatch');
+const { AccountRestriction } = require('../models');
+const { createSecretKey } = require('crypto');
+let secret, key;
+function verify(token) {
+  if (!process.env.JWT_SECRET) throw Error('JWT secret missing');
+  if (secret !== process.env.JWT_SECRET) {
+    secret = process.env.JWT_SECRET;
+    key = createSecretKey(Buffer.from(secret));
+  }
+  return jwt.verify(token, key);
 }
+const accounts = batch(async (ids) => {
+  const unique = [...new Set(ids)];
+  const [users, blocked] = await Promise.all([
+    User.findAll({ where: { id: unique } }),
+    AccountRestriction.findAll({
+      where: { userId: unique, active: true },
+      attributes: ['userId'],
+      raw: true,
+    }),
+  ]);
+  const map = new Map(users.map((u) => [u.id, u]));
+  const denied = new Set(blocked.map((x) => x.userId));
+  const used = new Set();
+  return ids.map((id) => {
+    let user = map.get(id);
+    if (user && used.has(id)) user = User.build(user.get({ plain: true }), { isNewRecord: false, raw: true });
+    used.add(id);
+    return { user, restricted: denied.has(id) && user?.role !== 'admin' };
+  });
+});
 async function authenticateToken(req, res, next) {
   try {
     const authHeader = req.headers['authorization'];
@@ -13,17 +42,17 @@ async function authenticateToken(req, res, next) {
       return res.status(401).json({ error: '인증 토큰이 필요합니다' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verify(token);
 
     // 사용자 조회
-    const user = await User.findByPk(decoded.userId);
+    const { user, restricted } = await accounts(decoded.userId);
 
     if (!user) {
       return res.status(401).json({ error: '유효하지 않은 토큰입니다' });
     }
 
     // request에 사용자 정보 추가
-    if (await restricted(user)) return res.status(403).json({error:'이용이 제한된 계정입니다.'});
+    if (restricted) return res.status(403).json({ error: '이용이 제한된 계정입니다.' });
     req.user = user;
     next();
   } catch (error) {
@@ -45,10 +74,10 @@ async function optionalAuth(req, res, next) {
 
     if (token) {
       try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        const user = await User.findByPk(decoded.userId);
+        const decoded = verify(token);
+        const { user, restricted } = await accounts(decoded.userId);
 
-        if (user && !await restricted(user)) {
+        if (user && !restricted) {
           req.user = user;
         }
       } catch (error) {

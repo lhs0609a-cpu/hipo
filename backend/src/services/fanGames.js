@@ -16,6 +16,18 @@ const fields = [
   ['awards', '등록된 수상 기록은?'],
 ];
 const pool = new Map();
+function trialQuiz(page, n) {
+  const seed = n + parseInt(page.id.slice(-6), 16);
+  const options = [],
+    job = page.info.job;
+  for (let i = 0; i < directory.entries.length && options.length < 2; i++) {
+    const row = directory.entries[(seed + i) % directory.entries.length];
+    if (row.name !== page.name && row.info.job !== job && !options.includes(row.name)) options.push(row.name);
+  }
+  const correct = (seed * 7 + Math.floor(seed / 5)) % 3;
+  options.splice(correct, 0, page.name);
+  return { question: '체험 · ' + job + ' 프로필의 주인공은?', options, correct, source: page.info.source };
+}
 function quiz(page, n) {
   const p = directory.displayProfile(page.id, page.info);
   const value = (row, field) =>
@@ -23,6 +35,10 @@ function quiz(page, n) {
   const seed = n + parseInt(page.id.slice(-6), 16);
   const candidates = fields.filter(([field]) => p[field] && p[field].length <= 85);
   if (!candidates.length) return null;
+  if (candidates.length === 1 && seed % 2 === 1) {
+    const reverse = trialQuiz(page, n + 17);
+    return { ...reverse, question: '다음 기록에 해당하는 인물은? ' + p[candidates[0][0]] };
+  }
   const [field, label] = candidates[seed % candidates.length];
   const answer = value(p, field);
   if (!pool.has(field)) {
@@ -53,11 +69,13 @@ function quiz(page, n) {
           : null;
   return { question: page.name + ' · ' + label, options, correct, source: source || p.source };
 }
+const { rows } = require('./requestBatch');
+const own = rows(Action, 'uniqueKey', { attributes: ['uniqueKey', 'text'], raw: true });
 async function play(page, userId, type, body, opt, check, time = Date.now()) {
   const n = today(time),
     pageId = page.id;
   const target = type === 'predict' ? n + 1 : n;
-  const prompt = type === 'predict' ? roundFor(pageId, target) : quiz(page, n);
+  const prompt = type === 'predict' ? roundFor(pageId, target) : userId ? quiz(page, n) : trialQuiz(page, n);
   check(prompt, '아직 퀴즈를 만들 자료가 부족해요.', 404);
   const kind = type + ':' + target;
   const uniqueKey = [kind, pageId, userId].join(':');
@@ -78,7 +96,9 @@ async function play(page, userId, type, body, opt, check, time = Date.now()) {
     });
     check(created, '이미 참여했어요.', 409);
   }
-  const current = userId && (await Action.findOne({ where: { uniqueKey }, ...opt }));
+  const current =
+    userId &&
+    (opt.transaction ? await Action.findOne({ where: { uniqueKey }, ...opt }) : (await own(uniqueKey))[0]);
   const saved = current ? JSON.parse(current.text) : null;
   const result = {
     date,
@@ -90,10 +110,18 @@ async function play(page, userId, type, body, opt, check, time = Date.now()) {
   };
   if (type === 'predict' && userId) {
     const previous = Array.from({ length: 7 }, (_, i) => n - 1 - i);
-    const guesses = await Action.findAll({
-      where: { pageId, userId, kind: previous.map((v) => 'predict:' + v) },
-      ...opt,
-    });
+    const history = await Promise.all(
+      [...previous, n].map(async (v) => {
+        const kind = 'predict:' + v,
+          uniqueKey = [kind, pageId, userId].join(':');
+        const row = opt.transaction
+          ? await Action.findOne({ where: { uniqueKey }, ...opt })
+          : (await own(uniqueKey))[0];
+        return row && { text: row.text, kind };
+      }),
+    );
+    const pending = history.pop();
+    const guesses = history.filter(Boolean);
     const counts = guesses.length
       ? await Action.findAll({
           where: { pageId, kind: previous.map((v) => 'daily:' + v) },
@@ -120,9 +148,8 @@ async function play(page, userId, type, body, opt, check, time = Date.now()) {
         };
       })
       .sort((a, b) => b.date.localeCompare(a.date));
-    const pending = await Action.findOne({ where: { userId, pageId, kind: 'predict:' + n }, ...opt });
     if (pending) result.pending = roundFor(pageId, n).options[JSON.parse(pending.text).choice];
   }
   return result;
 }
-module.exports = { play, today, quiz };
+module.exports = { play, today, quiz, trialQuiz };

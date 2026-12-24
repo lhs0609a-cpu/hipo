@@ -8,6 +8,8 @@ npm-debug.log
 __tests__
 *.test.js
 *.spec.js
+scripts/qa-*.cjs
+scripts/test-*.cjs
 .vercel
 database.sqlite
 database_new.sqlite

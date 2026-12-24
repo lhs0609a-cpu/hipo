@@ -24,11 +24,38 @@ const admin = (user) => user?.role === 'admin';
 const manager = (page, user) => admin(user) || (!!user && page.ownerId === user.id);
 const kindOf = (row) => (row.kind === 'pending' ? 'album' : row.kind.replace(/^flag-/, ''));
 module.exports = ({ router, get, post, route, auth, viewer, pageFor, clean, check }) => {
+  const sharedPage = require('../services/requestBatch').grouped((id) => pageFor(id, {}));
+  router.post(
+    '/:id/club/chat',
+    auth,
+    route(({ params, user, body }) => {
+      const text = clean(body.text, 250);
+      check(!/https?:\/\/|www\./i.test(text), '팬 메시지에는 외부 링크를 넣을 수 없어요.');
+      check(
+        body.key === undefined || (typeof body.key === 'string' && /^[a-z0-9-]{12,80}$/i.test(body.key)),
+        '요청 번호를 확인하세요.',
+      );
+      const uniqueKey = body.key ? 'chat:' + params.id + ':' + user.id + ':' + body.key : null;
+      return require('../services/fanWrites').chat({
+        pageId: params.id,
+        userId: user.id,
+        text,
+        viewer,
+        uniqueKey,
+      });
+    }),
+  );
   async function context(params, user, opt, section) {
-    const page = await pageFor(params.id, opt);
-    const v = await viewer(page, user?.id, opt);
+    const page = opt.transaction ? await pageFor(params.id, opt) : await sharedPage(params.id);
     const rules = policy.read(page),
       trading = ex.authorized(page);
+    if (
+      section &&
+      rules.features[section] === 'public' &&
+      policy.gate(rules, { kind: section }, trading).active
+    )
+      return { page, trading };
+    const v = await viewer(page, user?.id, opt);
     const access = {};
     for (const kind of sections) {
       const gate = policy.gate(rules, { kind }, trading);
@@ -94,14 +121,17 @@ module.exports = ({ router, get, post, route, auth, viewer, pageFor, clean, chec
           : null,
     };
   });
-  router.post('/:id/try-quiz',route(async ({params,body})=>{
-    const {page}=await context(params,null,{},'quiz');
-    const result=await games.play(page,null,'quiz',null,{},check);
-    check(result.date===body.date && result.version===body.version,'문제가 변경됐어요.',409);
-    check(Number.isInteger(body.choice)&&result.options[body.choice],'선택지를 확인하세요.');
-    const {correct,source}=games.quiz(page,games.today());
-    return {...result,choice:body.choice,correct,source};
-  }));
+  router.post(
+    '/:id/try-quiz',
+    route(async ({ params, body }) => {
+      const { page } = await context(params, null, {}, 'quiz');
+      const result = await games.play(page, null, 'quiz', null, {}, check);
+      check(result.date === body.date && result.version === body.version, '문제가 변경됐어요.', 409);
+      check(Number.isInteger(body.choice) && result.options[body.choice], '선택지를 확인하세요.');
+      const { correct, source } = games.trialQuiz(page, games.today());
+      return { ...result, choice: body.choice, correct, source };
+    }),
+  );
   get('club/:section', async ({ params, user }) => {
     const kind = params.section;
     if (kind === 'review') {
@@ -172,12 +202,36 @@ module.exports = ({ router, get, post, route, auth, viewer, pageFor, clean, chec
       })),
     };
   }
+  post('/:id/save-trial', async ({ params, user, body }, opt) => {
+    const { page } = await context(params, user, opt, 'quiz');
+    const day = games.today(),
+      kind = 'trial:' + day;
+    const prompt = games.trialQuiz(page, day);
+    check(
+      body.date === new Date(day * 86400000).toISOString().slice(0, 10) && page.version === body.version,
+      '체험 기간이 끝났어요.',
+      409,
+    );
+    check(Number.isInteger(body.choice) && prompt.options[body.choice], '선택지를 확인하세요.');
+    const [record] = await Action.findOrCreate({
+      where: { uniqueKey: [kind, page.id, user.id].join(':') },
+      defaults: {
+        kind,
+        userId: user.id,
+        pageId: page.id,
+        text: JSON.stringify({ choice: body.choice, correct: prompt.correct }),
+      },
+      ...opt,
+    });
+    const saved = JSON.parse(record.text);
+    return { hit: saved.choice === saved.correct };
+  });
   post('/:id/club/:section', async ({ params, user, body }, opt) => {
     const kind = params.section;
-    check(['chat', 'guest', 'quiz', 'predict'].includes(kind), '요청을 확인하세요.');
+    check(['guest', 'quiz', 'predict'].includes(kind), '요청을 확인하세요.');
     const { page } = await context(params, user, opt, kind);
     if (['quiz', 'predict'].includes(kind)) return games.play(page, user.id, kind, body, opt, check);
-    const text = clean(body.text, kind === 'chat' ? 250 : 500);
+    const text = clean(body.text, 500);
     check(!/https?:\/\/|www\./i.test(text), '팬 메시지에는 외부 링크를 넣을 수 없어요.');
     const where = { symbol: symbol(page), kind, userId: user.id };
     const recent = await Msg.count({
@@ -190,11 +244,7 @@ module.exports = ({ router, get, post, route, auth, viewer, pageFor, clean, chec
     });
     check(recent < 20, '잠시 후 다시 작성해 주세요.', 429);
     const last = await Msg.findOne({ where, order: newest, ...opt });
-    check(
-      !last || Date.now() - last.createdAt >= (kind === 'chat' ? 2000 : 30000),
-      '잠시 후 다시 작성해 주세요.',
-      429,
-    );
+    check(!last || Date.now() - last.createdAt >= 30000, '잠시 후 다시 작성해 주세요.', 429);
     await Msg.create({ ...where, body: text }, opt);
     return { message: '등록했어요.' };
   });

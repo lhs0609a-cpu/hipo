@@ -11,5 +11,5 @@ module.exports = (db) =>
       body: D.TEXT,
       uniqueKey: { type: D.STRING, unique: true },
     },
-    { underscored: true, indexes: [{ fields: ['symbol', 'kind', 'created_at'] }, { fields: ['parent'] }] },
+    { underscored: true, indexes: [{fields:['user_id','created_at']},{ fields: ['symbol', 'kind', 'created_at'] }, { fields: ['parent'] }] },
   );

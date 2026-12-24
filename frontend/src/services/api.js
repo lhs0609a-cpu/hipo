@@ -236,7 +236,7 @@ export const referralAPI = {
 // Poll APIs
 export const pollAPI = {
   getAll: () => api.get('/polls'),
-  vote: (id, optionId) => api.post(`/polls/${id}/vote`, { optionId }),
+  vote: (id, optionId) => api.post(`/polls/${id}/vote`, { optionIds: [optionId] }),
   getResults: (id) => api.get(`/polls/${id}`),
 };
 
@@ -274,7 +274,7 @@ export const strategyAPI = {
 export const chatAPI = {
   getRooms: () => api.get('/communities'),
   getMessages: (id) => api.get(`/chat/${id}/messages`),
-  sendMessage: (roomId, content) => api.post(`/chat/rooms/${roomId}/messages`, { content }),
+  sendMessage: (roomId, content) => api.post(`/chat/${roomId}/messages`, { content }),
 };
 
 // Verification APIs

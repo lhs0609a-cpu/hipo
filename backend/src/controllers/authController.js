@@ -145,10 +145,10 @@ exports.login = async (req, res) => {
  */
 exports.getMe = async (req, res) => {
   try {
-    const user = await User.findByPk(req.user.id, {
-      attributes: { exclude: ['password'] }
-    });
-
+    const user = req.user.toJSON();
+    delete user.password;
+    delete user.twoFactorSecret;
+    delete user.pushToken;
     res.json({ user });
   } catch (error) {
     console.error('GetMe error:', error);

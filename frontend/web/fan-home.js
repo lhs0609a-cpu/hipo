@@ -81,7 +81,7 @@ window.openFanHome = async function (root) {
   root.replaceChildren(el('small', 'HIPO   /   FAN CLUB'), el('h1', '마이 히포'), nav, status);
   document.title = '마이 히포 · HIPO';
   const busy = box('오늘의 활동을 불러오는 중…');
-  const data = await api(path + 'feed', null, true);
+  const data = await api(path + 'feed?view=' + encodeURIComponent(tab), null, true);
   busy.remove();
   const { stats: s, pages, room, board } = data;
   const track = (k) => s && save(k).catch(() => {});
@@ -133,8 +133,8 @@ window.openFanHome = async function (root) {
     } else {
       group.append(
         row(
-          link('퀴즈', person(p, 'quiz')),
-          link('투표', person(p)),
+          ...(p.missions?.quiz === false ? [] : [link('퀴즈', person(p, 'quiz'))]),
+          ...(p.missions?.daily === false ? [] : [link('투표', person(p))]),
           link('관련 뉴스', person(p, 'news')),
           link('팬 공간', person(p, 'chat')),
         ),
@@ -152,7 +152,7 @@ window.openFanHome = async function (root) {
     parent.append(group);
   };
   if (tab === 'lab') {
-    const key = 'hipo.paper.v1';
+    const key = 'hipo.paper.v2.' + (data.accountId || 'guest');
     let a = JSON.parse(localStorage.getItem(key) || 'null') || {
       price: 100,
       cash: 10000,
@@ -207,6 +207,7 @@ window.openFanHome = async function (root) {
   }
   if (tab === 'visit') {
     const code = params.get('room');
+    if (!s && validId(code)) sessionStorage.setItem('hipo.invitation', code);
     if (!validId(code)) throw Error('초대 주소를 확인하세요.');
     const r = await api(path + 'visit/' + code, null, true);
     const card = paint(
@@ -217,6 +218,10 @@ window.openFanHome = async function (root) {
         '장 · ' +
         (r.match == null ? '관심 인물을 설정하면 취향을 비교할 수 있어요.' : '취향 일치율 ' + r.match + '%'),
     );
+    if (s && !r.mine && sessionStorage.getItem('hipo.invitation') === code) {
+      await save('invitation', { code });
+      sessionStorage.removeItem('hipo.invitation');
+    }
     if (!r.mine)
       card.append(
         action(!s ? '로그인하고 팔로우' : r.following ? '팔로우 해제' : '팔로우', async () => {
@@ -352,6 +357,16 @@ window.openFanHome = async function (root) {
     );
     if (room?.open) config.append(action('친구 초대 링크 공유', () => share(roomUrl(room.code))));
     const friends = box('팔로우 중인 미니홈피', '서로 팔로우하면 각자의 목록에서 방문할 수 있어요.');
+    for (const code of data.unavailable || [])
+      friends.append(
+        row(
+          el('span', '비공개 #' + code.slice(0, 6)),
+          action('팔로우 해제', async () => {
+            await save('friend', { code, enabled: false });
+            location.reload();
+          }),
+        ),
+      );
     for (const f of data.friends)
       friends.append(link(f.decoration + ' 히포 #' + f.code.slice(0, 6), roomUrl(f.code), 'fh-link'));
     const cards = box(
@@ -382,7 +397,7 @@ window.openFanHome = async function (root) {
           s.xp + ' XP · 최근 7일 ' + s.week + '회 참여',
           location.origin,
         );
-        track('share');
+        track('download');
       }),
     );
     return;
@@ -409,11 +424,17 @@ window.openFanHome = async function (root) {
             ['quiz', '퀴즈'],
             ['daily', '투표'],
             ['predict', '예측'],
-          ].map(([k, v]) =>
-            link((s.done.includes(k) ? '✓ ' : '') + v, person(target, k === 'daily' ? null : k), 'fh-link'),
-          ),
+          ]
+            .filter(([k]) => target.missions?.[k] !== false)
+            .map(([k, v]) =>
+              link(
+                (s.doneByPage?.[target.id]?.includes(k) ? '✓ ' : '') + v,
+                person(target, k === 'daily' ? null : k),
+                'fh-link',
+              ),
+            ),
         ),
-        el('small', '퀴즈 정답 20 · 오답 5 · 투표와 예측 각 10 XP · 인물별 하루 한 번'),
+        el('small', target.name + ' · 퀴즈 정답 20 · 오답 5 · 투표와 예측 각 10 XP · 인물별 하루 한 번'),
       );
     }
     if (room?.alerts && room.alerts !== 'off') {
@@ -441,7 +462,7 @@ window.openFanHome = async function (root) {
   const feedBox = box(
     pages.length ? '내 관심 인물 ' + pages.length + '명' : '좋아하는 인물을 골라 보세요',
     pages.length
-      ? '공식 소식과 승인된 활동 기록을 모았어요.'
+      ? '최근 7일간 공식 소식과 승인된 활동 기록을 모았어요.'
       : '검색으로 찾거나 추천에서 등록하면 나만의 피드가 생겨요.',
   );
   feedBox.append(jump('관심 분야와 인물 선택 →', 'pick'));
@@ -494,6 +515,9 @@ window.openFanHome = async function (root) {
         '인일 · 공유 활동 ' +
         a.shares +
         '인일',
+    );
+    metrics.append(
+      el('p', '초대 후 신규 계정으로 방문 ' + a.invited + '명 · 활동 카드 저장 ' + a.downloads + '인일'),
     );
     for (const r of a.retention)
       metrics.append(el('p', 'D' + r.d + ' 방문 ' + r.returned + ' / ' + r.eligible));

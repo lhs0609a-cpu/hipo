@@ -27,14 +27,16 @@ const topic = (p) =>
     /선수|축구|야구|농구|스포츠/,
     /유튜|크리에이터|인터넷|인플루언|스트리머/,
   ].findIndex((r) => r.test(p.job));
+const anniversary = require('../services/anniversary');
 const catalog = dir.entries.map((e) => {
   const p = dir.displayProfile(e.id, e.info);
-  const match = String(p.debut || '').match(/^(\d{4})[-.](\d\d)[-.](\d\d)(?:$|\s)/);
+  const event = anniversary(p.debut);
   return {
     id: e.id,
     topic: topics[topic(p)] || '기타',
     birth: p.birthDate?.slice(5),
-    debut: match && match[2] + '-' + match[3],
+    debut: event?.date,
+    event: event?.label,
   };
 });
 async function picks(n, selected, skip) {
@@ -62,7 +64,7 @@ async function picks(n, selected, skip) {
           id: p.id,
           name: p.name,
           job: p.info.job,
-          occasion: x.birth === md ? '생일' : x.debut === md ? '데뷔 기념일' : null,
+          occasion: x.birth === md ? '생일' : x.debut === md ? x.event : null,
         };
       });
   }
@@ -113,17 +115,26 @@ async function season(n) {
     }))
     .sort((a, b) => b.total - a.total || b.score - a.score || a.id.localeCompare(b.id));
 }
+const { rows, grouped } = require('../services/requestBatch');
+const ranks = grouped(season),
+  recommend = grouped();
+const actions = rows(A, 'userId', {
+  where: { [Op.or]: types.map((t) => ({ kind: { [Op.like]: t + ':%' } })) },
+  attributes: ['userId', 'pageId', 'kind', 'text', 'id', 'createdAt'],
+  raw: true,
+});
+const attendance = rows(E, 'userId', {
+  where: { kind: 'check' },
+  attributes: ['userId', 'day', 'id'],
+  order: [['day', 'ASC']],
+  raw: true,
+});
+const owning = rows(P, 'ownerId', { where: { state: 'active' } });
+const rooms = rows(E, 'userId', { where: { kind: 'room' } });
+const following = rows(E, 'userId', { where: { kind: 'friend' } });
+const { AccountRestriction } = require('../models');
 async function progress(userId, n) {
-  const entries = await A.findAll({
-    where: { userId, [Op.or]: types.map((t) => ({ kind: { [Op.like]: t + ':%' } })) },
-    attributes: ['pageId', 'kind', 'text', 'id', 'createdAt'],
-    raw: true,
-  });
-  const checks = await E.findAll({
-    where: { userId, kind: 'check' },
-    attributes: ['day', 'id'],
-    order: [['day', 'ASC']],
-  });
+  const [entries, checks] = await Promise.all([actions(userId), attendance(userId)]);
   const days = new Set(checks.map((x) => x.day));
   let streak = 0,
     best = 0,
@@ -138,6 +149,7 @@ async function progress(userId, n) {
     week = 0,
     correct = 0;
   const done = new Set(),
+    doneByPage = {},
     history = new Map();
   for (const r of entries) {
     const [type, num] = r.kind.split(':'),
@@ -153,7 +165,10 @@ async function progress(userId, n) {
     }
     xp += add;
     if (d >= n - 6 && d <= n) week++;
-    if (d === n) done.add(type);
+    if (d === n) {
+      done.add(type);
+      (doneByPage[r.pageId] ??= []).push(type);
+    }
     const item = history.get(r.pageId) || { count: 0, xp: 0, first: d, code: r.id };
     if (d < item.first || (d === item.first && r.id < item.code)) {
       item.first = d;
@@ -163,10 +178,12 @@ async function progress(userId, n) {
     item.xp += add;
     history.set(r.pageId, item);
   }
-  const pages = await P.findAll({
-    where: { id: [...history.keys()], state: 'active' },
-    attributes: ['id', 'name'],
-  });
+  const pages = !history.size
+    ? []
+    : await P.findAll({
+        where: { id: [...history.keys()], state: 'active' },
+        attributes: ['id', 'name'],
+      });
   const cards = checks
     .filter((c, i) => i === 0 || (i + 1) % 7 === 0)
     .map((c, i) => ({ title: i ? i * 7 + '일 출석' : '첫 발자국', date: iso(c.day), code: c.id }));
@@ -184,27 +201,61 @@ async function progress(userId, n) {
     best,
     checked: days.has(n),
     done: [...done],
+    doneByPage: Object.fromEntries(
+      pages.filter((p) => doneByPage[p.id]).map((p) => [p.id, doneByPage[p.id]]),
+    ),
     correct,
     week,
     cards,
     history: pages.map((p) => ({ id: p.id, name: p.name, ...history.get(p.id) })).sort((a, b) => b.xp - a.xp),
   };
 }
-const roomFor = (userId, opt = {}) => E.findOne({ where: { key: 'room:' + userId }, ...opt });
+
 const roomView = (r) => ({ code: r.id, theme: r.data.theme, decoration: r.data.decoration });
 module.exports = ({ router, route, optionalAuth, post, pageFor, check }) => {
   const get = (url, handler) => router.get('/home/' + url, optionalAuth, route(handler));
   get('feed', async ({ user, query }) => {
     const n = today(),
       userId = user?.id;
-    const pages = user ? (await feed(user)).pages.filter((p) => p.following) : [];
-    const room = user && (await roomFor(userId));
+    if (query.view === 'lab' || query.view === 'visit' || query.view === 'rank') {
+      const board = query.view === 'rank' ? await ranks(n) : [];
+      return {
+        accountId: userId,
+        stats: user ? {} : null,
+        visitTag: user?.username,
+        date: iso(n),
+        season: iso(n - ((n + 3) % 7)),
+        board: board.slice(0, 20),
+        rising: board
+          .filter((r) => r.growth > 0)
+          .sort((a, b) => b.growth - a.growth)
+          .slice(0, 10),
+      };
+    }
+    const [subscriptions, preference, official, stats, board, friends] = await Promise.all([
+      user ? feed(user, true) : null,
+      user ? rooms(userId) : [],
+      user ? owning(userId) : [],
+      user ? progress(userId, n) : null,
+      ranks(n),
+      user ? following(userId) : [],
+    ]);
+    const pages = subscriptions?.pages.filter((p) => p.following) || [],
+      room = preference[0],
+      owner = official[0];
     const selected = query.topic ? topics.filter((t) => t === query.topic) : room?.data.topics || [];
-    const owner = user && (await P.findOne({ where: { ownerId: userId, state: 'active' } }));
-    const stats = user ? await progress(userId, n) : null;
-    const board = await season(n);
-    const friends = user ? await E.findAll({ where: { userId, kind: 'friend' }, limit: 100 }) : [];
-    const publicRooms = await E.findAll({ where: { id: friends.map((f) => f.data.code), kind: 'room' } });
+    const publicRooms = !friends.length
+      ? []
+      : await E.findAll({ where: { id: friends.map((f) => f.data.code), kind: 'room' } });
+    const blocked = new Set(
+      publicRooms.length
+        ? (
+            await AccountRestriction.findAll({
+              where: { userId: publicRooms.map((r) => r.userId), active: true },
+            })
+          ).map((r) => r.userId)
+        : [],
+    );
     const studio = owner
       ? {
           id: owner.id,
@@ -222,23 +273,33 @@ module.exports = ({ router, route, optionalAuth, post, pageFor, check }) => {
       stats,
       studio,
       visitTag: user?.username,
+      accountId: userId,
       admin: user?.role === 'admin',
       room: room ? { ...roomView(room), ...room.data } : null,
-      friends: publicRooms.filter((r) => r.data.open).map(roomView),
+      unavailable: friends
+        .map((f) => f.data.code)
+        .filter((code) => !publicRooms.some((r) => r.id === code && r.data.open && !blocked.has(r.userId))),
+      friends: publicRooms.filter((r) => r.data.open && !blocked.has(r.userId)).map(roomView),
       board: board.slice(0, 20),
       rising: board
         .filter((b) => b.growth > 0)
         .sort((a, b) => b.growth - a.growth)
         .slice(0, 10),
-      ...(await picks(n, selected, new Set(pages.map((p) => p.id)))),
+      ...(await recommend(JSON.stringify([n, selected, pages.map((p) => p.id)]), () =>
+        picks(n, selected, new Set(pages.map((p) => p.id))),
+      )),
     };
   });
   get('visit/:code', async ({ params, user }) => {
     const room = await E.findOne({ where: { id: params.code, kind: 'room' } });
-    check(room?.data.open, '공개된 미니홈피가 없습니다.', 404);
+    check(
+      room?.data.open && !(await AccountRestriction.findByPk(room.userId))?.active,
+      '공개된 미니홈피가 없습니다.',
+      404,
+    );
     const stats = await progress(room.userId, today());
-    const theirs = (await feed({ id: room.userId })).pages.filter((p) => p.following).map((p) => p.id);
-    const mine = user ? (await feed(user)).pages.filter((p) => p.following).map((p) => p.id) : [];
+    const theirs = (await feed({ id: room.userId }, true)).pages.filter((p) => p.following).map((p) => p.id);
+    const mine = user ? (await feed(user, true)).pages.filter((p) => p.following).map((p) => p.id) : [];
     const union = new Set([...theirs, ...mine]);
     return {
       ...roomView(room),
@@ -265,7 +326,7 @@ module.exports = ({ router, route, optionalAuth, post, pageFor, check }) => {
       });
       return { row, created };
     };
-    if (kind === 'check') return { created: (await save(':' + day)).created };
+
     if (kind === 'room') {
       const data = {
         theme: ['sky', 'peach', 'mint', 'night'].includes(b.theme) ? b.theme : 'sky',
@@ -280,12 +341,31 @@ module.exports = ({ router, route, optionalAuth, post, pageFor, check }) => {
     }
     if (kind === 'friend') {
       const r = await E.findOne({ where: { id: b.code, kind: 'room' }, ...opt });
-      check(r?.data.open && r.userId !== userId, '팔로우할 수 없어요.', 403);
+      check(
+        r &&
+          r.userId !== userId &&
+          (b.enabled === false ||
+            (r.data.open && !(await AccountRestriction.findByPk(r.userId, opt))?.active)),
+        '팔로우할 수 없어요.',
+        403,
+      );
       if (b.enabled === false) await E.destroy({ where: { key: key + ':' + r.id }, ...opt });
       else await save(':' + r.id, { code: r.id });
       return { ok: true };
     }
-    if (kind === 'visit' || kind === 'share' || kind === 'exit') {
+    if (kind === 'invitation') {
+      const room = await E.findOne({ where: { kind: 'room', id: b.code }, ...opt });
+      if (
+        room?.data.open &&
+        room.userId !== userId &&
+        +user.createdAt >= +room.createdAt &&
+        Date.now() - user.createdAt < 86400000 &&
+        !(await AccountRestriction.findByPk(room.userId, opt))?.active
+      )
+        await save('', { code: room.id });
+      return { ok: true };
+    }
+    if (kind === 'download' || kind === 'exit') {
       const { row } = await save(':' + day);
       if (kind === 'exit') {
         check(['content', 'complex', 'slow', 'other'].includes(b.reason), '사유를 선택하세요.');
@@ -300,8 +380,8 @@ module.exports = ({ router, route, optionalAuth, post, pageFor, check }) => {
     check(user?.role === 'admin', '관리자 전용입니다.', 403);
     const n = today(),
       rows = await E.findAll({
-        where: { day: { [Op.gte]: n - 60 }, kind: ['visit', 'share', 'exit'] },
-        raw: true,
+        where: { day: { [Op.gte]: n - 60 }, kind: ['visit', 'share', 'exit', 'invitation', 'download'] },
+        attributes: ['userId', 'kind', 'day', 'data'],
       });
     const reasons = {},
       visits = new Set(rows.filter((r) => r.kind === 'visit').map((r) => r.userId + ':' + r.day));
@@ -313,6 +393,8 @@ module.exports = ({ router, route, optionalAuth, post, pageFor, check }) => {
     });
     return {
       reasons,
+      invited: rows.filter((r) => r.kind === 'invitation').length,
+      downloads: rows.filter((r) => r.kind === 'download').length,
       shares: rows.filter((r) => r.kind === 'share').length,
       visits: visits.size,
       retention: [1, 7, 30].map((d) => {

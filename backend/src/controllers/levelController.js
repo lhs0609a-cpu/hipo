@@ -263,7 +263,7 @@ exports.getViceAdmins = async (req, res) => {
       include: [
         {
           model: User,
-          as: 'viceAdmin',
+          as: 'appointedUser',
           attributes: ['id', 'username', 'displayName', 'profileImage']
         },
         {
@@ -275,7 +275,7 @@ exports.getViceAdmins = async (req, res) => {
       order: [['createdAt', 'ASC']]
     });
 
-    res.json({ viceAdmins });
+    res.json({ viceAdmins: viceAdmins.map(row=>{const {appointedUser,...fields}=row.toJSON();return {...fields,viceAdmin:appointedUser}}) });
 
   } catch (error) {
     console.error('부방장 목록 조회 오류:', error);

@@ -581,7 +581,11 @@ export default function PeopleScreen({ navigation, route }) {
     lock.current = true;
     loading(true);
     try {
-      const result = await api.post(path + url, data);
+      const result = await api.post(path + url, data).catch(e=>{
+        if(data?.key && /\/(buy|offer)$/.test(url)&&(!e.response||e.response.status>=500))
+          return api.get(path+url.replace(/\/(buy|offer)$/,'/order-result/')+data.key);
+        throw e;
+      });
       await go(next, page?.id, result.data.message);
     } catch (e) {
       tell(e.response?.data?.error || '결과 확인이 필요합니다. 다시 주문하기 전에 내 기록을 확인하세요.');

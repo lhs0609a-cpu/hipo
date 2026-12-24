@@ -158,7 +158,7 @@ window.openFanClub = async function (view, id, requested, { api, root, people, e
         data.date +
           ' · ' +
           (quiz
-            ? '히포 프로필 기준 · 하루 한 번'
+            ? (club.logged?'히포 프로필 기준 · 하루 한 번':'체험 문제 · 로그인 후 오늘의 XP 퀴즈에 참여할 수 있어요.')
             : '내일 팬 투표의 최다 득표 선택지를 예측하세요. 동점은 공동 1위이며 무투표는 무효입니다.'),
       );
       panel.append(el('h3', data.question));
@@ -252,8 +252,10 @@ window.openFanClub = async function (view, id, requested, { api, root, people, e
       if (raw) {
         sessionStorage.removeItem(key);
         const attempt = JSON.parse(raw);
-        if (state.choice === null && attempt.date === state.date && attempt.version === state.version)
-          state = await write(path + '/quiz', attempt);
+        if (attempt.date === state.date && attempt.version === state.version){
+          const trial=await write(base+'/save-trial',attempt);
+          status.textContent='체험 기록 저장 · '+(trial.hit?'정답':'참여 완료')+' · 아래 회원 퀴즈에서 XP를 받을 수 있어요.';
+        }
       }
     }
     render(state);
@@ -277,6 +279,7 @@ window.openFanClub = async function (view, id, requested, { api, root, people, e
   const editor = el('div', null, 'club-editor');
   if (!review && !club.logged) editor.append(button('로그인하고 참여', login, 'btn'));
   if (!review && club.logged) {
+    let pendingMessage;
     const input = el(chat ? 'input' : 'textarea');
     input.placeholder = album ? '사진 설명' : chat ? '메시지 입력' : '응원 메시지';
     input.setAttribute('aria-label', input.placeholder);
@@ -312,7 +315,12 @@ window.openFanClub = async function (view, id, requested, { api, root, people, e
           if (!res.ok) throw Error(result.error || '업로드를 완료하지 못했습니다.');
           file.value = '';
           rights.checked = false;
-        } else result = await write(path + '/' + tab, { text: input.value.trim() });
+        } else {
+          const text=input.value.trim();
+          if(pendingMessage?.text!==text)pendingMessage={text,key:crypto.randomUUID()};
+          result=await write(path+'/'+tab,pendingMessage);
+          pendingMessage=null;
+        }
         input.value = '';
         status.textContent = chat ? '' : result.message;
         await refresh(true);

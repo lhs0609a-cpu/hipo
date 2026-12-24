@@ -12,9 +12,10 @@ const PORT = process.env.PORT || 5555;
 // Middleware
 app.use(helmet());
 app.use(cors());
+app.use(require('./src/middleware/admission')());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(morgan('dev'));
+app.use(morgan('dev',{skip:(_req,res)=>res.statusCode<400}));
 
 // Health check (always available)
 app.get('/health', (req, res) => {

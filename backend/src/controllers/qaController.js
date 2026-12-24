@@ -52,12 +52,12 @@ exports.createQuestion = async (req, res) => {
         {
           model: User,
           as: 'questioner',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'answerer',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ]
     });
@@ -102,12 +102,12 @@ exports.answerQuestion = async (req, res) => {
         {
           model: User,
           as: 'questioner',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'answerer',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ]
     });
@@ -150,12 +150,12 @@ exports.getQAsByUser = async (req, res) => {
         {
           model: User,
           as: 'questioner',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'answerer',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ],
       order: [['createdAt', 'DESC']],
@@ -200,12 +200,12 @@ exports.getMyQuestions = async (req, res) => {
         {
           model: User,
           as: 'questioner',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'answerer',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ],
       order: [['createdAt', 'DESC']],
@@ -283,12 +283,12 @@ exports.rejectQuestion = async (req, res) => {
         {
           model: User,
           as: 'questioner',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: User,
           as: 'answerer',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         }
       ]
     });

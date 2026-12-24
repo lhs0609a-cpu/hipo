@@ -7,9 +7,9 @@ const { sequelize } = require('../config/database');
  * 투표 생성
  */
 exports.createPoll = async (req, res) => {
-  const transaction = await sequelize.transaction();
-
+  let transaction;
   try {
+    transaction = await require("../services/tradingTransaction")();
     const userId = req.user.id;
     const {
       title,
@@ -68,14 +68,13 @@ exports.createPoll = async (req, res) => {
       )
     );
 
-    await transaction.commit();
-
     const pollWithOptions = await Poll.findByPk(poll.id, {
+      transaction,
       include: [
         {
           model: User,
           as: 'creator',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: PollOption,
@@ -84,10 +83,11 @@ exports.createPoll = async (req, res) => {
         }
       ]
     });
+    await transaction.commit();
 
     res.status(201).json(pollWithOptions);
   } catch (error) {
-    await transaction.rollback();
+    if (transaction && !transaction.finished) await transaction.rollback();
     console.error('투표 생성 오류:', error);
     res.status(500).json({ error: '투표 생성 중 오류가 발생했습니다.' });
   }
@@ -97,14 +97,14 @@ exports.createPoll = async (req, res) => {
  * 투표하기
  */
 exports.vote = async (req, res) => {
-  const transaction = await sequelize.transaction();
-
+  let transaction;
   try {
+    transaction = await require("../services/tradingTransaction")();
     const userId = req.user.id;
     const { pollId } = req.params;
-    const { optionIds } = req.body; // 배열 형태로 받음 (다중 선택 지원)
+    const optionIds = req.body.optionIds ?? (req.body.optionId != null ? [req.body.optionId] : []); // 배열 형태로 받음 (다중 선택 지원)
 
-    if (!optionIds || !Array.isArray(optionIds) || optionIds.length === 0) {
+    if (!optionIds || !Array.isArray(optionIds) || optionIds.length === 0 || new Set(optionIds.map(String)).size !== optionIds.length) {
       await transaction.rollback();
       return res.status(400).json({ error: '선택한 옵션이 필요합니다.' });
     }
@@ -123,6 +123,10 @@ exports.vote = async (req, res) => {
       return res.status(404).json({ error: '투표를 찾을 수 없습니다.' });
     }
 
+    if (optionIds.some(id=>!poll.options.some(o=>String(o.id)===String(id)))) {
+      await transaction.rollback();
+      return res.status(400).json({error:'해당 투표의 선택지만 선택하세요.'});
+    }
     // 투표 상태 확인
     if (poll.status !== 'active') {
       await transaction.rollback();
@@ -195,14 +199,13 @@ exports.vote = async (req, res) => {
       )
     );
 
-    await transaction.commit();
-
     const updatedPoll = await Poll.findByPk(pollId, {
+      transaction,
       include: [
         {
           model: User,
           as: 'creator',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: PollOption,
@@ -211,6 +214,7 @@ exports.vote = async (req, res) => {
         }
       ]
     });
+    await transaction.commit();
 
     res.json({
       message: '투표가 완료되었습니다.',
@@ -218,7 +222,7 @@ exports.vote = async (req, res) => {
       votes
     });
   } catch (error) {
-    await transaction.rollback();
+    if (transaction && !transaction.finished) await transaction.rollback();
     console.error('투표 오류:', error);
     res.status(500).json({ error: '투표 중 오류가 발생했습니다.' });
   }
@@ -254,7 +258,7 @@ exports.getPolls = async (req, res) => {
         {
           model: User,
           as: 'creator',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: PollOption,
@@ -311,7 +315,7 @@ exports.getPoll = async (req, res) => {
         {
           model: User,
           as: 'creator',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: PollOption,
@@ -383,7 +387,7 @@ exports.closePoll = async (req, res) => {
         {
           model: User,
           as: 'creator',
-          attributes: ['id', 'username', 'profilePicture']
+          attributes: ['id', 'username', 'profileImage']
         },
         {
           model: PollOption,

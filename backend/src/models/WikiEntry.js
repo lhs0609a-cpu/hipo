@@ -18,6 +18,6 @@ module.exports = (db) =>
     },
     {
       underscored: true,
-      indexes: [{ fields: ['slug', 'kind', 'state'] }, { unique: true, fields: ['slug', 'version'] }],
+      indexes: [{fields:['author_id','kind','state']},{ fields: ['slug', 'kind', 'state'] }, { unique: true, fields: ['slug', 'version'] }],
     },
   );
