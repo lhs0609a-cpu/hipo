@@ -99,7 +99,7 @@ const currentRights = (p, r) => (r.data.identity ? r.data.identity === identity(
 function summary(p, m) {
   return {
     id: p.id,
-    ...p.info,
+    ...require('../services/personDirectory').displayProfile(p.id, p.info),
     channels: require('../services/personDirectory').channelsFor(p.id),
     handle: p.handle,
     version: p.version,
@@ -630,16 +630,17 @@ post('/:id/review', async ({ user, body, params }, opt) => {
     data = discovery.eventData(body, { link, clean, check });
   } else if (kind === 'edit') {
     check(body.version === page.version, '문서가 변경됐습니다. 다시 확인하세요.', 409);
+    const current = require('../services/personDirectory').displayProfile(page.id, page.info);
     data = {
       ...profile(body),
-      ...(page.info.catalogCode ? { job: page.info.job, agency: page.info.agency } : {}),
+      ...(page.info.catalogCode ? { job: page.info.job, agency: current.agency } : {}),
       holder: !!(await Position.count({
         where: { pageId: page.id, userId: user.id, shares: { [Op.gt]: 0 } },
         ...opt,
       })),
     };
     check(
-      Object.keys(data).some((k) => k !== 'holder' && (page.info[k] || '').trim() !== data[k]),
+      Object.keys(data).some((k) => k !== 'holder' && (current[k] || '').trim() !== data[k]),
       '기존 문서와 달라진 항목이 없어요.',
       409,
     );

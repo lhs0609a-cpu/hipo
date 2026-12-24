@@ -149,6 +149,30 @@ async function main() {
     400,
   );
   assert.equal((await call(1, base + '/?q=dlwlrma')).pages[0].catalogCode, 'EDAM-01');
+  const directory = require('../src/services/personDirectory');
+  const facts = require('../src/data/profileFacts.json');
+  const catalog = new Map(entries.map(e => [e.info.catalogCode, e]));
+  for (const [code, fact] of Object.entries(facts)) {
+    const entry = catalog.get(code);
+    assert(entry, code);
+    const p = directory.displayProfile(entry.id, entry.info);
+    assert.equal(p.marketAccess, false);
+    assert.equal(p.catalogCode, code);
+    assert(p.bio.length <= 1200 && p.source.startsWith('https://'));
+    if (p.birthDate) assert.equal(new Date(p.birthDate).toISOString().slice(0,10), p.birthDate);
+    if (fact.channelSource) assert.equal(directory.channelOwner(fact.channelSource), entry.id);
+    const edited = { ...entry.info, bio: '검수한 소개' };
+    assert.equal(directory.displayProfile(entry.id, edited), edited);
+  }
+  const singer = (await call(1, base + '/?q=' + encodeURIComponent('별빛 같은 나의 사랑아'))).pages[0];
+  assert.equal(singer.catalogCode, 'GD-04');
+  assert(singer.debut.includes('2016'));
+  assert.equal(singer.price, null);
+  const record = await call(1, base + '/wiki/' + singer.id + '?version=1');
+  assert(record.blocks.some(b => b.id === 'works' && b.source.includes('yna.co.kr')));
+  const jay = (await call(1, base + '/?q=STY-2023-0000')).pages[0];
+  assert(jay.nominations.includes('2023 Creator of the Year'));
+  assert(!jay.awards.includes('2023 Creator of the Year'));
   const v = await call(1, base + '/wiki/v');
   assert.equal(v.catalogCode, 'BTS-06');
   assert.equal(v.marketOpen, false);

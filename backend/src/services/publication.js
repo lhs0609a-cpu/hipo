@@ -41,15 +41,7 @@ async function seed(slug, opt) {
   return {
     name: page.name,
     pageId: slug,
-    blocks: [
-      {
-        type: 'lead',
-        id: 'lead',
-        title: '소개',
-        text: info.bio || page.name,
-        source: info.source || page.handle,
-      },
-    ],
+    blocks: require('./personDirectory').profileBlocks(page.id, { ...info, bio: info.bio || page.name, source: info.source || page.handle }),
   };
 }
 module.exports = { seed, setPublication };

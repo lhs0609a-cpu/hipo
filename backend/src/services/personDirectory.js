@@ -241,8 +241,10 @@ const aliases = new Map(
     'YT-039': ['MrBeast Gaming', 'Beast Reacts', 'MrBeast 2'],
   }),
 );
+const enrichment = require('./profileFacts');
 const exactNames = new Map();
 for (const e of entries) {
+  enrichment.register(e, normalize);
   const extraNames = aliases.get(e.info.catalogCode) || [];
   e.keys.push(...extraNames.map(normalize));
   for (const name of [
@@ -294,4 +296,4 @@ function search(q) {
   const name = exact || league ? q.trim() : { [Op.like]: '%' + q + '%' };
   return { [Op.or]: [{ name }, { id: ids }] };
 }
-module.exports = { entries, normalize, search, order, channelOwner, channelsFor, channelKey };
+module.exports = { displayProfile: enrichment.display, profileBlocks: enrichment.blocks, entries, normalize, search, order, channelOwner, channelsFor, channelKey };
