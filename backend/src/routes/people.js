@@ -198,6 +198,10 @@ router.get(
     const pages = await Page.findAll({ where: { id: [...new Set(pending.map((r) => r.pageId))] } });
     const byId = new Map(pages.map((p) => [p.id, p]));
     return {
+      clubQueue: await require('../models').MarketMessage.findAll({
+        where: { symbol:{[Op.like]:'club:%'}, kind:['pending','flag-chat','flag-guest','flag-album'] },
+        attributes:['symbol'],group:['symbol'],limit:100,raw:true,
+      }).then(rows => Page.findAll({ where:{id:rows.map(x=>x.symbol.slice(5)),state:'active'}, attributes:['id','name'] })),
       pulse: await launch.report(),
       signals: await require('../services/reviewSignals')(),
       offset,

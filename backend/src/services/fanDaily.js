@@ -18,17 +18,18 @@ const prompts = [
   ['팬이 된 지 얼마나 됐나요?', '오늘부터', '한 달 이내', '1년 이내', '1년 이상'],
 ];
 const day = 86400000;
+function roundFor(pageId, n) {
+  const offset = parseInt(pageId.slice(0, 6), 16);
+  const [question, ...options] = prompts[(n + offset) % prompts.length];
+  return { date: new Date(n * day).toISOString().slice(0,10), question, options, kind: 'daily:' + n };
+}
 async function daily(page, userId, opt = {}, vote, check, time = Date.now()) {
   if (page.state !== 'active' || !policy.read(page).daily) {
     if (vote) check(false, '팬 투표 운영이 중단됐어요.', 403);
     return null;
   }
   const today = Math.floor((time + 9 * 3600000) / day);
-  const offset = parseInt(page.id.slice(0, 6), 16);
-  const round = n => {
-    const [question, ...options] = prompts[(n + offset) % prompts.length];
-    return { date: new Date(n * day).toISOString().slice(0,10), question, options, kind: 'daily:' + n };
-  };
+  const round = n => roundFor(page.id, n);
   const rounds = Array.from({ length: 7 }, (_, i) => round(today - i));
   const current = rounds[0], pageId = page.id;
   if (vote) {
@@ -58,3 +59,4 @@ async function daily(page, userId, opt = {}, vote, check, time = Date.now()) {
   };
 }
 module.exports = daily;
+module.exports.roundFor = roundFor;

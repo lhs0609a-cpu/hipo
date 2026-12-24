@@ -1,4 +1,4 @@
-const kinds = ['post', 'poll', 'event', 'qa', 'live', 'goods'];
+const kinds = ['post', 'poll', 'event', 'qa', 'live', 'goods', 'chat', 'guest', 'album', 'news', 'quiz', 'predict'];
 const defaults = {
   revision: 0, daily: true, lounge: 'off', loungeDays: 0, match: 'all', comments: true,
   tiers: ['브론즈', '실버', '골드', '다이아', 'VIP'].map((name, i) => ({
@@ -6,7 +6,10 @@ const defaults = {
   })),
   features: Object.fromEntries(kinds.map(k => [k, 'public'])),
 };
-const read = page => page.info.studioPolicy || defaults;
+function read(page) {
+  const saved = page.info.studioPolicy;
+  return saved ? { ...defaults, ...saved, features: { ...defaults.features, ...saved.features } } : defaults;
+}
 const isTier = scope => /^tier[0-4]$/.test(scope);
 function validate(page, input, check, trading) {
   const prev = read(page);
@@ -28,7 +31,7 @@ function validate(page, input, check, trading) {
   check(new Set(cleanTiers.map(t => t.name)).size === 5, '등급 이름이 중복돼요.');
   const rules = {};
   for (const k of kinds) {
-    const scope = features?.[k];
+    const scope = features?.[k] ?? (kinds.indexOf(k) >= 6 ? prev.features[k] : undefined);
     check(typeof scope === 'string' && (['off','public','member','following'].includes(scope) || isTier(scope)),
       '공개 범위를 확인하세요.');
     rules[k] = scope;
@@ -42,6 +45,7 @@ function gate(policy, s, trading) {
   const minimum = Math.max(s.minimum || 0, threshold(scope));
   const active = !!scope && scope !== 'off' &&
     (trading || (!minimum && !['live','goods'].includes(s.kind))) &&
+    (s.kind !== 'predict' || policy.daily) &&
     (!minimum || policy.lounge !== 'off');
   return { active, minimum, entrance: minimum ? threshold(policy.lounge) : 0,
     loungeDays: minimum ? policy.loungeDays : 0, match: policy.match,

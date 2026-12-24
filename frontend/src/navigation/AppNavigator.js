@@ -533,6 +533,20 @@ import {takePerson} from './personResume';
 export default function AppNavigator() {
   const { loading, isAuthenticated } = useAuth();
   React.useEffect(()=>{
+    if (!loading && isAuthenticated && typeof window !== 'undefined' && window.location) {
+      const raw = window.sessionStorage.getItem('hipo.clubReturn');
+      if (raw && new URLSearchParams(window.location.search).get('return') === 'club') {
+        window.sessionStorage.removeItem('hipo.clubReturn');
+        try {
+          const {id,tab,until} = JSON.parse(raw);
+          if (/^[a-f0-9-]{36}$/i.test(id) && /^[a-z]{4,10}$/.test(tab) && until > Date.now()) {
+            takePerson();
+            window.location.replace('/person/' + id + '?club=' + tab);
+            return;
+          }
+        } catch {}
+      }
+    }
     if(!loading&&isAuthenticated&&navigationRef.isReady()){const id=takePerson();if(id){navigationRef.navigate('People',{pageId:id,resume:true});return;}}
     if (loading || !isAuthenticated || typeof window==='undefined' || !window.location) return;
     const next = new URLSearchParams(window.location.search).get('return');

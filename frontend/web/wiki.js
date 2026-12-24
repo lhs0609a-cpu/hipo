@@ -541,6 +541,7 @@
         link('모의 발행 수요 확인', '/app?person=' + state.pageId),
       );
     }
+    if (state.pageId) card.append(link('팬 공간 · 퀴즈와 채팅', '/person/' + state.pageId + '?club=quiz'));
     if (f.early) card.append(el('b', '초기 팬 · 인증 전 참여'));
     if (!state.marketOpen)
       card.append(

@@ -20,6 +20,10 @@ import {
 import api from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 
+function openClub(id, section = 'quiz') {
+  const origin = Platform.OS === 'web' ? window.location.origin : process.env.EXPO_PUBLIC_APP_URL || 'https://frontend-ruddy-eight-75.vercel.app';
+  Linking.openURL(origin + '/person/' + id + '?club=' + section);
+}
 const sections = {
   agency: '소속사',
   debut: '데뷔와 초기 활동',
@@ -922,6 +926,7 @@ export default function PeopleScreen({ navigation, route }) {
           <Text style={s.hint}>
             최근 48시간 인물·위키 승인 각 100건 중 승인 전후 24시간 거래 일치 · 수동 확인 필요
           </Text>
+          {reviews.clubQueue?.map(p => <Button key={p.id} label={p.name + ' · 팬 사진 및 신고 검수'} onPress={() => openClub(p.id,'review')} />)}
           {reviews.signals?.map((a) => (
             <Text key={a.reviewId + a.role} style={s.hint}>
               심사 {a.reviewId} · {a.role === 'author' ? '기여자' : '검수자'} 거래 {a.count}건 · 종목{' '}
@@ -1146,6 +1151,7 @@ export default function PeopleScreen({ navigation, route }) {
           </View>
           {mode === '마켓' && (
             <>
+              <Button label="팬 공간 · 퀴즈, 채팅, 사진첩, 내 카드" onPress={() => openClub(page.id)} />
               <BenefitPreview benefits={detail.benefits} />
               <DailyFan daily={detail.daily} vote={vote => requireUser(() => send('/' + page.id + '/daily', vote))} />
             </>

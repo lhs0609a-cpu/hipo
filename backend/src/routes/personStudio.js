@@ -79,6 +79,7 @@ module.exports = ({ router, auth, optionalAuth, post, route, pageFor, check, cle
       },
       route(fn),
     );
+  require('./fanClub')({ router, get, post, route, auth, viewer, pageFor, clean, check });
   get('studio', async ({ user, params }) => {
     const page = await pageFor(params.id, {}),
       pageId = page.id;

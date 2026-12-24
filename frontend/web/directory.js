@@ -183,6 +183,7 @@ async function profile() {
     location.replace('/person/' + canonical.id + location.search);
     return;
   }
+  if (params.has('club')) return window.openFanClub(view, id, params.get('club'), {api, root, people, el, external, link, token});
   if (params.has('embedded')) {
     document.querySelector('header').hidden = true;
     document.querySelector('.mobile').style.setProperty('display', 'none', 'important');
@@ -234,6 +235,7 @@ async function profile() {
     if (p[k]) bio.append(el('hr'), el('h3', fields[k][0]), el('p', p[k]));
   const links = el('div', null, 'links');
   links.append(
+    link('팬 공간 · 퀴즈와 채팅', '/person/' + id + '?club=quiz','btn'),
     link('공동 위키 열기', '/records/' + p.id + '.html'),
     ...(!p.catalogCode ? [external('공식 채널', p.handle)] : []),
     external(p.catalogCode ? '등록 근거' : '출처 확인', p.source),
@@ -386,6 +388,7 @@ async function profile() {
       }
     };
     controls.append(share);
+    controls.prepend(link('팬 공간', '/person/' + id + '?club=quiz','btn'));
     head.append(
       el(
         'p',

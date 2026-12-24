@@ -29,14 +29,17 @@ function PolicyPanel({ data, run }) {
   const [pending, confirm] = useState(false);
   const patch = fields => { edit(old => ({ ...old, ...fields })); confirm(false); };
   const tiers = tierOptions(draft);
-  const visible = Object.fromEntries(Object.entries(types).filter(([k]) => data.trading || !['live','goods'].includes(k)));
+  const visible = Object.fromEntries(Object.entries({
+    ...types, chat:'팬 채팅', guest:'응원 방명록', album:'팬 사진첩', news:'뉴스',
+    quiz:'인물 퀴즈', predict:'예상 맞히기',
+  }).filter(([k]) => data.trading || !['live','goods'].includes(k)));
   const changeTier = (i, fields) => patch({ tiers: draft.tiers.map((t,j) => i === j ? {...t, ...fields} : t) });
   return (
     <View style={s.card}>
       <Text style={s.title}>팬 공간 운영</Text>
       <Text style={s.sub}>콘텐츠 종류를 고른 뒤 공개 범위를 정하세요. 운영 중단 시 기존 게시물도 숨겨집니다.</Text>
       <Choices items={visible} value={kind} set={setKind} />
-      <Text style={s.title}>{types[kind]} 공개 범위</Text>
+      <Text style={s.title}>{visible[kind]} 공개 범위</Text>
       <Choices
         items={{ off: '사용 안 함', public: '전체', member: '로그인 회원', following: '관심 팬', ...(data.trading ? tiers : {}) }}
         value={draft.features[kind]}
@@ -84,7 +87,7 @@ export function BenefitPreview({ benefits }) {
         {policy.match === 'any' ? '또는' : '그리고'} 연속 {policy.loungeDays}일 이상 보유 · 최소 1주 필요
       </Text>}
       {policy.lounge !== 'off' && Object.entries(policy.features).map(([kind,scope]) =>
-        scope.startsWith('tier') ? <Text key={kind} style={s.sub}>{types[kind]} · {labels[+scope.slice(-1)]}</Text> : null)}
+        scope.startsWith('tier') ? <Text key={kind} style={s.sub}>{types[kind] || ({chat:'팬 채팅', guest:'방명록', album:'사진첩', news:'뉴스', quiz:'퀴즈', predict:'예상 맞히기'})[kind]} · {labels[+scope.slice(-1)]}</Text> : null)}
       {perks.some(Boolean) ? perks.map((text,i) => text ? <Text key={i} style={s.body}>{labels[i]} · {text}</Text> : null) :
         <Text style={s.sub}>인물이 등록한 추가 혜택이 없습니다.</Text>}
       <Text style={s.sub}>게시물마다 추가 보유 조건이 있을 수 있습니다. 혜택 안내가 별도 신청이나 배송을 대신하지는 않습니다.</Text>

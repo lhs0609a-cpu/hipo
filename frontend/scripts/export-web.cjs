@@ -36,6 +36,8 @@ for (const file of [
   ...(process.env.VERCEL ? [] : ['index.html']),
   'discovery.css',
   'directory.js',
+  'fan-club.js',
+  'fan-club.css',
   'priceGrid.js',
   'intervals.js',
   'candles.js',
