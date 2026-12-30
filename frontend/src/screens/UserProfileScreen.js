@@ -85,11 +85,11 @@ export default function UserProfileScreen({ route, navigation }) {
   const handleFollow = async () => {
     try {
       setFollowLoading(true);
-      await api.post(`/users/${userId}/follow`);
-      setIsFollowing(!isFollowing);
+      const { data } = await api.post(`/users/${userId}/follow`);
+      setIsFollowing(data.isFollowing);
       setUser(prev => ({
         ...prev,
-        followersCount: isFollowing ? prev.followersCount - 1 : prev.followersCount + 1
+        followersCount: Math.max(0, prev.followersCount + Number(data.isFollowing) - Number(isFollowing))
       }));
     } catch (err) {
       Alert.alert('오류', '팔로우 처리에 실패했습니다');

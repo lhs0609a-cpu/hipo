@@ -174,6 +174,7 @@ exports.sendMessage = async (req, res) => {
         communityId,
         userId,
         content: content.trim(),
+        isVipRoom: false,
         shareholding,
         isPinned: userId === community.creatorId, // 커뮤니티 소유자는 자동 고정
       },
@@ -231,7 +232,7 @@ exports.getMessages = async (req, res) => {
     }
 
     const messages = await CommunityMessage.findAll({
-      where: { communityId },
+      where: { communityId, isVipRoom: false },
       include: [
         {
           model: User,
@@ -248,7 +249,7 @@ exports.getMessages = async (req, res) => {
       offset: parseInt(offset),
     });
 
-    const total = await CommunityMessage.count({ where: { communityId } });
+    const total = await CommunityMessage.count({ where: { communityId, isVipRoom: false } });
 
     res.json({
       messages,
@@ -281,7 +282,7 @@ exports.togglePinMessage = async (req, res) => {
       ],
     });
 
-    if (!message) {
+    if (!message || message.isVipRoom !== false) {
       return res.status(404).json({ error: '메시지를 찾을 수 없습니다.' });
     }
 
@@ -394,6 +395,7 @@ exports.membership = (join) => async (req, res) => {
   const { communityId } = req.params;
   const userId = req.user.id;
   try {
+    await require('../services/shareholderCommunityService').restoreExpired(communityId, userId);
     const result = await sequelize.transaction(async (transaction) => {
       const row = await ShareholderCommunity.findByPk(communityId, {
         transaction,

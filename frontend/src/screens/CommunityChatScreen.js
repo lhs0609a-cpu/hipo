@@ -12,9 +12,7 @@ import {
 } from 'react-native';
 import { useCommunityChat } from '../hooks/useCommunityChat';
 import { COLORS } from '../constants/colors';
-import { API_URL } from '../config';
-import axios from 'axios';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import api from '../api/client';
 
 export default function CommunityChatScreen({ route, navigation }) {
   const { communityId, communityName } = route.params;
@@ -24,74 +22,63 @@ export default function CommunityChatScreen({ route, navigation }) {
   const flatListRef = useRef(null);
 
   const {
-    messages,
+    revision,
     userCount,
     typingUsers,
-    sendMessage,
     startTyping,
     stopTyping,
   } = useCommunityChat(communityId);
 
   const [allMessages, setAllMessages] = useState([]);
 
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const sequence = useRef(0);
+
+  useEffect(() => {
+    navigation.setOptions({ title: communityName || '커뮤니티 채팅' });
+    setAllMessages([]);
+    setInputText('');
+    setReplyTo(null);
+    return () => { sequence.current++; };
+  }, [communityId, communityName, navigation]);
+
   useEffect(() => {
     loadMessages();
-    navigation.setOptions({
-      title: communityName || '커뮤니티 채팅',
-    });
-  }, []);
-
-  useEffect(() => {
-    // Socket으로 받은 메시지를 기존 메시지에 추가
-    if (messages.length > 0) {
-      setAllMessages((prev) => [...prev, ...messages]);
-      // 새 메시지가 오면 스크롤 아래로
-      setTimeout(() => {
-        flatListRef.current?.scrollToEnd();
-      }, 100);
-    }
-  }, [messages]);
+  }, [communityId, revision]);
 
   const loadMessages = async () => {
+    const seq = ++sequence.current;
     try {
-      const token = await AsyncStorage.getItem('token');
-      const response = await axios.get(
-        `${API_URL}/chat/${communityId}/messages`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          params: { limit: 50 },
-        }
-      );
-      setAllMessages(response.data.messages || []);
-    } catch (error) {
-      console.error('메시지 로드 오류:', error);
+      const { data } = await api.get('/chat/' + communityId + '/messages', { params: { limit: 50 } });
+      if (seq !== sequence.current) return;
+      setAllMessages(data.messages || []);
+      setError('');
+    } catch (e) {
+      if (seq !== sequence.current) return;
+      if ([401, 403, 404].includes(e.response?.status)) setAllMessages([]);
+      setError(e.response?.data?.error || '대화를 불러오지 못했어요.');
     } finally {
-      setLoading(false);
+      if (seq === sequence.current) setLoading(false);
     }
   };
 
   const handleSend = async () => {
-    if (!inputText.trim()) return;
-
+    if (!inputText.trim() || sending) return;
+    setSending(true);
     try {
-      const token = await AsyncStorage.getItem('token');
-      await axios.post(
-        `${API_URL}/chat/${communityId}/messages`,
-        {
-          content: inputText,
-          messageType: 'TEXT',
-          replyToId: replyTo?.id,
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-
+      await api.post('/chat/' + communityId + '/messages', {
+        content: inputText.trim(), messageType: 'TEXT', replyToId: replyTo?.id,
+      });
       setInputText('');
       setReplyTo(null);
       stopTyping();
-    } catch (error) {
-      console.error('메시지 전송 오류:', error);
+      await loadMessages();
+      flatListRef.current?.scrollToEnd();
+    } catch (e) {
+      setError(e.response?.data?.error || '전송 결과를 확인하지 못했어요. 대화를 새로고침해 주세요.');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -106,16 +93,10 @@ export default function CommunityChatScreen({ route, navigation }) {
 
   const handleLike = async (messageId) => {
     try {
-      const token = await AsyncStorage.getItem('token');
-      await axios.post(
-        `${API_URL}/chat/messages/${messageId}/like`,
-        {},
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-    } catch (error) {
-      console.error('좋아요 오류:', error);
+      const { data } = await api.post('/chat/messages/' + messageId + '/like');
+      setAllMessages(rows => rows.map(row => row.id === messageId ? { ...row, likeCount: data.likeCount } : row));
+    } catch (e) {
+      setError(e.response?.data?.error || '좋아요를 처리하지 못했어요.');
     }
   };
 
@@ -197,6 +178,11 @@ export default function CommunityChatScreen({ route, navigation }) {
         )}
       </View>
 
+      {!!error && (
+        <TouchableOpacity onPress={loadMessages} accessibilityRole="button" style={{ padding: 12 }}>
+          <Text>{error} · 새로고침</Text>
+        </TouchableOpacity>
+      )}
       {/* 메시지 목록 */}
       <FlatList
         ref={flatListRef}
@@ -239,11 +225,12 @@ export default function CommunityChatScreen({ route, navigation }) {
           placeholder="메시지를 입력하세요..."
           multiline
           maxLength={500}
+          editable={!sending}
         />
         <TouchableOpacity
           style={[styles.sendButton, !inputText.trim() && styles.sendButtonDisabled]}
           onPress={handleSend}
-          disabled={!inputText.trim()}
+          disabled={sending || !inputText.trim()}
         >
           <Text style={styles.sendButtonText}>전송</Text>
         </TouchableOpacity>

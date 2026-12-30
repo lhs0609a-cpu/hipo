@@ -40,7 +40,7 @@ export const initializeLanguage = async () => {
       i18n.locale = savedLanguage;
     } else {
       // Use device language if supported
-      const deviceLanguage = Localization.locale.split('-')[0];
+      const deviceLanguage = Localization.getLocales?.()?.[0]?.languageCode || 'ko';
       i18n.locale = LANGUAGES[deviceLanguage] ? deviceLanguage : 'ko';
     }
   } catch (error) {

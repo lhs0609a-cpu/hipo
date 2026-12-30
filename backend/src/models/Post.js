@@ -40,7 +40,7 @@ module.exports = (sequelize) => {
       comment: '프리미엄 콘텐츠 여부 (우량 주주 이상만 조회 가능)'
     },
     visibilityType: {
-      type: DataTypes.ENUM('PUBLIC', 'SHAREHOLDERS_ONLY', 'MINIMUM_SHARES'),
+      type: DataTypes.ENUM('PUBLIC', 'SHAREHOLDERS_ONLY', 'MINIMUM_SHARES', 'FOLLOWERS_ONLY'),
       defaultValue: 'PUBLIC',
       field: 'visibility_type',
       comment: '공개 범위 유형: PUBLIC(전체 공개), SHAREHOLDERS_ONLY(주주만), MINIMUM_SHARES(최소 보유 주식 수)'

@@ -1,5 +1,7 @@
 const funding = require('../services/fundedWallet');
-const { User, Wallet, Withdrawal, CoinTransaction } = require('../models');
+const { User, Wallet, Withdrawal, CoinTransaction, PersonBid } = require('../models');
+const { Op } = require('sequelize');
+const readMarketSnapshot = require('../services/readMarketSnapshot');
 const tradingTransaction = require('../services/tradingTransaction');
 const { account, changeBalance, positiveAmount } = require('../services/poAccountService');
 
@@ -8,18 +10,25 @@ const invalid = (message) => Object.assign(new Error(message), { status: 400 });
 
 exports.getWalletBalance = async (req, res) => {
   try {
-    const { user, availableBalance, reservedBalance } = await account(req.user.id);
-    const wallet = await Wallet.findOne({ where: { userId: user.id } });
+    // A cancellation can commit between reads. Keep all components on one snapshot.
+    const { user, availableBalance, reservedBalance, wallet, bids, todayDividend, funded } =
+      await readMarketSnapshot(async transaction => {
+        const userId = req.user.id;
+        const balances = await account(userId, transaction);
+        const wallet = await Wallet.findOne({ where: { userId }, transaction });
+        const bids = await PersonBid.findAll({
+          where: { userId, state: 'open' }, attributes: ['remaining', 'price'], transaction,
+        });
+        const dayStart = new Date(Math.floor((Date.now() + 32400000) / 86400000) * 86400000 - 32400000);
+        const todayDividend = await CoinTransaction.sum('amount', { transaction,
+          where: { userId, transactionType: 'EARN', source: 'STOCK_DIVIDEND', createdAt: { [Op.gte]: dayStart } },
+        }) || 0;
+        const funded = await funding.summary(userId, transaction);
+        return { ...balances, wallet, bids, todayDividend, funded };
+      });
     const balance = Number(user.poBalance);
-    const bids = await require('../models').PersonBid.findAll({
-      where: { userId: user.id, state: 'open' },
-      attributes: ['remaining', 'price'],
-    });
     // Primary and secondary person bids debit PO immediately. Never deduct them again.
     const personReserved = bids.reduce((total, bid) => total + bid.remaining * bid.price, 0);
-    const dayStart=new Date(Math.floor((Date.now()+32400000)/86400000)*86400000-32400000);
-    const todayDividend=await CoinTransaction.sum('amount',{where:{userId:user.id,transactionType:'EARN',source:'STOCK_DIVIDEND',createdAt:{[require('sequelize').Op.gte]:dayStart}}})||0;
-    const funded = await funding.summary(user.id);
     res.json({
       todayDividend,balance,
       poBalance: balance,

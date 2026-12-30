@@ -32,6 +32,8 @@ module.exports = (sequelize) => {
       allowNull: false,
       comment: '메시지 내용'
     },
+    // Null means the original room was never recorded. Never infer it from the author's tier.
+    isVipRoom: { type: DataTypes.BOOLEAN, field: 'is_vip_room', allowNull: true },
     shareholding: {
       type: DataTypes.INTEGER,
       defaultValue: 0,

@@ -101,6 +101,7 @@ module.exports = (sequelize) => {
     updatedAt: false,
     indexes: [
       { fields: ['user_id', 'created_at'] },
+      { name: 'coin_history_user_type_time', fields: ['user_id', 'coin_type', 'created_at', 'id'] },
       { fields: ['coin_type'] },
       { fields: ['transaction_type'] },
       { fields: ['source'] },

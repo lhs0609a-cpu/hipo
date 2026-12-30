@@ -69,10 +69,10 @@ router.post('/:communityId/update-shareholdings', authenticateToken, controller.
 router.post('/:communityId/messages', authenticateToken, controller.sendMessage);
 
 // 메시지 조회
-router.get('/:communityId/messages', optionalAuth, controller.getMessages);
+router.get('/:communityId/messages', authenticateToken, controller.getMessages);
 
 // 고정 메시지 조회
-router.get('/:communityId/messages/pinned', optionalAuth, controller.getPinnedMessages);
+router.get('/:communityId/messages/pinned', authenticateToken, controller.getPinnedMessages);
 
 // 메시지 고정
 router.post('/messages/:messageId/pin', authenticateToken, controller.pinMessage);
@@ -83,6 +83,6 @@ router.post('/messages/:messageId/pin', authenticateToken, controller.pinMessage
 router.post('/:communityId/notices', authenticateToken, controller.createNotice);
 
 // 공지사항 조회
-router.get('/:communityId/notices', optionalAuth, controller.getNotices);
+router.get('/:communityId/notices', authenticateToken, controller.getNotices);
 
 module.exports = router;

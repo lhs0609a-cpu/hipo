@@ -1,19 +1,21 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {Clay} from '../components/Clay';
-import { bookmarkAPI } from '../services/api';
-import React, { useEffect, useState } from 'react';
+import usePostReactions from '../api/usePostReactions';
+import PostPhoto from '../components/PostPhoto';
+import React, { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
   FlatList,
   Image,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { Ionicons } from '../components/Clay';
-import { getPosts, likePost, getMyInvestmentNews } from '../api/posts';
+import { getPosts, getMyInvestmentNews } from '../api/posts';
 
 const tabs = [
   { id: 'investment', label: '응원 중' },
@@ -27,41 +29,38 @@ export default function CommunityScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = async () => {
+  const generation = useRef(0);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    const current = ++generation.current;
+    setFailed(false);
     try {
       const data =
         feedType === 'investment'
           ? await getMyInvestmentNews()
           : await getPosts(1, 20, feedType === 'following' ? 'following' : null);
+      if (current !== generation.current) return;
       setPosts(data.news || data.posts || []);
     } catch (_) {
-      setPosts([]);
+      if (current === generation.current) setFailed(true);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (current === generation.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  };
-  useEffect(() => {
-    setLoading(true);
-    load();
   }, [feedType]);
+  useFocusEffect(useCallback(() => {
+    setLoading(true);
+    setPosts([]);
+    load();
+    return () => { generation.current++; };
+  }, [load]));
 
-  const toggleLike = async (item) => {
-    try {
-      await likePost(item.id);
-      setPosts((current) =>
-        current.map((post) =>
-          post.id === item.id
-            ? {
-                ...post,
-                isLiked: !post.isLiked,
-                likesCount: Number(post.likesCount || 0) + (post.isLiked ? -1 : 1),
-              }
-            : post,
-        ),
-      );
-    } catch (_) {}
-  };
+  const reactions = usePostReactions((id, patch) => {
+    setPosts(rows => rows.map(row => row.id === id ? { ...row, ...patch } : row));
+  }, feedType);
+
   const formatDate = (value) => {
     if (!value) return '';
     const diff = Math.floor((Date.now() - new Date(value).getTime()) / 1000);
@@ -72,6 +71,10 @@ export default function CommunityScreen({ navigation }) {
   };
 
   const renderPost = ({ item }) => {
+    const audience = {
+      PUBLIC: '모두에게', FOLLOWERS_ONLY: '팔로워 전용', SHAREHOLDERS_ONLY: '주주 전용',
+      MINIMUM_SHARES: (item.minimumShares || item.minShareCount || 1) + '주 이상 보유자 전용',
+    }[item.visibilityType] || '공개 범위 제한';
     const author = item.author || item.user || {};
     return (
       <Pressable style={styles.card} onPress={() => navigation.navigate('PostDetail', { postId: item.id })}>
@@ -94,7 +97,7 @@ export default function CommunityScreen({ navigation }) {
               </View>
               <Text style={styles.meta}>
                 {formatDate(item.createdAt)} ·{' '}
-                {item.visibilityType === 'SHAREHOLDERS_ONLY' ? '주주에게만' : '모두에게'}
+                {audience}
               </Text>
             </View>
           </Pressable>
@@ -105,21 +108,21 @@ export default function CommunityScreen({ navigation }) {
             <View style={styles.lockIcon}>
               <Ionicons name="lock-closed" size={18} color="#7656D6" />
             </View>
-            <Text style={styles.lockTitle}>주주에게 먼저 전한 소식이에요</Text>
+            <Text style={styles.lockTitle}>{audience} 게시물이에요</Text>
             <Text style={styles.lockText}>
-              {item.content || '이 크리에이터를 보유하면 내용을 볼 수 있어요.'}
+              {item.visibilityType === 'FOLLOWERS_ONLY' ? '작성자를 팔로우하면 볼 수 있어요.' : '보유 조건을 충족하면 볼 수 있어요.'}
             </Text>
           </View>
         ) : (
           <>
             {!!item.content && <Text style={styles.content}>{item.content}</Text>}
             {!!item.imageUrl && (
-              <Image source={{ uri: item.imageUrl }} style={styles.postImage} resizeMode="cover" />
+              <PostPhoto url={item.imageUrl} style={styles.postImage} />
             )}
           </>
         )}
         <View style={styles.actions}>
-          <Pressable style={styles.action} onPress={() => toggleLike(item)}>
+          <Pressable style={styles.action} {...reactions.button(item, 'like')}>
             <Ionicons
               name={item.isLiked ? 'heart' : 'heart-outline'}
               size={21}
@@ -137,18 +140,7 @@ export default function CommunityScreen({ navigation }) {
             <Text style={styles.actionText}>{item.commentsCount || 0}</Text>
           </Pressable>
           <View style={{ flex: 1 }} />
-          <Pressable
-            onPress={async () => {
-              try {
-                const { data } = await bookmarkAPI.toggle(item.id);
-                setPosts((prev) =>
-                  prev.map((p) => (p.id === item.id ? { ...p, isBookmarked: data.isBookmarked } : p)),
-                );
-              } catch {
-                navigation.navigate('PostDetail', { postId: item.id });
-              }
-            }}
-          >
+          <Pressable style={styles.action} {...reactions.button(item, 'bookmark')}>
             <Ionicons name={item.isBookmarked ? 'bookmark' : 'bookmark-outline'} size={20} color="#6B7684" />
           </Pressable>
         </View>
@@ -157,7 +149,7 @@ export default function CommunityScreen({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView edges={['top']} style={styles.safe}>
       <View style={styles.shell}>
         <View style={styles.header}>
           <View>
@@ -169,6 +161,10 @@ export default function CommunityScreen({ navigation }) {
             <Text style={styles.writeText}>글쓰기</Text>
           </Pressable>
         </View>
+        {!!reactions.error && <Text accessibilityRole="alert" style={{ padding: 12, color: '#AA2235' }}>{reactions.error}</Text>}
+        {failed && <Pressable accessibilityRole="button" onPress={load}>
+          <Text style={{ padding: 16, color: '#2356BC' }}>피드를 불러오지 못했어요. 다시 시도</Text>
+        </Pressable>}
         <View style={styles.tabs}>
           {tabs.map((tab) => (
             <Pressable
@@ -212,7 +208,7 @@ export default function CommunityScreen({ navigation }) {
                 </View>
               </View>
             }
-            ListEmptyComponent={
+            ListEmptyComponent={failed ? null :
               <View style={styles.empty}>
                 <Ionicons name="chatbubbles-outline" size={38} color="#B7C0CC" />
                 <Text style={styles.emptyTitle}>아직 도착한 이야기가 없어요</Text>

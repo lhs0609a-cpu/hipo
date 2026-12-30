@@ -1,5 +1,6 @@
 import api from './client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { clearSession, saveSession } from './session';
 
 /**
  * 회원가입
@@ -25,8 +26,7 @@ export const login = async (email, password) => {
   const { token, user } = response.data;
 
   // 토큰과 사용자 정보 저장
-  await AsyncStorage.setItem('token', token);
-  await AsyncStorage.setItem('user', JSON.stringify(user));
+  if (token && user?.id) await saveSession(token, user);
 
   return response.data;
 };
@@ -35,8 +35,7 @@ export const login = async (email, password) => {
  * 로그아웃
  */
 export const logout = async () => {
-  await AsyncStorage.removeItem('token');
-  await AsyncStorage.removeItem('user');
+  await clearSession();
 };
 
 /**

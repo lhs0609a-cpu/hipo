@@ -1,5 +1,6 @@
 const { User, Post, Hashtag, Stock } = require('../models');
 const { Op } = require('sequelize');
+const postAccess = require('../services/postAccess');
 
 /**
  * 통합 검색
@@ -35,8 +36,10 @@ exports.search = async (req, res) => {
 
     // 포스트 검색 (내용 기반)
     if (type === 'all' || type === 'posts') {
-      results.posts = await Post.findAll({
+      res.set('Cache-Control', 'private, no-store');
+      const matches = await Post.findAll({
         where: {
+          ...(!req.user && { visibilityType: 'PUBLIC' }),
           content: { [Op.like]: `%${query}%` }
         },
         include: [{
@@ -47,6 +50,8 @@ exports.search = async (req, res) => {
         order: [['created_at', 'DESC']],
         limit: 10
       });
+      const allowed = await Promise.all(matches.map(post => postAccess(post, req.user?.id)));
+      results.posts = matches.filter((_, index) => allowed[index]);
     }
 
     // 해시태그 검색

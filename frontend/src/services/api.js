@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { handleAuthError, clearSession } from '../api/session';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { API_URL } from '../config';
@@ -14,6 +15,7 @@ const api = axios.create({
 // Request interceptor - add auth token
 api.interceptors.request.use(
   async (config) => {
+    if (['/auth/login', '/auth/register'].includes(config.url)) return config;
     const token = await AsyncStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -26,24 +28,15 @@ api.interceptors.request.use(
 // Response interceptor - handle errors
 api.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    if (error.response?.status === 401) {
-      await AsyncStorage.removeItem('token');
-      await AsyncStorage.removeItem('user');
-    }
-    return Promise.reject(error);
-  },
+  handleAuthError,
 );
 
 // Auth APIs
 export const authAPI = {
   login: (email, password) => api.post('/auth/login', { email, password }),
   register: (data) => api.post('/auth/register', data),
-  getProfile: () => api.get('/auth/me'),
-  logout: async () => {
-    await AsyncStorage.removeItem('token');
-    await AsyncStorage.removeItem('user');
-  },
+  getProfile: ({ timeout = 15000 } = {}) => api.get('/auth/me', { timeout }),
+  logout: clearSession,
 };
 
 // Stock APIs
@@ -78,8 +71,8 @@ export const userAPI = {
   unfollow: (userId) => api.post(`/users/${userId}/follow`), // toggle (same endpoint)
   getFollowers: (userId) => api.get(`/users/${userId}/followers`),
   getFollowing: (userId) => api.get(`/users/${userId}/following`),
-  getNotificationSettings: () => api.get('/users/notification-settings'),
-  updateNotificationSettings: (settings) => api.put('/users/notification-settings', { settings }),
+  getNotificationSettings: accountId => api.get('/users/notification-settings', { params: { accountId } }),
+  updateNotificationSettings: (settings, accountId) => api.put('/users/notification-settings', { settings, accountId }),
 };
 
 // Post APIs
@@ -89,8 +82,8 @@ export const postAPI = {
   create: (data) => api.post('/posts', data),
   update: (id, data) => api.put(`/posts/${id}`, data),
   delete: (id) => api.delete(`/posts/${id}`),
-  like: (id) => api.post(`/posts/${id}/like`),
-  unlike: (id) => api.post(`/posts/${id}/like`), // toggle (same endpoint)
+  like: (id) => api.post(`/posts/${id}/like`, { active: true }),
+  unlike: (id) => api.post(`/posts/${id}/like`, { active: false }),
   toggleLike: (id) => api.post(`/posts/${id}/like`),
   comment: (id, content) => api.post(`/posts/${id}/comments`, { content }),
   getComments: (id) => api.get(`/posts/${id}/comments`),
@@ -124,16 +117,16 @@ export const communityAPI = {
 
 // Notification APIs
 export const notificationAPI = {
-  getAll: () => api.get('/notifications'),
-  markAsRead: (id) => api.put(`/notifications/${id}/read`),
-  markAllAsRead: () => api.put('/notifications/read-all'),
-  getUnreadCount: () => api.get('/notifications/unread-count'),
+  getAll: (params = {}) => api.get('/notifications', { params }),
+  markAsRead: (id, accountId) => api.put(`/notifications/${id}/read`, { accountId }),
+  markAllAsRead: accountId => api.put('/notifications/read-all', { accountId }),
+  getUnreadCount: accountId => api.get('/notifications/unread-count', { params: { accountId } }),
 };
 
 // Wallet APIs
 export const walletAPI = {
   getBalance: () => api.get('/wallet/balance'),
-  getTransactions: () => api.get('/wallet/transactions'),
+  getTransactions: (params = {}) => api.get('/wallet/transactions', { params }),
   transfer: (recipient, amount) => api.post('/wallet/transfer', { recipient, amount }),
   deposit: (amount, requestId) => api.post('/wallet/deposit', { amount, requestId }),
   withdraw: (amount, bankInfo = {}) => api.post('/wallet/withdraw', { amount, ...bankInfo }),
@@ -205,7 +198,7 @@ export const searchAPI = {
 // Bookmark APIs
 export const bookmarkAPI = {
   getAll: () => api.get('/bookmarks'),
-  toggle: (postId) => api.post(`/bookmarks/${postId}`),
+  toggle: (postId, active, accountId) => api.post(`/bookmarks/${postId}`, { active, accountId }),
 };
 
 // Event APIs

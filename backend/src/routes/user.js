@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const userController = require('../controllers/userController');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, optionalAuth } = require('../middleware/auth');
 
 /**
  * GET /api/users/search
@@ -28,7 +28,7 @@ router.put('/me', authenticateToken, (req, res) => {
  * GET /api/users/:userId
  * 사용자 프로필 조회
  */
-router.get('/:userId', userController.getUserProfile);
+router.get('/:userId', optionalAuth, userController.getUserProfile);
 
 /**
  * POST /api/users/:userId/follow
@@ -58,7 +58,7 @@ router.put('/:userId', authenticateToken, userController.updateProfile);
  * GET /api/users/:userId/posts
  * 특정 사용자의 포스트 목록 조회
  */
-router.get('/:userId/posts', userController.getUserPosts);
+router.get('/:userId/posts', optionalAuth, userController.getUserPosts);
 
 /**
  * POST /api/users/push-token

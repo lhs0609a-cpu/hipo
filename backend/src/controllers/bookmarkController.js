@@ -1,37 +1,17 @@
 const { Bookmark, Post, User } = require('../models');
+const postAccess = require('../services/postAccess');
 
 /**
  * 북마크 토글 (추가/삭제)
  */
 exports.toggleBookmark = async (req, res) => {
   try {
-    const { postId } = req.params;
-    const userId = req.user.id;
-
-    const post = await Post.findByPk(postId);
-    if (!post) {
-      return res.status(404).json({ error: '포스트를 찾을 수 없습니다' });
-    }
-
-    const existing = await Bookmark.findOne({
-      where: { userId, postId }
+    const result = await require('../services/postReaction')(req, 'bookmark');
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    return res.json({
+      message: result.active ? '북마크에 추가했습니다' : '북마크를 취소했습니다',
+      isBookmarked: result.active,
     });
-
-    if (existing) {
-      // 북마크 삭제
-      await existing.destroy();
-      return res.json({
-        message: '북마크를 취소했습니다',
-        isBookmarked: false
-      });
-    } else {
-      // 북마크 추가
-      await Bookmark.create({ userId, postId });
-      return res.json({
-        message: '북마크에 추가했습니다',
-        isBookmarked: true
-      });
-    }
   } catch (error) {
     console.error('북마크 토글 오류:', error);
     res.status(500).json({ error: '북마크 처리 중 오류가 발생했습니다' });
@@ -63,7 +43,8 @@ exports.getBookmarkedPosts = async (req, res) => {
       offset: parseInt(offset)
     });
 
-    const posts = bookmarks.map(b => b.post);
+    res.set('Cache-Control', 'private, no-store');
+    const posts = await Promise.all(bookmarks.filter(b => b.post).map(b => postAccess.present(b.post, userId)));
 
     res.json({ posts });
   } catch (error) {

@@ -1,10 +1,10 @@
-const { Post, User, Stock, Holding, Comment, Like, Bookmark, Hashtag, Follow, sequelize } = require('../models');
+const { Post, User, Stock, Holding, Comment, Like, Bookmark, Follow, sequelize } = require('../models');
 const postAccess = require('../services/postAccess');
+const savePost = require('../services/postPhoto');
 const { Op } = require('sequelize');
 const { createNotification } = require('./notificationController');
-const { extractHashtags, addHashtagsToPost, removeHashtagsFromPost } = require('../utils/hashtagHelper');
 const { extractMentions, createMentionNotifications } = require('../utils/mentionHelper');
-const { checkCommentLimit, incrementCommentCount, getShareholding } = require('../utils/shareholderHelper');
+const postComments = require('../services/postComments');
 const { awardCoins } = require('../utils/coinRewards');
 const { detectBot } = require('../utils/botDetector');
 const { broadcastNewPost } = require('../config/socket');
@@ -89,6 +89,7 @@ exports.getPostById = async (req, res) => {
       isBookmarked = !!bookmarked;
     }
 
+    res.set('Cache-Control', 'private, no-store');
     res.json({
       ...post.toJSON(),
       isLiked,
@@ -178,13 +179,10 @@ exports.getPosts = async (req, res) => {
         post.dataValues.isLiked = Boolean(await Like.findOne({ where: { postId: post.id, userId: req.user.id } }));
         post.dataValues.isBookmarked = Boolean(await Bookmark.findOne({ where: { postId: post.id, userId: req.user.id } }));
       }
-      const hasAccess = await postAccess(post, req.user?.id);
-      post.dataValues.hasAccess = hasAccess;
-      post.dataValues.contentLocked = !hasAccess;
-      if (!hasAccess) { post.content = ''; post.imageUrl = null; post.dataValues.comments = []; }
     }
 
-    res.json({ posts });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ posts: await Promise.all(posts.map(post => postAccess.present(post, req.user?.id))) });
   } catch (error) {
     console.error('포스트 목록 조회 오류:', error);
     res.status(500).json({ error: '포스트 목록 조회 중 오류가 발생했습니다' });
@@ -196,18 +194,21 @@ exports.getPosts = async (req, res) => {
  */
 exports.createPost = async (req, res) => {
   try {
+    if (req.body.accountId !== undefined && req.body.accountId !== req.user.id)
+      return res.status(409).json({ error: '계정이 바뀌었어요. 다시 작성해 주세요.' });
     const { content, imageUrl, visibilityType, minimumShares = 0, contentTier, minShareCount } = req.body;
     const userId = req.user.id;
 
-    if (!content && !imageUrl) {
+    if ((content != null && typeof content !== 'string') || (imageUrl != null && typeof imageUrl !== 'string') ||
+        (!content?.trim() && !imageUrl?.trim())) {
       return res.status(400).json({ error: '내용 또는 이미지가 필요합니다' });
     }
 
     // contentTier를 visibilityType으로 변환 (프론트엔드 호환성)
-    let finalVisibilityType = visibilityType || 'PUBLIC';
+    let finalVisibilityType = visibilityType === undefined ? 'PUBLIC' : visibilityType;
     let finalMinimumShares = minimumShares || 0;
 
-    if (contentTier) {
+    if (contentTier !== undefined) {
       const tierMapping = {
         'PUBLIC': { type: 'PUBLIC', shares: 0 },
         'FOLLOWERS': { type: 'FOLLOWERS_ONLY', shares: 0 },
@@ -219,11 +220,15 @@ exports.createPost = async (req, res) => {
         'CUSTOM': { type: 'MINIMUM_SHARES', shares: minShareCount || 0 }
       };
 
-      const mapping = tierMapping[contentTier];
-      if (mapping) {
-        finalVisibilityType = mapping.type;
-        finalMinimumShares = mapping.shares;
+      if (typeof contentTier !== 'string' || !Object.hasOwn(tierMapping, contentTier)) {
+        return res.status(400).json({ error: '공개 등급을 확인해주세요.' });
       }
+      const mapping = tierMapping[contentTier];
+      if (visibilityType !== undefined && visibilityType !== mapping.type) {
+        return res.status(400).json({ error: '공개 범위와 등급이 일치하지 않습니다.' });
+      }
+      finalVisibilityType = mapping.type;
+      finalMinimumShares = mapping.shares;
     }
 
     // 유효한 공개 범위 확인
@@ -233,26 +238,22 @@ exports.createPost = async (req, res) => {
     }
 
     // MINIMUM_SHARES인 경우 minimumShares 값 필수
-    if (finalVisibilityType === 'MINIMUM_SHARES' && (!finalMinimumShares || finalMinimumShares <= 0)) {
+    if (finalVisibilityType === 'MINIMUM_SHARES' && (!/^[1-9]\d*$/.test(String(finalMinimumShares)) ||
+      !['number', 'string'].includes(typeof finalMinimumShares) || Number(finalMinimumShares) > 2147483647)) {
       return res.status(400).json({ error: '최소 보유 주식 수를 입력해주세요.' });
     }
 
-    const post = await Post.create({
+    const post = await savePost({
       userId,
       content,
       imageUrl,
       visibilityType: finalVisibilityType,
       minimumShares: finalMinimumShares,
       isPremium: finalVisibilityType !== 'PUBLIC' // PUBLIC이 아니면 프리미엄
-    });
+    }, req.user);
+    if (!post) return res.status(400).json({ error: '사진을 다시 선택해 주세요.' });
 
-    // 해시태그 추출 및 저장
     if (content) {
-      const hashtags = extractHashtags(content);
-      if (hashtags.length > 0) {
-        await addHashtagsToPost(post, hashtags, { Hashtag });
-      }
-
       // 멘션 추출 및 알림 생성
       const mentions = extractMentions(content);
       if (mentions.length > 0) {
@@ -303,55 +304,15 @@ exports.createPost = async (req, res) => {
  */
 exports.likePost = async (req, res) => {
   try {
-    const { postId } = req.params;
-    const userId = req.user.id;
-
-    const post = await Post.findByPk(postId);
-    if (!post) {
-      return res.status(404).json({ error: '포스트를 찾을 수 없습니다' });
-    }
-
-    // 이미 좋아요했는지 확인
-    const existing = await Like.findOne({
-      where: { postId, userId }
+    const result = await require('../services/postReaction')(req, 'like');
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    const reward = result.added && await awardActivity(req.user.id, 'LIKE', {
+      relatedId: req.params.postId, relatedType: 'POST', description: '좋아요 보상',
+    }, 'LIKE');
+    return res.json({
+      message: result.active ? '좋아요를 추가했습니다' : '좋아요를 취소했습니다',
+      isLiked: result.active, likesCount: result.likesCount, reward: reward?.po || null,
     });
-
-    if (existing) {
-      // 좋아요 취소
-      await existing.destroy();
-      await post.update({
-        likesCount: post.likesCount - 1
-      });
-
-      return res.json({
-        message: '좋아요를 취소했습니다',
-        isLiked: false,
-        likesCount: post.likesCount - 1
-      });
-    } else {
-      // 좋아요 추가
-      await Like.create({ postId, userId });
-      await post.update({
-        likesCount: post.likesCount + 1
-      });
-
-      // 알림 생성 (포스트 작성자에게)
-      await createNotification(post.userId, userId, 'like', { postId });
-
-      // 활동 보상 지급 (좋아요 폭발 패턴이면 미지급)
-      const reward = await awardActivity(userId, 'LIKE', {
-        relatedId: postId,
-        relatedType: 'POST',
-        description: '좋아요 보상'
-      }, 'LIKE');
-
-      return res.json({
-        message: '좋아요를 추가했습니다',
-        isLiked: true,
-        likesCount: post.likesCount + 1,
-        reward: reward?.po || null
-      });
-    }
   } catch (error) {
     console.error('포스트 좋아요 오류:', error);
     res.status(500).json({ error: '좋아요 처리 중 오류가 발생했습니다' });
@@ -367,48 +328,15 @@ exports.addComment = async (req, res) => {
     const { content } = req.body;
     const userId = req.user.id;
 
-    if (!content || content.trim() === '') {
+    if (typeof content !== 'string' || !content.trim()) {
       return res.status(400).json({ error: '댓글 내용이 필요합니다' });
     }
 
-    const post = await Post.findByPk(postId);
-    if (!post) {
-      return res.status(404).json({ error: '포스트를 찾을 수 없습니다' });
-    }
-
-    // 주주 등급 기반 댓글 제한 확인 (본인 게시물 제외)
-    if (userId !== post.userId) {
-      const commentLimitCheck = await checkCommentLimit(userId, post.userId);
-
-      if (!commentLimitCheck.allowed) {
-        return res.status(403).json({
-          error: '이번 달 댓글 작성 제한을 초과했습니다.',
-          limit: commentLimitCheck.limit,
-          used: commentLimitCheck.used
-        });
-      }
-    }
-
-    // 댓글 작성 시점의 주식 보유량 기록
-    const shareholding = userId !== post.userId ? await getShareholding(userId, post.userId) : 0;
-    const isPinned = shareholding >= 10000; // 최대주주(10,000주 이상)는 자동 고정
-
-    const comment = await Comment.create({
-      postId,
-      userId,
-      content: content.trim(),
-      shareholding,
-      isPinned
-    });
-
-    await post.update({
-      commentsCount: post.commentsCount + 1
-    });
-
-    // 댓글 카운트 증가 (본인 게시물 제외)
-    if (userId !== post.userId) {
-      await incrementCommentCount(userId, post.userId);
-    }
+    if (req.body.accountId !== undefined && req.body.accountId !== userId)
+      return res.status(409).json({ error: '계정이 바뀌었어요. 다시 작성해 주세요.' });
+    const result = await postComments.add(req.user, postId, content.trim());
+    if (result.error) return res.status(result.status).json(result);
+    const { post, comment } = result;
 
     // 알림 생성 (포스트 작성자에게)
     await createNotification(post.userId, userId, 'comment', { postId, commentId: comment.id });
@@ -451,6 +379,10 @@ exports.addComment = async (req, res) => {
 exports.getComments = async (req, res) => {
   try {
     const { postId } = req.params;
+    const post = await Post.findByPk(postId);
+    if (!post) return res.status(404).json({ error: '포스트를 찾을 수 없습니다' });
+    if (!await postAccess(post, req.user?.id)) return res.status(403).json({ error: '이 콘텐츠를 열람할 권한이 없습니다' });
+    res.set('Cache-Control', 'private, no-store');
     const { page = 1, limit = 20 } = req.query;
     const offset = (page - 1) * limit;
 
@@ -495,23 +427,13 @@ exports.updatePost = async (req, res) => {
       return res.status(403).json({ error: '수정 권한이 없습니다' });
     }
 
-    if (!content && !imageUrl) {
+    if ((content != null && typeof content !== 'string') || (imageUrl != null && typeof imageUrl !== 'string') ||
+        (!content?.trim() && !imageUrl?.trim())) {
       return res.status(400).json({ error: '내용 또는 이미지가 필요합니다' });
     }
 
-    await post.update({
-      content,
-      imageUrl
-    });
-
-    // 기존 해시태그 제거
-    await removeHashtagsFromPost(post, { Hashtag });
-
-    // 새 해시태그 추가
-    const hashtags = extractHashtags(content);
-    if (hashtags.length > 0) {
-      await addHashtagsToPost(post, hashtags, { Hashtag });
-    }
+    if (!await savePost({ content, imageUrl }, req.user, post))
+      return res.status(400).json({ error: '사진을 다시 선택해 주세요.' });
 
     const updatedPost = await Post.findByPk(postId, {
       include: [{
@@ -540,22 +462,12 @@ exports.updateComment = async (req, res) => {
     const { content } = req.body;
     const userId = req.user.id;
 
-    if (!content || content.trim() === '') {
+    if (typeof content !== 'string' || !content.trim()) {
       return res.status(400).json({ error: '댓글 내용이 필요합니다' });
     }
 
-    const comment = await Comment.findByPk(commentId);
-    if (!comment) {
-      return res.status(404).json({ error: '댓글을 찾을 수 없습니다' });
-    }
-
-    if (comment.userId !== userId) {
-      return res.status(403).json({ error: '수정 권한이 없습니다' });
-    }
-
-    await comment.update({
-      content: content.trim()
-    });
+    const result = await postComments.change(req.user, commentId, content.trim());
+    if (result.error) return res.status(result.status).json(result);
 
     const updatedComment = await Comment.findByPk(commentId, {
       include: [{
@@ -583,25 +495,8 @@ exports.deleteComment = async (req, res) => {
     const { commentId } = req.params;
     const userId = req.user.id;
 
-    const comment = await Comment.findByPk(commentId);
-    if (!comment) {
-      return res.status(404).json({ error: '댓글을 찾을 수 없습니다' });
-    }
-
-    if (comment.userId !== userId) {
-      return res.status(403).json({ error: '삭제 권한이 없습니다' });
-    }
-
-    const postId = comment.postId;
-    await comment.destroy();
-
-    // 포스트의 댓글 수 감소
-    const post = await Post.findByPk(postId);
-    if (post) {
-      await post.update({
-        commentsCount: Math.max(0, post.commentsCount - 1)
-      });
-    }
+    const result = await postComments.change(req.user, commentId, null);
+    if (result.error) return res.status(result.status).json(result);
 
     res.json({ message: '댓글이 삭제되었습니다' });
   } catch (error) {
@@ -627,7 +522,8 @@ exports.deletePost = async (req, res) => {
       return res.status(403).json({ error: '삭제 권한이 없습니다' });
     }
 
-    await post.destroy();
+    if (!await savePost.remove(postId, req.user))
+      return res.status(409).json({ error: '게시물을 다시 확인해 주세요.' });
 
     res.json({ message: '포스트가 삭제되었습니다' });
   } catch (error) {
@@ -718,6 +614,7 @@ exports.getMyInvestmentNews = async (req, res) => {
   const scopedRequest = Object.create(req);
   scopedRequest.query = { ...req.query, feedType: 'invested' };
   const response = {
+    set(key, value) { res.set(key, value); return this; },
     status(code) { res.status(code); return this; },
     json(data) { return res.json(data.posts ? { ...data, news: data.posts } : data); }
   };

@@ -644,3 +644,11 @@ aside ol {
 #tickers .ticklink > div, #results .result > div {min-width:0;overflow-wrap:anywhere}
 #foundCount {color:#41506b;font-weight:600;overflow-wrap:anywhere}
 #qpages {display:flex;gap:16px;justify-content:center;align-items:center}
+#resultTitle {scroll-margin-top:88px}
+#directory .section-head {flex-wrap:wrap;row-gap:6px;word-break:keep-all}
+#directory .section-head a {padding:8px 0}
+#records {scroll-margin-top:88px}
+.directory-pages {display:flex;align-items:center;justify-content:space-between;gap:6px;margin:18px 0;flex-wrap:wrap}
+.directory-pages span {color:#425675;font-size:14px;font-variant-numeric:tabular-nums}
+.directory-pages .btn {min-height:44px;padding:10px 14px}
+.directory-pages .btn:disabled {background:#e8edf5;color:#66748a;cursor:default}

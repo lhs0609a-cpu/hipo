@@ -28,28 +28,28 @@ exports.extractHashtags = (text) => {
 exports.addHashtagsToPost = async (post, hashtagNames, models) => {
   if (!hashtagNames || hashtagNames.length === 0) return;
 
-  const { Hashtag } = models;
+  const { Hashtag, transaction } = models;
   const hashtagInstances = [];
 
   for (const name of hashtagNames) {
     // 해시태그 찾거나 생성
     let [hashtag, created] = await Hashtag.findOrCreate({
       where: { name },
-      defaults: { count: 0 }
+      defaults: { count: 0 }, transaction
     });
 
     // 카운트 증가 (새로 생성된 경우가 아니라면)
     if (!created) {
-      await hashtag.increment('count');
+      await hashtag.increment('count', { transaction });
     } else {
-      await hashtag.update({ count: 1 });
+      await hashtag.update({ count: 1 }, { transaction });
     }
 
     hashtagInstances.push(hashtag);
   }
 
   // 포스트와 해시태그 연결
-  await post.setHashtags(hashtagInstances);
+  await post.setHashtags(hashtagInstances, { transaction });
 };
 
 /**
@@ -57,21 +57,13 @@ exports.addHashtagsToPost = async (post, hashtagNames, models) => {
  * @param {Object} post - Post 인스턴스
  * @param {Object} models - Sequelize models
  */
-exports.removeHashtagsFromPost = async (post, models) => {
-  const { Hashtag } = models;
-
-  // 현재 해시태그 가져오기
-  const currentHashtags = await post.getHashtags();
-
-  // 카운트 감소
-  for (const hashtag of currentHashtags) {
-    await hashtag.decrement('count');
-    // 카운트가 0이 되면 삭제
-    if (hashtag.count <= 1) {
-      await hashtag.destroy();
-    }
+exports.removeHashtagsFromPost = async (post, { transaction }) => {
+  const tags = await post.getHashtags({ transaction });
+  if (!tags.length) return;
+  await post.setHashtags([], { transaction });
+  for (const tag of tags) {
+    const count = await tag.countPosts({ transaction });
+    if (count) await tag.update({ count }, { transaction });
+    else await tag.destroy({ transaction });
   }
-
-  // 연결 제거
-  await post.setHashtags([]);
 };

@@ -8,7 +8,11 @@ module.exports = async function tradingTransaction() {
   tail = new Promise(resolve => { release = resolve; });
   await previous;
   try {
-    const transaction = await sequelize.transaction();
+    // A login or another independent write can invalidate a deferred SQLite
+    // snapshot between the balance read and the debit. Reserve the writer first.
+    const transaction = sequelize.getDialect() === 'sqlite' && sequelize.options.storage !== ':memory:'
+      ? await sequelize.transaction({ type: require('sequelize').Transaction.TYPES.IMMEDIATE })
+      : await sequelize.transaction();
     if (sequelize.getDialect() === 'postgres') {
       try {
         // One lock order across workers, orders, IPO subscriptions and PO spending.

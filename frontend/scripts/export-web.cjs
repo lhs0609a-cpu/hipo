@@ -19,7 +19,8 @@ if (
   fs.symlinkSync(modules, path.join(buildRoot, 'node_modules'), 'junction');
 }
 const cli = require.resolve('expo/bin/cli', { paths: [buildRoot] });
-const result = spawnSync(process.execPath, [cli, 'export', '--platform', 'web', '--clear'], {
+// A shared Metro cache can be in use by a simultaneous native build.
+const result = spawnSync(process.execPath, [cli, 'export', '--platform', 'web', '--max-workers', '4'], {
   cwd: buildRoot,
   windowsHide: true,
   stdio: 'inherit',

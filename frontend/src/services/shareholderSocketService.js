@@ -70,13 +70,15 @@ class ShareholderSocketService {
       this.notifyListeners('disconnect', { reason });
     });
 
-    this.socket.on('reconnect', (attemptNumber) => {
+    this.socket.io.on('reconnect', (attemptNumber) => {
       console.log('소켓 재연결 성공:', attemptNumber);
-      // 이전 방에 다시 참여
-      if (this.currentCommunityId) {
-        this.joinCommunity(this.currentCommunityId, this.isVipRoom);
-      }
       this.notifyListeners('reconnect', { attemptNumber });
+    });
+    this.socket.on('connect', () => {
+      if (this.currentCommunityId) {
+        this.socket.emit('shareholder:join', { communityId: this.currentCommunityId, isVipRoom: this.isVipRoom });
+        this.notifyListeners('new_message', { communityId: this.currentCommunityId, isVipRoom: this.isVipRoom });
+      }
     });
 
     this.socket.on('reconnect_error', (error) => {
@@ -95,7 +97,8 @@ class ShareholderSocketService {
     }
 
     // 이전 방에서 나가기
-    if (this.currentCommunityId && this.currentCommunityId !== communityId) {
+    if (this.currentCommunityId === communityId && this.isVipRoom === isVipRoom) return true;
+    if (this.currentCommunityId) {
       this.leaveCommunity();
     }
 
@@ -114,11 +117,11 @@ class ShareholderSocketService {
    * 주주 커뮤니티 퇴장
    */
   leaveCommunity() {
-    if (!this.socket?.connected || !this.currentCommunityId) {
+    if (!this.currentCommunityId) {
       return;
     }
 
-    this.socket.emit('shareholder:leave', {
+    if (this.socket?.connected) this.socket.emit('shareholder:leave', {
       communityId: this.currentCommunityId,
       isVipRoom: this.isVipRoom
     });
@@ -132,6 +135,9 @@ class ShareholderSocketService {
    * 커뮤니티 이벤트 리스너 설정
    */
   setupCommunityEventListeners() {
+    this.socket.on('shareholder:messages_changed', (room) => {
+      this.notifyListeners('new_message', room);
+    });
     // 새 메시지 수신
     this.socket.on('shareholder:new_message', (message) => {
       this.notifyListeners('new_message', message);
@@ -178,6 +184,7 @@ class ShareholderSocketService {
    */
   removeCommunityEventListeners() {
     const events = [
+      'shareholder:messages_changed',
       'shareholder:new_message',
       'shareholder:user_joined',
       'shareholder:user_left',

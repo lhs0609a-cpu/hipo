@@ -49,7 +49,7 @@ router.post('/:postId/comments', authenticateToken, postController.addComment);
  * GET /api/posts/:postId/comments
  * 댓글 목록 조회
  */
-router.get('/:postId/comments', postController.getComments);
+router.get('/:postId/comments', optionalAuth, postController.getComments);
 
 /**
  * PUT /api/posts/comments/:commentId

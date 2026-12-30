@@ -15,7 +15,7 @@ app.use(cors());
 app.use(require('./src/middleware/admission')());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(morgan('dev',{skip:(_req,res)=>res.statusCode<400}));
+app.use(morgan('dev',{skip:(req,res)=>res.statusCode<400 || req.path.startsWith('/api/auth/google')}));
 
 // Health check (always available)
 app.get('/health', (req, res) => {

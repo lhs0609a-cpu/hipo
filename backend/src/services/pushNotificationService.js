@@ -10,35 +10,49 @@ class PushNotificationService {
   }
 
   async saveTickets(messages, tickets) {
+    // Expo tickets acknowledge queueing only. Never log provider messages or device tokens.
+    const accepted = [];
     for (let i = 0; i < tickets.length; i++) {
       const ticket = tickets[i];
       const pushToken = messages[i]?.to;
-      if (!pushToken) continue;
+      if (!pushToken || !ticket) continue;
       if (ticket.details?.error === 'DeviceNotRegistered') {
-        await User.update({ pushToken: null }, { where: { pushToken } });
+        await User.update({ pushToken: null, pushPlatform: null }, { where: { pushToken } });
       } else if (ticket.status === 'ok' && ticket.id) {
         await PushReceipt.findOrCreate({ where: { id: ticket.id }, defaults: {
           pushToken, nextCheckAt: new Date(Date.now() + 15 * 60000),
         } });
+        accepted.push(ticket);
       }
     }
+    if (accepted.length < messages.length) {
+      console.warn('Push queue did not accept all messages', { requested: messages.length, accepted: accepted.length });
+    }
+    return accepted;
   }
 
   async checkReceipts() {
     const pending = await PushReceipt.findAll({ where: { status: 'PENDING', nextCheckAt: { [Op.lte]: new Date() } },
       order: [['nextCheckAt', 'ASC']], limit: 300 });
     for (const ids of this.expo.chunkPushNotificationReceiptIds(pending.map(row => row.id))) {
-      const receipts = await this.expo.getPushNotificationReceiptsAsync(ids);
+      let receipts;
+      try {
+        receipts = await this.expo.getPushNotificationReceiptsAsync(ids);
+      } catch {
+        // Rotate failed batches just like unavailable receipts, including the 24h cutoff.
+        console.warn('Push receipt provider unavailable', { count: ids.length });
+        receipts = {};
+      }
       for (const id of ids) {
         const row = pending.find(item => item.id === id);
-        const receipt = receipts[id];
+        const receipt = receipts?.[id];
         if (!receipt) {
           const expired = Date.now() - new Date(row.createdAt).getTime() >= 24 * 3600000;
           await row.update({ status: expired ? 'EXPIRED' : 'PENDING', errorCode: expired ? 'ReceiptUnavailable' : null,
             nextCheckAt: new Date(Date.now() + 15 * 60000) });
           continue;
         }
-        if (receipt.details?.error === 'DeviceNotRegistered') await User.update({ pushToken: null }, { where: { pushToken: row.pushToken } });
+        if (receipt.details?.error === 'DeviceNotRegistered') await User.update({ pushToken: null, pushPlatform: null }, { where: { pushToken: row.pushToken } });
         await row.update({ status: receipt.status === 'ok' ? 'ACCEPTED' : 'ERROR', errorCode: receipt.details?.error || null });
       }
     }
@@ -52,20 +66,18 @@ class PushNotificationService {
       const user = await User.findByPk(userId);
 
       if (!user || !user.pushToken) {
-        console.log(`No push token for user ${userId}`);
         return null;
       }
 
       // Check notification settings
       const settings = user.notificationSettings || {};
       if (data.type && settings[data.type] === false) {
-        console.log(`User ${userId} has disabled ${data.type} notifications`);
         return null;
       }
 
-      return await this.sendNotification(user.pushToken, title, body, data);
-    } catch (error) {
-      console.error('Error sending push to user:', error);
+      return await this.sendNotification(user.pushToken, title, body, { ...data, recipientId: user.id });
+    } catch {
+      console.error('Error sending push to user');
       return null;
     }
   }
@@ -80,23 +92,23 @@ class PushNotificationService {
         attributes: ['id', 'pushToken', 'notificationSettings']
       });
 
-      const tokens = users
+      const recipients = users
         .filter(user => user.pushToken && Expo.isExpoPushToken(user.pushToken))
         .filter(user => {
           // Check notification settings
           const settings = user.notificationSettings || {};
           return !data.type || settings[data.type] !== false;
         })
-        .map(user => user.pushToken);
+        .map(user => ({ token: user.pushToken, recipientId: user.id }));
 
-      if (tokens.length === 0) {
+      if (recipients.length === 0) {
         console.log('No valid push tokens found');
         return [];
       }
 
-      return await this.sendBatchNotifications(tokens, title, body, data);
-    } catch (error) {
-      console.error('Error sending push to users:', error);
+      return await this.sendBatchNotifications(recipients, title, body, data);
+    } catch {
+      console.error('Error sending push to users');
       return [];
     }
   }
@@ -106,7 +118,7 @@ class PushNotificationService {
     try {
       // Check that the push token is valid
       if (!Expo.isExpoPushToken(pushToken)) {
-        console.error(`Push token ${pushToken} is not a valid Expo push token`);
+        console.error('Invalid Expo push token');
         return null;
       }
 
@@ -122,24 +134,23 @@ class PushNotificationService {
       };
 
       const ticket = await this.expo.sendPushNotificationsAsync([message]);
-      await this.saveTickets([message], ticket);
-      console.log('Push notification sent:', ticket);
-      return ticket[0];
-    } catch (error) {
-      console.error('Error sending push notification:', error);
+      const accepted = await this.saveTickets([message], ticket);
+      return accepted[0] || null;
+    } catch {
+      console.error('Error sending push notification');
       return null;
     }
   }
 
   // Send batch push notifications
-  async sendBatchNotifications(pushTokens, title, body, data = {}) {
+  async sendBatchNotifications(recipients, title, body, data = {}) {
     try {
-      const messages = pushTokens.map(token => ({
+      const messages = recipients.map(({ token, recipientId }) => ({
         to: token,
         sound: 'default',
         title,
         body,
-        data,
+        data: { ...data, recipientId },
         priority: 'high',
         badge: 1,
         channelId: 'default',
@@ -152,17 +163,16 @@ class PushNotificationService {
       for (const chunk of chunks) {
         try {
           const chunkTickets = await this.expo.sendPushNotificationsAsync(chunk);
-          await this.saveTickets(chunk, chunkTickets);
-          tickets.push(...chunkTickets);
-        } catch (error) {
-          console.error('Error sending chunk:', error);
+          tickets.push(...await this.saveTickets(chunk, chunkTickets));
+        } catch {
+          console.error('Error sending chunk');
         }
       }
 
-      console.log(`Sent ${tickets.length} push notifications`);
+      console.log('Push queue accepted', tickets.length);
       return tickets;
-    } catch (error) {
-      console.error('Error sending batch notifications:', error);
+    } catch {
+      console.error('Error sending batch notifications');
       return [];
     }
   }
@@ -197,11 +207,11 @@ class PushNotificationService {
     let body;
 
     if (alertType === 'above') {
-      body = `${stockName} 주가가 ${targetPrice.toLocaleString()}원을 돌파했습니다! (현재가: ${currentPrice.toLocaleString()}원)`;
+      body = `${stockName} 주가가 ${targetPrice.toLocaleString()} PO를 돌파했습니다! (현재가: ${currentPrice.toLocaleString()} PO)`;
     } else if (alertType === 'below') {
-      body = `${stockName} 주가가 ${targetPrice.toLocaleString()}원 아래로 떨어졌습니다! (현재가: ${currentPrice.toLocaleString()}원)`;
+      body = `${stockName} 주가가 ${targetPrice.toLocaleString()} PO 아래로 떨어졌습니다! (현재가: ${currentPrice.toLocaleString()} PO)`;
     } else {
-      body = `${stockName} 주가가 크게 변동했습니다! (현재가: ${currentPrice.toLocaleString()}원)`;
+      body = `${stockName} 주가가 크게 변동했습니다! (현재가: ${currentPrice.toLocaleString()} PO)`;
     }
 
     return await this.sendToUser(userId, title, body, {

@@ -12,7 +12,7 @@ import {
   ScrollView,
   Linking,
 } from 'react-native';
-import { likePost } from '../api/posts';
+import usePostReactions from '../api/usePostReactions';
 import { COLORS, TRUST_LEVEL_COLORS } from '../constants/colors';
 import api from '../api/client';
 
@@ -89,21 +89,9 @@ export default function NewsScreen({ navigation }) {
     setRefreshing(false);
   };
 
-  const handleLike = async (postId) => {
-    try {
-      const result = await likePost(postId);
-
-      setCombinedNews(prevNews =>
-        prevNews.map(item =>
-          item.id === postId && item.type === 'post'
-            ? { ...item, isLiked: result.isLiked, likesCount: result.likesCount }
-            : item
-        )
-      );
-    } catch (error) {
-      console.error('좋아요 처리 오류:', error);
-    }
-  };
+  const reactions = usePostReactions((id, patch) => {
+    setCombinedNews(rows => rows.map(row => row.type === 'post' && row.id === id ? { ...row, ...patch } : row));
+  }, selectedTab);
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -267,8 +255,7 @@ export default function NewsScreen({ navigation }) {
         <View style={styles.actions}>
           <TouchableOpacity
             style={styles.actionButton}
-            onPress={() => handleLike(item.id)}
-            disabled={isLocked}
+            {...reactions.button(item, 'like', isLocked)}
           >
             <Text style={styles.actionIcon}>{item.isLiked ? '❤️' : '🤍'}</Text>
             <Text style={styles.actionText}>{item.likesCount || 0}</Text>
@@ -307,6 +294,7 @@ export default function NewsScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
+      {!!reactions.error && <Text accessibilityRole="alert" style={{ padding: 12, color: '#AA2235' }}>{reactions.error}</Text>}
       {!!newsError && <Text accessibilityRole="alert" style={{ padding: 16, color: '#9A6700' }}>{newsError}</Text>}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>{getTabTitle()}</Text>

@@ -117,7 +117,7 @@ function initQuotes() {
       },
     ),
   );
-  liveUpdates('all', () => loadQuotes(quoteQuery, offset), $('qtime'))();
+  liveUpdates('all', () => loadQuotes(quoteQuery, offset, true), $('qtime'))();
 }
 function favorites() {
   try {
@@ -149,7 +149,7 @@ function star(key) {
   paint();
   return b;
 }
-async function loadQuotes(q = '', start = 0) {
+async function loadQuotes(q = '', start = 0, automatic = false) {
   quoteQuery = q;
   offset = start;
   const seq = ++quoteSeq,
@@ -206,6 +206,7 @@ async function loadQuotes(q = '', start = 0) {
         ),
       );
     rows.replaceChildren(frag);
+    if (!automatic) $('qtime').textContent = '갱신 · ' + fmtDate(Date.now(), false);
     $('qpages').replaceChildren();
     const move = async (n) => {
       await loadQuotes(q, n);
@@ -215,8 +216,11 @@ async function loadQuotes(q = '', start = 0) {
     if (data.more || start) $('qpages').append(el('span', (start / 60 + 1) + '쪽'));
     if (data.more) $('qpages').append(button('다음', () => move(start + 60)));
   } catch (e) {
-    if (seq === quoteSeq) rows.replaceChildren(button('시세 다시 불러오기', () => loadQuotes(q, start)));
-    throw e;
+    if (seq !== quoteSeq) return;
+    rows.replaceChildren(button('시세 다시 불러오기', () => loadQuotes(q, start)));
+    $('qpages').replaceChildren();
+    $('qtime').textContent = '갱신 지연 · 다시 연결 중';
+    if (automatic) throw e;
   }
 }
 async function openMarket(view, type, symbol, profile) {

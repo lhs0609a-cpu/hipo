@@ -13,12 +13,26 @@ const contentRequestController = require('../controllers/contentRequestControlle
 const auth = require('../middleware/auth');
 
 // === 채팅 메시지 관련 ===
+async function chatAccess(req, res, next) {
+  try {
+    const id = req.params.communityId || (await require('../models').ChatMessage.findByPk(
+      req.params.messageId, { attributes: ['communityId'] },
+    ))?.communityId;
+    if (!id) return res.status(404).json({ error: '메시지를 찾을 수 없습니다.' });
+    await require('../services/shareholderCommunityService').roomAccess(id, req.user.id, false, true);
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  } catch (error) {
+    if (error.status === 403) return res.status(403).json({ error: error.message });
+    next(error);
+  }
+}
 
 // 메시지 전송
-router.post('/:communityId/messages', auth, chatController.sendMessage);
+router.post('/:communityId/messages', auth, chatAccess, chatController.sendMessage);
 
 // 메시지 목록 조회 (페이지네이션)
-router.get('/:communityId/messages', auth, chatController.getMessages);
+router.get('/:communityId/messages', auth, chatAccess, chatController.getMessages);
 
 // 메시지 고정/고정 해제 (방장/부방장)
 router.patch('/messages/:messageId/pin', auth, chatController.pinMessage);
@@ -27,13 +41,13 @@ router.patch('/messages/:messageId/pin', auth, chatController.pinMessage);
 router.delete('/messages/:messageId', auth, chatController.deleteMessage);
 
 // 메시지 좋아요
-router.post('/messages/:messageId/like', auth, chatController.likeMessage);
+router.post('/messages/:messageId/like', auth, chatAccess, chatController.likeMessage);
 
 // 메시지 신고
 router.post('/messages/:messageId/report', auth, chatController.reportMessage);
 
 // 고정된 메시지 목록
-router.get('/:communityId/messages/pinned', auth, chatController.getPinnedMessages);
+router.get('/:communityId/messages/pinned', auth, chatAccess, chatController.getPinnedMessages);
 
 // === 레벨 & 부방장 관련 ===
 

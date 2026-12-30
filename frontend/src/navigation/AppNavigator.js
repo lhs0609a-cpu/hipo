@@ -1,6 +1,6 @@
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { Platform, View, Text, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { navigationRef, flushNotification } from './navigationRef';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -13,6 +13,7 @@ import { REAL_MONEY_ENABLED } from '../config';
 
 // Auth Screens
 import LoginScreen from '../screens/LoginScreen';
+import AccountAccessScreen from '../screens/AccountAccessScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import PeopleScreen from '../screens/PeopleScreen';
 import CreatorStartScreen from '../screens/CreatorStartScreen';
@@ -115,7 +116,7 @@ const Tab = createBottomTabNavigator();
 
 // 하단 탭 네비게이터
 function MainTabs() {
-  const {bottom}=useSafeAreaInsets();
+  const {top, bottom}=useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -151,7 +152,7 @@ function MainTabs() {
       <Tab.Screen
         name="Market"
         component={PeopleScreen}
-        options={{ title: '발견', headerShown: false }}
+        options={{ title: '발견', headerShown: false, sceneStyle: { paddingTop: top, backgroundColor: '#fff' } }}
       />
       <Tab.Screen
         name="Community"
@@ -198,6 +199,7 @@ function MainStack({ initialRouteName }) {
       />
 
       {/* Auth Screens */}
+      <Stack.Screen name="AccountAccess" component={AccountAccessScreen} options={{ title: '계정 관리' }} />
       <Stack.Screen
         name="Login"
         component={LoginScreen}
@@ -523,21 +525,24 @@ function MainStack({ initialRouteName }) {
       <Stack.Screen name="LiveStreamDetail" component={EntityDetailScreen} options={{ headerShown: false }} />
       <Stack.Screen name="MerchandiseDetail" component={EntityDetailScreen} options={{ headerShown: false }} />
       <Stack.Screen name="NFTDetail" component={EntityDetailScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen}
+        options={{ headerShown: false, cardStyle: { flex: 1, height: '100%' } }} />
     </Stack.Navigator>
   );
 }
 
 // 앱 네비게이터
-import {takePerson} from './personResume';
+import {takePerson, fanReturn, writeReturn} from './personResume';
 export default function AppNavigator() {
   const { loading, isAuthenticated } = useAuth();
+  const initialLinkHandled = React.useRef(false);
   React.useEffect(()=>{
     if (!loading && isAuthenticated && typeof window !== 'undefined' && window.location) {
       if(new URLSearchParams(window.location.search).get('return')==='fans'){
         const path=window.sessionStorage.getItem('hipo.fanReturn')||'';
         window.sessionStorage.removeItem('hipo.fanReturn');
-        window.location.replace(/^\/\?home=[a-z]+(&(?:room|candidate|personId)=[0-9a-f-]{36})?$/.test(path)?path:'/?home=feed');
+        takePerson();
+        window.location.replace(fanReturn(path));
         return;
       }
       const raw = window.sessionStorage.getItem('hipo.clubReturn');
@@ -553,7 +558,15 @@ export default function AppNavigator() {
         } catch {}
       }
     }
-    if(!loading&&isAuthenticated&&navigationRef.isReady()){const id=takePerson();if(id){navigationRef.navigate('People',{pageId:id,resume:true});return;}}
+    if (!loading && isAuthenticated && navigationRef.isReady()) {
+      const target = typeof window !== 'undefined' && window.location
+        ? new URLSearchParams(window.location.search).get('return') : null;
+      const person = takePerson();
+      if (person && (!target || target === 'person')) {
+        navigationRef.navigate('People', person);
+        return;
+      }
+    }
     if (loading || !isAuthenticated || typeof window==='undefined' || !window.location) return;
     const next = new URLSearchParams(window.location.search).get('return');
     const savedWiki=window.sessionStorage.getItem('hipo.wikiReturn');
@@ -569,8 +582,10 @@ export default function AppNavigator() {
       return;
     }
     if (next==='write' || next==='home') {
-      const path=window.sessionStorage.getItem('hipo.writeReturn')||'/write';
-      window.location.replace(next==='home' ? '/?home=feed' : /^\/write(?:\?edit=[a-f0-9-]{36})?$/i.test(path)?path:'/write');
+      if (next === 'home') return window.location.replace('/?home=feed');
+      const path = writeReturn(window.sessionStorage.getItem('hipo.writeReturn'));
+      window.sessionStorage.removeItem('hipo.writeReturn');
+      window.location.replace(path);
     }
   },[loading,isAuthenticated]);
 
@@ -584,12 +599,15 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef} onReady={()=>{
+    <NavigationContainer key={isAuthenticated ? 'member' : 'guest'} ref={navigationRef} onReady={()=>{
  flushNotification()
+ if (initialLinkHandled.current) return;
+ initialLinkHandled.current = true;
  if(typeof window!=='undefined'&&window.location?.search){
  const params=new URLSearchParams(window.location.search);
  const target=params.get('target');
  if(target==='feed')navigationRef.navigate('MainTabs');
+ if(target==='notifications' && isAuthenticated)navigationRef.navigate('Notification');
  if (target==='hub') navigationRef.navigate('People',{hub:true});
  if (target==='people') navigationRef.navigate('People');
  if (!isAuthenticated && (target==='login'||target==='register')) navigationRef.navigate(target==='login'?'Login':'Register');

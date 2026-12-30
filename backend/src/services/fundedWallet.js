@@ -79,17 +79,18 @@ async function balance(userId, t) {
   );
   return { ...values, krwPerPO: RATE, minPO: MIN_PO, feePercent: FEE_PERCENT };
 }
-async function summary(userId) {
+async function summary(userId, transaction) {
   let info,
     blocked = false;
   try {
-    info = await verifyFunding(userId);
+    info = await verifyFunding(userId, transaction);
   } catch (e) {
     if (e.status !== 409) throw e;
-    info = await balance(userId);
+    info = await balance(userId, transaction);
     blocked = true;
   }
   const history = await Entry.findAll({
+    transaction,
     where: { userId },
     attributes: ['id', 'kind', 'createdAt', 'cashKRW', 'paidPO', 'outKRW', 'feeKRW'],
     order: [['createdAt', 'DESC']],
@@ -97,6 +98,7 @@ async function summary(userId) {
   });
   const pending = info.pendingPO
     ? await Withdrawal.findAll({
+        transaction,
         where: { userId, status: ['PENDING', 'APPROVED', 'PROCESSING'] },
         attributes: ['id', 'status', 'amount', 'netAmount', 'bankInfo'],
         order: [['createdAt', 'DESC']],

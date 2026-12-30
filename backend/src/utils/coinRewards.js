@@ -46,6 +46,14 @@ async function awardCoins(userId, source, options = {}) {
       throw new Error('User not found');
     }
 
+    // A removed like must not reset the reward history of this account and post.
+    if (source === 'LIKE' && options.relatedType === 'POST' && options.relatedId &&
+        await CoinTransaction.findOne({ where: { userId, source, relatedType: 'POST',
+          relatedId: options.relatedId, transactionType: 'EARN' }, attributes: ['id'], transaction })) {
+      await transaction.rollback();
+      return { success: false, reason: 'ALREADY_REWARDED' };
+    }
+
     // 2. 지갑 조회/생성
     let wallet = await Wallet.findOne({ where: { userId }, transaction });
     if (!wallet) {

@@ -16,6 +16,8 @@ router.post('/register', authController.register);
  * 로그인
  */
 router.post('/login', authController.login);
+router.post('/login/verify', authController.completeLogin);
+router.use('/account', require('./accountAccess'));
 
 /**
  * GET /api/auth/me
@@ -36,16 +38,23 @@ const requireGoogleOAuth = (req, res, next) => {
 const state = require('../services/oauthState');
 router.get('/providers', (req, res) => res.json({ google: Boolean(passport._strategy('google')) }));
 router.get('/google', requireGoogleOAuth, state.start, (req, res, next) => {
-  passport.authenticate('google', { scope: ['profile', 'email'], session: false, state: req.oauthState })(req, res, next);
+  passport.authenticate('google', { scope: ['profile', 'email'], prompt: req.query.reauth ? 'select_account' : undefined, session: false, state: req.oauthState })(req, res, next);
 });
 router.get('/google/callback', requireGoogleOAuth, state.verify, (req, res, next) => {
-  const target = req.oauthMobile ? 'hipo://auth' : (process.env.FRONTEND_URL || 'http://localhost:8081');
+  const target = state.returnTarget(req.oauthMobile);
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   passport.authenticate('google', { session: false }, async (error, user) => {
+    if (req.googleReauth) return require('../services/googleReauth').show(res, !error && user);
     if (error || !user) return res.redirect(`${target}#auth_error=google_failed`);
     try {
+      if (!await require('../services/loginAllowed')(user))
+        return res.redirect(`${target}#auth_error=restricted`);
+      if (user.twoFactorEnabled) {
+        const challenge = require('../services/loginChallenge').begin(user);
+        return res.redirect(`${target}#auth_challenge=${challenge}`);
+      }
       await require('../models').LoginHistory.create({ userId: user.id, ipAddress: req.ip, userAgent: req.get('user-agent'), successful: true });
-      const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
-      res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      const token = jwt.sign({ userId: user.id, version: user.sessionVersion }, process.env.JWT_SECRET, { jwtid: require('node:crypto').randomUUID(), expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
       res.redirect(`${target}#auth_token=${encodeURIComponent(token)}`);
     } catch (_) { res.redirect(`${target}#auth_error=google_failed`); }
   })(req, res, next);

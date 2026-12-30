@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
-const { User } = require('../models');
+const { User, GoogleLink } = require('../models');
 const tradingTransaction = require('./tradingTransaction');
 
 module.exports = async function googleIdentity(profile) {
@@ -20,7 +20,12 @@ module.exports = async function googleIdentity(profile) {
         trustLevel: 'bronze',
       }, transaction);
     }
-    await user.update({ lastLoginAt: new Date() }, { transaction });
+    if (!await require('./loginAllowed')(user, transaction)) throw new Error('Account restricted');
+    const subject = require('./googleReauth').digest(profile.id);
+    const link = await GoogleLink.findByPk(user.id, { transaction });
+    if (link && link.subject !== subject) throw new Error('Google account mismatch');
+    if (!link) await GoogleLink.create({ userId: user.id, subject }, { transaction });
+    if (!user.twoFactorEnabled) await user.update({ lastLoginAt: new Date() }, { transaction });
     await transaction.commit();
     return user;
   } catch (error) {

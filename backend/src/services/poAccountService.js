@@ -10,7 +10,8 @@ function positiveAmount(amount) {
 }
 
 async function account(userId, transaction) {
-  const user = await User.findByPk(userId, { transaction, ...(transaction && { lock: transaction.LOCK.UPDATE }) });
+  const user = await User.findByPk(userId, { transaction,
+    ...(transaction && !transaction.options?.readOnly && { lock: transaction.LOCK.UPDATE }) });
   if (!user) throw new Error('사용자를 찾을 수 없습니다');
   const reserved = await reservations(userId, null, transaction);
   return { user, reservedBalance: reserved.cash, availableBalance: Math.max(0, Number(user.poBalance) - reserved.cash) };

@@ -216,7 +216,10 @@ test('contracted initial sale and partial resale conserve PO including creator p
   const initial = await total();
   await issue(id, a, 10).expect(200);
   await closeBatch(id);
-  await send(a, url + '/offer', { key: key(), price: 150, quantity: 5 }).expect(200);
+  const sellKey = key();
+  const receipt = () => detail(a, id + '/order-result/' + sellKey).expect(200);
+  await send(a, url + '/offer', { key: sellKey, price: 150, quantity: 5 }).expect(200);
+  expect((await receipt()).body).toMatchObject({ state: 'open', quantity: 5, filled: 0, remaining: 5 });
   await send(a, url + '/offer', { key: key(), price: 150, quantity: 6 }).expect(400);
   const offer = await PersonOffer.findOne({ where: { pageId: id } });
   const buy = { key: key(), kind: 'buy', quantity: 2, price: 150, offerId: offer.id };
@@ -225,6 +228,8 @@ test('contracted initial sale and partial resale conserve PO including creator p
   buy.acknowledgedPrice = 100;
   await send(b, url + '/buy', buy).expect(200);
   await send(b, url + '/buy', buy).expect(409);
+  expect((await receipt()).body).toMatchObject({ state: 'open', filled: 2, remaining: 3, cancelled: 0 });
+  expect((await detail(b, id + '/order-result/' + buy.key)).body).toMatchObject({ state: 'filled', filled: 2, remaining: 0 });
   expect((await PersonEntry.findOne({ where: { pageId: id, kind: 'buy' } })).toJSON()).toMatchObject({
     gross: 300,
     royalty: 3,
@@ -238,6 +243,7 @@ test('contracted initial sale and partial resale conserve PO including creator p
     realized: 94,
   });
   await send(a, url + '/cancel', { offerId: offer.id }).expect(200);
+  expect((await receipt()).body).toMatchObject({ state: 'cancelled', filled: 2, remaining: 0, cancelled: 3 });
   expect((await detail(a, id)).body.position.reserved).toBe(0);
   await page.reload();
   expect(page.escrow).toBe(0);
@@ -303,6 +309,12 @@ test('moderated takedown blocks trades and automatically cancels outstanding lis
   await send(b, '/' + id + '/review', { kind: 'report', reason: '자료 확인 요청' }).expect(200);
   const report = await PersonReview.findOne({ where: { pageId: id, kind: 'report' } });
   await approve(report).expect(200);
+  await approve(report).expect(409);
+  const notices = await require('../src/models').Notification.findAll({ where: { relatedId: report.id } });
+  expect(notices).toHaveLength(1);
+  expect(notices[0].userId).toBe(b.id);
+  expect(notices[0].title).toContain('비공개');
+  expect(notices[0].message).toContain('공식 채널 대조');
   await request(app)
     .get('/people/' + id)
     .expect(404);
@@ -318,6 +330,22 @@ test('moderated takedown blocks trades and automatically cancels outstanding lis
   }).expect(404);
   expect(await PersonOffer.count({ where: { pageId: id, state: 'open' } })).toBe(0);
   expect((await PersonPosition.findOne({ where: { pageId: id, userId: a.id } })).reserved).toBe(0);
+});
+test('report rejection delivers a private outcome without taking down the page', async () => {
+  const id = await publish();
+  const report = () => send(b, '/' + id + '/review', { kind: 'report', reason: '자료 재검토 요청' });
+  await report().expect(200);
+  await report().expect(409);
+  const entry = await PersonReview.findOne({ where: { pageId: id, kind: 'report' } });
+  const resolve = user => send(user, '/moderate/' + entry.id, { action: 'reject', note: '원문 대조 완료' });
+  await resolve(a).expect(403);
+  await resolve(admin).expect(200);
+  await detail(b, id).expect(200);
+  const notices = await require('../src/models').Notification.findAll({ where: { relatedId: entry.id } });
+  expect(notices).toHaveLength(1);
+  expect(notices[0].userId).toBe(b.id);
+  expect(notices[0].title).toContain('반려');
+  expect(notices[0].message).toContain('원문 대조 완료');
 });
 test('book crosses only on schedule, modification rolls back, and live execution returns improved price', async () => {
   const id = await publish(),
@@ -634,4 +662,35 @@ test('pending initial buys have priority over contribution grants', async () => 
   );
   expect((await review.reload()).data.grant).toBeUndefined();
   expect((await detail(extra, id)).body.page.remaining).toBe(0);
+});
+
+test('claim status is private, survives duplicate submits and rotates after rejection', async () => {
+  const owner = await User.create({ username: 'claimant', email: 'claimant@example.com', password: 'test' });
+  const id = await publish(), other = await publish();
+  const path = '/' + id + '/review';
+  const status = (u, page = id) => detail(u, page).query({ myClaim: 1 });
+  await request(app).get('/people/' + id + '?myClaim=1').expect(401);
+  const results = await Promise.all([send(owner, path, { kind: 'claim' }), send(owner, path, { kind: 'claim' })]);
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  const where = { pageId: id, authorId: owner.id, kind: 'claim', state: 'pending' };
+  expect(await PersonReview.count({ where })).toBe(1);
+  const first = await PersonReview.findOne({ where });
+  const current = await status(owner).expect(200);
+  expect(current.headers['cache-control']).toContain('no-store');
+  expect(current.body.myClaim).toEqual({ state: 'pending', challenge: first.data.challenge });
+  expect((await status(b)).body.myClaim).toBeNull();
+  expect((await detail(owner, id)).body.myClaim).toBeUndefined();
+  await send(admin, '/moderate/' + first.id, { action: 'reject', note: '채널 주소 확인 필요' }).expect(200);
+  expect((await status(owner)).body.myClaim).toEqual({ state: 'rejected', note: '채널 주소 확인 필요' });
+  await send(owner, path, { kind: 'claim' }).expect(200);
+  const second = await PersonReview.findOne({ where });
+  expect(second.data.challenge).not.toEqual(first.data.challenge);
+  await approve(second, first.data.challenge).expect(409);
+  await send(owner, '/' + other + '/review', { kind: 'claim' }).expect(200);
+  const holding = await PersonPosition.create({ userId: admin.id, pageId: id, shares: 1 });
+  await approve(second, second.data.challenge).expect(403);
+  await holding.destroy();
+  await approve(second, second.data.challenge).expect(200);
+  expect((await status(owner, other)).body.myClaim.state).toBe('rejected');
+  expect((await status(owner)).body.myClaim).toBeUndefined();
 });

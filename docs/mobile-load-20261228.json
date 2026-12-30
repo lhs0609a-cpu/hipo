@@ -1,0 +1,140 @@
+{
+  "started": "2026-12-28T06:58:03.421Z",
+  "population": 100000,
+  "node": "v24.20.0",
+  "phases": [
+    {
+      "label": "authenticated-session",
+      "parallel": 48,
+      "done": 100000,
+      "failed": 0,
+      "errors": {},
+      "seconds": 79.61,
+      "rps": 1256,
+      "p50ms": 31,
+      "p95ms": 69,
+      "p99ms": 137,
+      "maxms": 1045,
+      "rssMB": 259
+    },
+    {
+      "label": "password-login",
+      "parallel": 4,
+      "done": 48,
+      "failed": 0,
+      "errors": {},
+      "seconds": 4.13,
+      "rps": 12,
+      "p50ms": 263,
+      "p95ms": 865,
+      "p99ms": 968,
+      "maxms": 968,
+      "rssMB": 255
+    },
+    {
+      "label": "wallet/transactions",
+      "parallel": 16,
+      "done": 500,
+      "failed": 0,
+      "errors": {},
+      "seconds": 12.92,
+      "rps": 39,
+      "p50ms": 371,
+      "p95ms": 973,
+      "p99ms": 1201,
+      "maxms": 1217,
+      "rssMB": 256
+    },
+    {
+      "label": "notifications",
+      "parallel": 16,
+      "done": 500,
+      "failed": 0,
+      "errors": {},
+      "seconds": 3.41,
+      "rps": 146,
+      "p50ms": 51,
+      "p95ms": 509,
+      "p99ms": 541,
+      "maxms": 543,
+      "rssMB": 257
+    },
+    {
+      "label": "users/notification-settings",
+      "parallel": 16,
+      "done": 500,
+      "failed": 0,
+      "errors": {},
+      "seconds": 1.14,
+      "rps": 437,
+      "p50ms": 32,
+      "p95ms": 61,
+      "p99ms": 71,
+      "maxms": 82,
+      "rssMB": 257
+    },
+    {
+      "label": "watchlist",
+      "parallel": 16,
+      "done": 500,
+      "failed": 0,
+      "errors": {},
+      "seconds": 1.99,
+      "rps": 252,
+      "p50ms": 43,
+      "p95ms": 156,
+      "p99ms": 252,
+      "maxms": 254,
+      "rssMB": 256
+    },
+    {
+      "label": "wallet/balance",
+      "parallel": 16,
+      "done": 500,
+      "failed": 0,
+      "errors": {},
+      "seconds": 3.35,
+      "rps": 149,
+      "p50ms": 99,
+      "p95ms": 188,
+      "p99ms": 222,
+      "maxms": 224,
+      "rssMB": 258
+    },
+    {
+      "label": "mixed-actions",
+      "parallel": 32,
+      "done": 100000,
+      "failed": 0,
+      "errors": {},
+      "seconds": 763.73,
+      "rps": 131,
+      "p50ms": 111,
+      "p95ms": 678,
+      "p99ms": 2954,
+      "maxms": 18462,
+      "rssMB": 209
+    }
+  ],
+  "seed": {
+    "users": 100000,
+    "wallets": 100000,
+    "grants": 100000,
+    "po": 1000000000
+  },
+  "audit": {
+    "users": 100000,
+    "po": 1000000000,
+    "muted": 10000
+  },
+  "finished": "2026-12-28T07:12:43.720Z",
+  "independentAudit": {
+    "rows": 100000,
+    "distinctUsers": 100000,
+    "userPO": 1000000000,
+    "walletPO": 1000000000,
+    "grantedPO": 1000000000,
+    "ledgerMismatches": 0,
+    "settingsMismatches": 0
+  }
+}

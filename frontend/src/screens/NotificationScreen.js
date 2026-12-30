@@ -1,5 +1,6 @@
 import {ClayEmoji} from '../components/Clay';
-import React, { useState, useEffect, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,91 +14,91 @@ import { notificationAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 
-const NotificationScreen = ({ navigation }) => {
+const NotificationScreen = (props) => {
+  const { user } = useAuth();
+  return <AccountNotifications accountId={user?.id} key={user?.id || 'guest'} {...props} />;
+};
+
+const AccountNotifications = ({ navigation, accountId }) => {
   const { isAuthenticated } = useAuth();
   const { socket, isConnected } = useSocket();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const requestId = useRef(0);
+  const readVersion = useRef(0);
+  const alive = useRef(false);
 
-  const fetchNotifications = async () => {
-    if (!isAuthenticated) {
-      setLoading(false);
-      return;
-    }
-
-    try {
-      setError(null);
-      const response = await notificationAPI.getAll();
-      setNotifications(response.data.notifications || []);
-    } catch (error) {
-      console.error('Error fetching notifications:', error);
-      let errorMessage = '알림을 불러올 수 없습니다';
-      if (error.response) {
-        errorMessage = error.response.data?.message || `서버 오류 (${error.response.status})`;
-      } else if (error.request) {
-        errorMessage = '서버에 연결할 수 없습니다.\n인터넷 연결을 확인해주세요.';
-      }
-      setError(errorMessage);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchNotifications();
-  }, [isAuthenticated]);
-
-  // 실시간 알림 수신 (서버: sendNotificationToUser -> 'notification:new')
-  useEffect(() => {
-    if (!socket || !isConnected) return;
-
-    const handleNewNotification = (notification) => {
-      setNotifications((prev) => {
-        // 이미 목록에 있으면(새로고침과 경합) 중복 추가하지 않는다
-        if (notification.id && prev.some((n) => n.id === notification.id)) {
-          return prev;
-        }
-        return [notification, ...prev];
-      });
-    };
-
-    socket.on('notification:new', handleNewNotification);
-    return () => {
-      socket.off('notification:new', handleNewNotification);
-    };
-  }, [socket, isConnected]);
-
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    fetchNotifications();
+  const clearStaleList = useCallback(() => {
+    requestId.current++;
+    readVersion.current++;
+    setNotifications([]);
+    setUnreadCount(0);
+    setHasMore(false);
+    setLoading(false);
+    setRefreshing(false);
+    setError('로그인 계정이 변경됐어요. 현재 계정에서 알림을 다시 열어주세요.');
   }, []);
 
-  const handleMarkAsRead = async (id) => {
+  const fetchNotifications = useCallback(async (before) => {
+    if (!isAuthenticated || !alive.current) return;
+    const id = ++requestId.current;
+    const version = readVersion.current;
+    setRefreshing(true);
+    setError(null);
     try {
-      await notificationAPI.markAsRead(id);
-      setNotifications(notifications.map(notif => {
-        if (notif.id === id) {
-          return { ...notif, isRead: true };
-        }
-        return notif;
-      }));
-    } catch (error) {
-      console.error('Error marking as read:', error);
+      const { data } = await notificationAPI.getAll({ accountId, before });
+      if (id !== requestId.current) return;
+      if (version !== readVersion.current) return fetchNotifications(before);
+      const rows = data.notifications || [];
+      setNotifications(prev => before ? [...prev, ...rows] : rows);
+      setUnreadCount(data.unreadCount);
+      setHasMore(Boolean(data.hasMore));
+    } catch (err) {
+      if (id === requestId.current && err.response?.status === 409) return clearStaleList();
+      if (id === requestId.current) setError(err.response?.data?.error || '알림을 불러오지 못했어요. 연결을 확인해주세요.');
+    } finally {
+      if (id === requestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  };
+  }, [isAuthenticated, accountId, clearStaleList]);
 
-  const handleMarkAllAsRead = async () => {
+  useFocusEffect(useCallback(() => {
+    alive.current = true;
+    if (!isAuthenticated) setLoading(false);
+    else fetchNotifications();
+    const refresh = () => fetchNotifications();
+    if (isAuthenticated && isConnected) socket?.on('notification:new', refresh);
+    return () => {
+      alive.current = false;
+      setNotifications([]);
+      setLoading(true);
+      setHasMore(false);
+      setUnreadCount(0);
+      requestId.current++;
+      socket?.off('notification:new', refresh);
+    };
+  }, [socket, isConnected, isAuthenticated, fetchNotifications]));
+
+  const markRead = async (id) => {
     try {
-      await notificationAPI.markAllAsRead();
-      setNotifications(notifications.map(notif => ({
-        ...notif,
-        isRead: true,
-      })));
-    } catch (error) {
-      console.error('Error marking all as read:', error);
+      if (id) await notificationAPI.markAsRead(id, accountId);
+      else await notificationAPI.markAllAsRead(accountId);
+      if (!alive.current) return;
+      const read = ++readVersion.current;
+      if (!id) return fetchNotifications();
+      setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
+      const version = requestId.current;
+      const { data } = await notificationAPI.getUnreadCount(accountId);
+      if (version === requestId.current && read === readVersion.current) setUnreadCount(data.unreadCount);
+    } catch (err) {
+      if (alive.current && err.response?.status === 409) return clearStaleList();
+      if (alive.current) setError('읽음 상태를 확인하지 못했어요. 새로고침해주세요.');
     }
   };
 
@@ -141,7 +142,8 @@ const NotificationScreen = ({ navigation }) => {
           !item.isRead && styles.unreadItem,
         ]}
         onPress={() => {
-          handleMarkAsRead(item.id);
+          if (!item.isRead) markRead(item.id);
+          if (item.postId) return navigation.navigate('PostDetail', { postId: item.postId });
           if (['discovery','person_open'].includes(item.type) && item.relatedId) navigation.navigate('People',{pageId:item.relatedId});
         }}
       >
@@ -197,7 +199,7 @@ const NotificationScreen = ({ navigation }) => {
     );
   }
 
-  if (error) {
+  if (error && !notifications.length) {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
@@ -206,7 +208,7 @@ const NotificationScreen = ({ navigation }) => {
         <View style={styles.errorContainer}>
           <Text style={styles.errorIcon}>⚠️</Text>
           <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={fetchNotifications}>
+          <TouchableOpacity style={styles.retryButton} onPress={() => fetchNotifications()}>
             <Text style={styles.retryButtonText}>다시 시도</Text>
           </TouchableOpacity>
         </View>
@@ -214,15 +216,13 @@ const NotificationScreen = ({ navigation }) => {
     );
   }
 
-  const unreadCount = notifications.filter(n => !n.isRead).length;
-
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <Text style={styles.headerTitle}>알림</Text>
           {unreadCount > 0 && (
-            <TouchableOpacity onPress={handleMarkAllAsRead}>
+            <TouchableOpacity onPress={() => markRead()}>
               <Text style={styles.markAllText}>모두 읽음</Text>
             </TouchableOpacity>
           )}
@@ -237,10 +237,19 @@ const NotificationScreen = ({ navigation }) => {
         renderItem={renderNotificationItem}
         keyExtractor={(item) => item.id?.toString()}
         contentContainerStyle={styles.listContainer}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
-        ListEmptyComponent={
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchNotifications()} />}
+        ListHeaderComponent={error ? (
+          <TouchableOpacity onPress={() => fetchNotifications()} accessibilityRole="button">
+            <Text style={styles.errorText}>{error} 다시 시도</Text>
+          </TouchableOpacity>
+        ) : null}
+        ListFooterComponent={hasMore && notifications.length > 0 ? (
+          <TouchableOpacity disabled={refreshing} accessibilityRole="button" style={{ padding: 18, alignItems: 'center' }}
+            onPress={() => fetchNotifications(notifications[notifications.length - 1].id)}>
+            <Text style={styles.markAllText}>{refreshing ? '불러오는 중…' : '이전 알림 더 보기'}</Text>
+          </TouchableOpacity>
+        ) : null}
+        ListEmptyComponent={error ? null :
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyIcon}>🔕</Text>
             <Text style={styles.emptyText}>알림이 없습니다</Text>

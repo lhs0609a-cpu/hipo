@@ -21,13 +21,18 @@ exports.getTransactionHistory = async (req, res) => {
   try {
     const userId = req.user.id;
     const { type, limit = 50, offset = 0 } = req.query;
+    if (![limit, offset].every(value => ['number', 'string'].includes(typeof value) &&
+        /^\d{1,9}$/.test(String(value))) || Number(limit) < 1 || Number(limit) > 100) {
+      return res.status(400).json({ error: '조회 범위를 확인해주세요.' });
+    }
+    res.set('Cache-Control', 'private, no-store');
 
     const where = { userId, coinType: 'PO' };
     if (type && type !== 'all') where.transactionType = type;
 
     const transactions = await CoinTransaction.findAll({
       where,
-      order: [['createdAt', 'DESC']],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
       limit: parseInt(limit),
       offset: parseInt(offset)
     });

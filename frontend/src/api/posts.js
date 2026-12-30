@@ -34,12 +34,13 @@ export const getTrendingPosts = async (page = 1, limit = 20, timeframe = '24h') 
 /**
  * 포스트 생성
  */
-export const createPost = async (content, imageUrl, visibilityType = 'PUBLIC', minimumShares = 0) => {
+export const createPost = async (content, imageUrl, visibilityType = 'PUBLIC', minimumShares = 0, accountId) => {
   const response = await api.post('/posts', {
     content,
     imageUrl,
     visibilityType,
     minimumShares,
+    accountId,
   });
   return response.data;
 };
@@ -47,6 +48,11 @@ export const createPost = async (content, imageUrl, visibilityType = 'PUBLIC', m
 /**
  * 포스트 삭제
  */
+export const updatePost = async (id, content, imageUrl) => {
+  const response = await api.put('/posts/' + id, { content, imageUrl });
+  return response.data;
+};
+
 export const deletePost = async (postId) => {
   const response = await api.delete(`/posts/${postId}`);
   return response.data;
@@ -55,25 +61,15 @@ export const deletePost = async (postId) => {
 /**
  * 포스트 좋아요/취소
  */
-export const likePost = async (postId) => {
-  const response = await api.post(`/posts/${postId}/like`);
+export const likePost = async (postId, active, accountId) => {
+  const response = await api.post(`/posts/${postId}/like`, { active, accountId });
   return response.data;
 };
 
 /**
  * 이미지 업로드
  */
-export const uploadImage = async (imageFile) => {
-  const formData = new FormData();
-  formData.append('image', imageFile);
-
-  const response = await api.post('/upload/post', formData, {
-    headers: {
-      'Content-Type': 'multipart/form-data',
-    },
-  });
-  return response.data;
-};
+export { uploadImage } from './upload';
 
 /**
  * 댓글 목록 조회

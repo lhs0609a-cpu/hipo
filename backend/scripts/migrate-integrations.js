@@ -10,6 +10,8 @@ async function main() {
     'FundingEntry',
     'LiveViewer',
     'LoginHistory',
+    'LoginGuard',
+    'AccountRecovery', 'GoogleLink', 'ProfilePhoto', 'PostPhoto', 'CommentLimit',
     'NftListing',
     'PersonPage',
     'PersonMarket',
@@ -29,11 +31,21 @@ async function main() {
     'StudioRecord',
   ];
   await db.sequelize.transaction(async (transaction) => {
+    if (existing.has(db.User.tableName)) {
+      const qi = db.sequelize.getQueryInterface();
+      const columns = await qi.describeTable(db.User.tableName, { transaction });
+      for (const name of ['sessionVersion', 'closedAt']) {
+        const { field, type, allowNull, defaultValue } = db.User.rawAttributes[name];
+        if (!columns[field]) await qi.addColumn(db.User.tableName, field, {
+          type, allowNull: allowNull !== false, ...(defaultValue !== undefined && { defaultValue }),
+        }, { transaction });
+      }
+    }
     for (const name of tables) {
       const model = db[name];
       if (!existing.has(model.tableName)) await model.sync({ transaction });
     }
-    for(const name of ['PersonAction','WikiEntry','MarketMessage']){
+    for(const name of ['PersonAction','WikiEntry','MarketMessage','CoinTransaction']){
       const model=db[name];
       if(!existing.has(model.tableName))continue;
       const qi=db.sequelize.getQueryInterface();

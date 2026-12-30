@@ -1,0 +1,34 @@
+{
+  "started": "2026-12-28T07:42:23.429Z",
+  "population": 100000,
+  "node": "v24.20.0",
+  "phases": [
+    {
+      "label": "concurrent-preferences",
+      "parallel": 4,
+      "done": 1000,
+      "failed": 0,
+      "errors": {},
+      "seconds": 15.35,
+      "rps": 65,
+      "p50ms": 51,
+      "p95ms": 151,
+      "p99ms": 296,
+      "maxms": 383,
+      "rssMB": 164
+    }
+  ],
+  "seed": {
+    "users": 100000,
+    "wallets": 100000,
+    "grants": 100000,
+    "po": 1000000000
+  },
+  "deadlineMs": 10000,
+  "audit": {
+    "users": 100000,
+    "po": 1000000000,
+    "mismatches": 0
+  },
+  "finished": "2026-12-28T07:42:52.266Z"
+}

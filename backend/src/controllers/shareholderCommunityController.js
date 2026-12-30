@@ -100,10 +100,11 @@ exports.sendMessage = async (req, res) => {
       content,
       { isVipRoom }
     );
+    require('../config/socket').sendShareholderMessage(communityId, message, message.isVipRoom);
     res.status(201).json(message);
   } catch (error) {
     console.error('Send message error:', error);
-    res.status(400).json({ error: error.message });
+    res.status(error.status || 400).json({ error: error.message });
   }
 };
 
@@ -116,15 +117,15 @@ exports.getMessages = async (req, res) => {
       communityId,
       req.user?.id,
       {
-        limit: parseInt(limit) || 50,
+        limit: Math.min(100, Math.max(1, parseInt(limit) || 50)),
         before: before ? new Date(before) : null,
         isVipRoom: isVipRoom === 'true'
       }
     );
-    res.json(messages);
+    res.set('Cache-Control', 'private, no-store').json(messages);
   } catch (error) {
     console.error('Get messages error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 };
 
@@ -144,11 +145,11 @@ exports.pinMessage = async (req, res) => {
 exports.getPinnedMessages = async (req, res) => {
   try {
     const { communityId } = req.params;
-    const messages = await shareholderCommunityService.getPinnedMessages(communityId);
-    res.json(messages);
+    const messages = await shareholderCommunityService.getPinnedMessages(communityId, req.user.id, req.query.isVipRoom === 'true');
+    res.set('Cache-Control', 'private, no-store').json(messages);
   } catch (error) {
     console.error('Get pinned messages error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 };
 
@@ -178,10 +179,10 @@ exports.getNotices = async (req, res) => {
       req.user?.id,
       { limit: parseInt(limit) || 20, offset: parseInt(offset) || 0 }
     );
-    res.json(notices);
+    res.set('Cache-Control', 'private, no-store').json(notices);
   } catch (error) {
     console.error('Get notices error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 };
 
@@ -265,10 +266,10 @@ exports.getUserCommunities = async (req, res) => {
 exports.updateMemberShareholdings = async (req, res) => {
   try {
     const { communityId } = req.params;
-    const result = await shareholderCommunityService.updateMemberShareholdings(communityId);
+    const result = await shareholderCommunityService.updateMemberShareholdings(communityId, req.user);
     res.json(result);
   } catch (error) {
     console.error('Update member shareholdings error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 };

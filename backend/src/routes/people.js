@@ -14,6 +14,7 @@ const {
 } = require('../models');
 const { optionalAuth, authenticateToken: auth, isAdmin } = require('../middleware/auth');
 const tradingTransaction = require('../services/tradingTransaction');
+const readMarketSnapshot = require('../services/readMarketSnapshot');
 const { changeBalance, account } = require('../services/poAccountService');
 const economy = require('../services/economyMode');
 const router = express.Router();
@@ -97,9 +98,11 @@ async function pageFor(id, options, active = true) {
 const identity = (p) => JSON.stringify([p.id, p.handle, p.name, p.ownerId || null]);
 const currentRights = (p, r) => (r.data.identity ? r.data.identity === identity(p) : p.version === r.version);
 function summary(p, m) {
+  const profile = require('../services/personDirectory').displayProfile(p.id, p.info);
   return {
     id: p.id,
-    ...require('../services/personDirectory').displayProfile(p.id, p.info),
+    ...profile,
+    name: profile?.name || p.name,
     channels: require('../services/personDirectory').channelsFor(p.id),
     handle: p.handle,
     version: p.version,
@@ -331,53 +334,63 @@ post('/:id/contribution', async ({ user, body, params }, opt) => {
   const page = await pageFor(params.id, opt);
   return discovery.claim(page, user, clean(body.reviewId, 36), opt, check);
 });
+async function ownClaim(pageId, authorId) {
+  const claim = await Review.findOne({
+    where: { pageId, authorId, kind: 'claim' },
+    attributes: ['state', 'data', 'note'],
+    order: [['createdAt', 'DESC'], ['id', 'DESC']],
+  });
+  if (!claim) return null;
+  if (claim.state === 'pending') {
+    return { state: 'pending', challenge: claim.data.challenge, proofUrl: claim.data.proofUrl };
+  }
+  return { state: claim.state, note: claim.note };
+}
 router.get(
   '/:id',
-  optionalAuth,
+  (req, res, next) => (req.query.myClaim === '1' ? auth : optionalAuth)(req, res, next),
   route(async (req) => {
-    const page = await pageFor(req.params.id, {}, false);
-    const snapshot = Date.now();
-    check(
-      page.state === 'active' || (req.user?.role === 'admin' && page.state === 'paused'),
-      '공개 중인 페이지가 없습니다.',
-      404,
-    );
-    const pageId = page.id,
-      userId = req.user?.id;
-    const [offers, history, trades, position, wallet, holders] = await Promise.all([
-      Offer.findAll({
-        where: { pageId, state: 'open' },
-        order: [
-          ['price', 'ASC'],
-          ['createdAt', 'ASC'],
-        ],
-      }),
-      Review.findAll({
-        where: { pageId, state: 'approved', kind: ['new', 'edit'] },
-        attributes: ['data', 'updatedAt', 'version'],
-        order: [['version', 'DESC']],
-      }),
-      Entry.findAll({
-        where: { pageId, kind: ['buy', 'issue'] },
-        attributes: ['price', 'quantity', 'createdAt', 'kind'],
-        limit: 20,
-        order: [['createdAt', 'DESC']],
-      }),
-      userId && Position.findOne({ where: { pageId, userId } }),
-      userId && account(userId),
-      Position.count({ where: { pageId, shares: { [Op.gt]: 0 } } }),
-    ]);
-    const m = await Market.findByPk(pageId);
-    const { bids, issues } = await ex.book(pageId);
+    const userId = req.user?.id;
+    const { page, snapshot, position, wallet, holders, m, book, tradesForChart, trades } =
+      await readMarketSnapshot(async transaction => {
+        const page = await pageFor(req.params.id, { transaction }, false);
+        const snapshot = Date.now();
+        check(
+          page.state === 'active' || (req.user?.role === 'admin' && page.state === 'paused'),
+          '공개 중인 페이지가 없습니다.',
+          404,
+        );
+        const pageId = page.id;
+        const position = userId && await Position.findOne({ where: { pageId, userId }, transaction });
+        const wallet = userId && await account(userId, transaction);
+        const holders = await Position.count({ where: { pageId, shares: { [Op.gt]: 0 } }, transaction });
+        const m = await Market.findByPk(pageId, { transaction });
+        const book = await ex.book(pageId, { transaction });
+        const tradesForChart = await Entry.findAll({
+          where: { pageId, kind: 'buy' },
+          attributes: ['price', 'quantity', 'createdAt'],
+          order: [['createdAt', 'DESC']],
+          limit: 500, transaction,
+        });
+        const trades = await Entry.findAll({
+          where: { pageId, kind: ['buy', 'issue'] },
+          attributes: ['price', 'quantity', 'createdAt', 'kind'],
+          limit: 20, transaction,
+          order: [['createdAt', 'DESC']],
+        });
+        return { page, snapshot, position, wallet, holders, m, book, tradesForChart, trades };
+      });
+    const pageId = page.id;
+    const { bids, issues, asks: offers } = book;
+    const history = await Review.findAll({
+      where: { pageId, state: 'approved', kind: ['new', 'edit'] },
+      attributes: ['data', 'updatedAt', 'version'],
+      order: [['version', 'DESC']],
+    });
     const phase = ex.phase(page, m),
       queued = issues.reduce((n, b) => n + b.remaining, 0);
-    const tradesForChart = await Entry.findAll({
-      where: { pageId, kind: 'buy' },
-      attributes: ['price', 'quantity', 'createdAt'],
-      order: [['createdAt', 'DESC']],
-      limit: 500,
-    });
     return {
+      ...(req.query.myClaim === '1' && !page.ownerId ? { myClaim: await ownClaim(pageId, userId) } : {}),
       daily: await daily(page, userId),
       benefits: ex.authorized(page)
         ? { policy: require('../services/studioPolicy').read(page), perks: m?.perks || [] }
@@ -730,7 +743,7 @@ post(
       );
       return { message: '계약을 유지하고 발행 심사를 보류했어요.' };
     }
-    if (approve && ['event', 'expand', 'license', 'listing'].includes(r.kind)) {
+    if (approve && ['claim', 'event', 'expand', 'license', 'listing'].includes(r.kind)) {
       check(
         page.ownerId !== user.id &&
           !(await Position.count({
@@ -813,6 +826,10 @@ post(
         await Review.update(
           { state: 'rejected', reviewerId: user.id, note: '다른 계정 인증 완료' },
           { where: { pageId: page.id, kind: 'claim', state: 'pending', id: { [Op.ne]: r.id } }, ...opt },
+        );
+        await Review.update(
+          { state: 'rejected', reviewerId: user.id, note: '이 계정은 다른 인물의 본인 인증을 완료했어요.' },
+          { where: { authorId: r.authorId, kind: 'claim', state: 'pending', id: { [Op.ne]: r.id } }, ...opt },
         );
       } else if (r.kind === 'license') {
         check(
@@ -942,6 +959,14 @@ post(
       if (xp) review.data = { ...r.data, xp };
     }
     await r.update(review, opt);
+    if (r.kind === 'report') {
+      // Approved reports can make the page inaccessible. Keep the outcome readable in the inbox.
+      await require('../models').Notification.create({
+        userId: r.authorId, type: 'system', relatedId: r.id,
+        title: approve ? '신고 처리 완료 · 비공개 전환' : '신고 검토 완료 · 반려',
+        message: page.name + ' · ' + note,
+      }, opt);
+    }
     if (approve && r.kind === 'event') await fans.alert(page, '새 활동 기록이 승인됐어요.', opt);
     if (approve && ['new', 'event', 'edit'].includes(r.kind))
       await launch.metric(r.authorId, page.id, 'contribute', opt);
@@ -1005,9 +1030,27 @@ async function remove(user, pageId, body, opt) {
 post('/:id/cancel', async ({ user, body, params }, opt) => {
   const page = await pageFor(params.id, opt, false);
   if (ex.authorized(page)) await ex.advance(page, await ex.market(page, opt), opt);
-  await remove(user, page.id, body, opt);
-  return { message: '미체결 잔량을 취소했어요.' };
+  const row = await remove(user, page.id, body, opt);
+  const cancelled = row.remaining;
+  const refundedPO = row.sellerId ? 0 : cancelled * row.price;
+  return {
+    id: row.id, state: row.state, cancelled, refundedPO,
+    message: row.sellerId
+      ? '매도 주문 중 미체결 ' + cancelled + '주를 취소했어요. 다시 판매할 수 있어요.'
+      : '매수 주문 중 미체결 ' + cancelled + '주를 취소하고 예약금 ' +
+        refundedPO.toLocaleString('ko-KR') + ' PO를 돌려드렸어요.',
+  };
 });
+function orderReceipt(row, quantity) {
+  const filled = quantity - row.remaining;
+  const cancelled = row.state === 'cancelled' ? row.remaining : 0;
+  const remaining = row.state === 'open' ? row.remaining : 0;
+  const side = row.sellerId ? '매도' : row.primarySale ? '발행 신청' : '매수';
+  const parts = [side + ' ' + quantity + '주', '체결 ' + filled + '주'];
+  if (remaining) parts.push('대기 ' + remaining + '주');
+  if (cancelled) parts.push('취소 ' + cancelled + '주');
+  return { id: row.id, state: row.state, price: row.price, quantity, filled, remaining, cancelled, message: parts.join(' · ') };
+}
 function order(ask) {
   return async ({ user, body, params, rejectSoldOut }, opt) => {
     const page = await pageFor(params.id, opt),
@@ -1090,11 +1133,7 @@ function order(ask) {
     if (ex.phase(page, m) === 'live') await ex.match(page, m, opt, false, row.id);
     else if (!m.nextAt) await m.update({ nextAt: m.opensAt || ex.nextBatch() }, opt);
     await row.reload(opt);
-    return {
-      message: row.remaining ? '주문 접수 · 미체결 ' + row.remaining + '주' : '전량 체결됐어요.',
-      id: row.id,
-      remaining: row.remaining,
-    };
+    return orderReceipt(row, quantity);
   };
 }
 router.get(
@@ -1106,7 +1145,12 @@ router.get(
       where: { key, pageId: params.id, userId: user.id, kind: ['bid', 'offer'] },
     });
     check(entry, '아직 접수가 확인되지 않습니다. 내 주문 내역을 확인하세요.', 404);
-    return { message: '이미 접수한 주문입니다. 내 주문 내역을 확인하세요.', id: entry.offerId };
+    const ask = entry.kind === 'offer';
+    const row = await (ask ? Offer : Bid).findOne({
+      where: { id: entry.offerId, pageId: params.id, [ask ? 'sellerId' : 'userId']: user.id },
+    });
+    if (!row) return { id: entry.offerId, state: 'unknown', message: '주문 접수 기록이 있어요. 다시 주문하기 전에 내 거래 내역을 확인하세요.' };
+    return orderReceipt(row, entry.quantity);
   }),
 );
 post('/:id/offer', order(true));

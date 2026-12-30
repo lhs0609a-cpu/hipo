@@ -45,6 +45,19 @@ function external(text, address) {
 function token() {
   return localStorage.getItem('token');
 }
+const initialSession = token();
+function refreshAccount() {
+  if (initialSession !== token()) {
+    document.body.hidden = true;
+    location.reload();
+  }
+}
+window.addEventListener('storage', refreshAccount);
+window.addEventListener('pageshow', e => { if (e.persisted) refreshAccount(); });
+function resumeAfterLogin(intent) {
+  sessionStorage.setItem('hipo.resume', JSON.stringify({ id, intent, until: Date.now() + 900000 }));
+  location.assign('/app?target=login&return=person');
+}
 async function api(path, body, privateRequest = false, method = body ? 'POST' : 'GET') {
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
@@ -57,22 +70,58 @@ async function api(path, body, privateRequest = false, method = body ? 'POST' : 
     signal: AbortSignal.timeout(18000),
   });
   const data = await response.json().catch(() => ({}));
+  if (headers.Authorization && headers.Authorization !== 'Bearer ' + token())
+    throw Error('계정이 변경되었습니다. 현재 계정으로 다시 시도해주세요.');
+  const expired = response.status === 401 || (response.status === 403 &&
+    (['TOKEN_EXPIRED', 'INVALID_TOKEN', 'ACCOUNT_RESTRICTED'].includes(data.code) ||
+     ['토큰이 만료되었습니다', '유효하지 않은 토큰입니다', '이용이 제한된 계정입니다.'].includes(data.error)));
+  const signIn = expired && headers.Authorization && headers.Authorization === 'Bearer ' + token();
+  if (signIn) {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  }
   if (!response.ok)
     throw Object.assign(new Error(data.error || data.message || '요청을 완료하지 못했어요.'), {
-      status: response.status,
+      status: response.status, signIn,
     });
   return data;
 }
-const draftKey = 'hipo.wiki.' + (id || 'new');
-const writePath = id ? '/write?edit=' + id : '/write';
+// Keep the original entry point stable even when the author corrects the name.
+const seedName = writing && !id ? (params.get('name') || '').trim().slice(0, 80) : '';
+const draftTarget = id || (seedName ? 'new.' + seedName : 'new');
+const guestDraft = 'hipo.draft.guest.' + draftTarget;
+const transferKey = 'hipo.draft.login';
+function resolveDraft() {
+  if (!initialSession) return guestDraft;
+  const owner = JSON.parse(localStorage.getItem('user') || 'null')?.id;
+  if (!owner) throw Error('계정을 확인할 수 없어요. 다시 로그인해주세요.');
+  const key = 'hipo.draft.user.' + encodeURIComponent(owner) + '.' + draftTarget;
+  if (sessionStorage.getItem(transferKey) === guestDraft) {
+    sessionStorage.removeItem(transferKey);
+    const pending = sessionStorage.getItem(guestDraft);
+    if (pending && !sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, pending);
+      sessionStorage.removeItem(guestDraft);
+    }
+  }
+  return key;
+}
+const writePath = id ? '/write?edit=' + id : seedName ? '/write?' + new URLSearchParams({ name: seedName }) : '/write';
 const login = '/app?target=login&return=write';
 function remember() {
-  if (writing) sessionStorage.setItem('hipo.writeReturn', writePath);
+  try {
+    if (writing) sessionStorage.setItem('hipo.writeReturn', writePath);
+    return true;
+  } catch {
+    return false;
+  }
 }
 async function account() {
-  if (!token()) return;
+  const current = token();
+  if (!current) return;
   try {
     const { user } = await api('/auth/me', null, true);
+    if (current !== token()) return;
     $('account').textContent = '@' + user.username;
     $('account').href = '/app?target=people';
     if (writing) {
@@ -80,7 +129,7 @@ async function account() {
       $('signup').hidden = true;
     }
   } catch (e) {
-    if (e.status === 401 || e.status === 403) {
+    if (current === token() && (e.status === 401 || e.status === 403)) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
     }
@@ -108,7 +157,7 @@ function empty(title, message, cta) {
   return box;
 }
 let seq = 0;
-async function search(q = '', offset = 0) {
+async function search(q = '', offset = 0, focusResults = false) {
   const i = ++seq,
     results = $('results');
   const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
@@ -119,12 +168,24 @@ async function search(q = '', offset = 0) {
   }
   if ($('records')) $('records').hidden = !recordCount;
   results.textContent = '인물을 불러오고 있어요.';
+  results.setAttribute('aria-busy', 'true');
+  $('resultTitle').textContent = '인물 사전';
+  if ($('foundCount')) $('foundCount').textContent = q ? q + ' 검색 중…' : '인물 수 확인 중…';
+  function move(start) {
+    const url = new URL(location.href);
+    if (start) url.searchParams.set('page', String(start / 100 + 1));
+    else url.searchParams.delete('page');
+    history.replaceState(null, '', url);
+    search(q, start, true);
+  }
   try {
     const { pages, total } = await api(people + '/?q=' + encodeURIComponent(q) + '&offset=' + offset);
     if (i !== seq) return;
+    if (offset && offset >= total) return move(Math.max(0, Math.ceil(total / 100) - 1) * 100);
+    const count = total.toLocaleString('ko-KR');
     $('resultTitle').textContent = q
-      ? '인물 ' + (total ?? pages.length) + '명 · 기록 ' + recordCount + '건'
-      : '인물 사전 · ' + total.toLocaleString('ko-KR') + '명';
+      ? '인물 ' + count + '명' + (recordCount ? ' · 기록 ' + recordCount + '건' : '')
+      : '인물 사전 · ' + count + '명';
     if ($('foundCount')) $('foundCount').textContent = (q ? q + ' · ' : '전체 ') + total.toLocaleString('ko-KR') + '명';
     results.replaceChildren();
     for (const p of pages) {
@@ -135,38 +196,51 @@ async function search(q = '', offset = 0) {
       results.append(card);
     }
     if (total > 100) {
+      const pager = el('nav', null, 'directory-pages');
+      pager.setAttribute('aria-label', '인물 사전 페이지');
+      const range = el('span', (offset / 100 + 1) + ' / ' + Math.ceil(total / 100) + '쪽');
       for (const [label, start] of [
         ['이전', offset - 100],
         ['다음', offset + 100],
       ]) {
-        if (start < 0 || start >= total) continue;
+        if (label === '다음') pager.append(range);
         const b = el('button', label, 'btn');
         b.type = 'button';
-        b.onclick = () => search(q, start);
-        results.append(b);
+        b.disabled = start < 0 || start >= total;
+        b.onclick = () => move(start);
+        pager.append(b);
       }
+      results.append(pager);
     }
-    if (!pages.length && !recordCount)
+    if (!pages.length && recordCount) {
+      results.append(link('관련 기록 ' + recordCount + '건 보기', '#records', 'sub'));
+    } else if (!pages.length) {
       results.append(
         empty(
+          q ? '일치하는 인물이 없어요' : '첫 발견자를 기다리고 있어요',
           q
-            ? recordCount
-              ? '인물 기록은 위에서 읽을 수 있어요'
-              : '일치하는 인물이 없어요'
-            : '첫 발견자를 기다리고 있어요',
-          q
-            ? recordCount
-              ? '아직 인물 사전에 등록된 거래 종목은 없어요.'
-              : '다른 활동명으로 검색하거나 새 인물을 등록해 주세요.'
+            ? '다른 활동명으로 검색하거나 새 인물을 등록해 주세요.'
             : '처음 등록한 문서가 승인되면 최초 발견자로 기록됩니다.',
           link('인물 작성하기', '/write?name=' + encodeURIComponent(q), 'btn'),
         ),
       );
+    }
   } catch {
     if (i !== seq) return;
+    if ($('foundCount')) $('foundCount').textContent = q ? q + ' · 인물 수 확인 실패' : '인물 수 확인 실패';
     const again = el('button', '다시 시도', 'sub');
-    again.onclick = () => search(q);
+    again.type = 'button';
+    again.onclick = () => search(q, offset, true);
     results.replaceChildren(empty('목록을 불러오지 못했어요', '연결 상태를 확인해 주세요.', again));
+  } finally {
+    if (i === seq) {
+      results.removeAttribute('aria-busy');
+      if (focusResults) {
+        $('resultTitle').tabIndex = -1;
+        $('resultTitle').focus({ preventScroll: true });
+        $('resultTitle').scrollIntoView({ block: 'start' });
+      }
+    }
   }
 }
 function show(name) {
@@ -320,14 +394,13 @@ async function profile() {
         b.style.cssText = 'text-align:left;min-height:44px;border:1px solid #ceddf6;border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer;color:#173876;background:'+(selected?'#d7e5ff':'white');
         b.disabled = voted;
         b.onclick = async () => {
-          if (!token()) {
-            sessionStorage.setItem('hipo.resume', JSON.stringify({ id, until: Date.now()+900000 }));
-            return location.assign('/app?target=login');
-          }
+          const intent = { kind: 'daily', date: today.date, choice };
+          if (!token()) return resumeAfterLogin(intent);
           for (const child of choices.children) child.disabled = true;
           try {
             renderPoll(await api(people+'/'+id+'/daily',{date:today.date,choice},true));
           } catch(e) {
+            if (e.signIn) return resumeAfterLogin(intent);
             status.textContent = e.message;
             for (const child of choices.children) child.disabled = false;
             if (e.status === 409) {
@@ -358,15 +431,14 @@ async function profile() {
     const action = (label, kind, enabled) => {
       const b = el('button', label, 'btn');
       b.onclick = async () => {
-        if (!token()) {
-          sessionStorage.setItem('hipo.resume', JSON.stringify({ id, until: Date.now() + 900000 }));
-          return location.assign('/app?target=login');
-        }
+        const intent = { kind: enabled ? kind : 'visit' };
+        if (!token()) return resumeAfterLogin(intent);
         b.disabled = true;
         try {
           await api(people + '/' + id + '/fans', { kind, enabled }, true);
           location.reload();
         } catch (e) {
+          if (e.signIn) return resumeAfterLogin(intent);
           notice.textContent = e.message;
           b.disabled = false;
         }
@@ -412,6 +484,8 @@ async function profile() {
   await openMarket(view, 'person', id, { head, cols });
 }
 async function editor() {
+  let draftKey;
+  try { draftKey = resolveDraft(); } catch {}
   show('editor');
   remember();
   $('account').href = login;
@@ -419,12 +493,19 @@ async function editor() {
   $('submit').textContent = token() ? '심사 요청' : '로그인 후 심사 요청';
   const original = id
     ? (await api(people + '/' + id)).page
-    : { name: (params.get('name') || '').slice(0, 80) };
+    : { name: seedName };
   if (id) {
     $('editTitle').textContent = '인물 정보 수정 제안';
     document.title = '편집 · ' + original.name + ' | HIPO';
   } else document.title = '새 인물 작성 | HIPO';
-  const saved = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
+  let saved;
+  try {
+    if (!draftKey) throw Error('Draft storage unavailable');
+    const stored = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
+    if (stored && typeof stored === 'object' && !Array.isArray(stored)) saved = stored;
+  } catch {
+    $('draft').textContent = '임시 저장한 내용을 읽지 못했어요. 작성 전 저장 공간을 확인해주세요.';
+  }
   const stale = saved && id && saved.version !== original.version;
   const form = $('document');
   const controls = {};
@@ -441,7 +522,7 @@ async function editor() {
       input.pattern = 'https://.+';
     }
     input.readOnly = !!id && (['name', 'handle'].includes(k) || (!!original.catalogCode && ['job', 'agency'].includes(k)));
-    input.value = (!stale && !input.readOnly ? saved?.[k] : null) ?? original[k] ?? '';
+    input.value = !stale && !input.readOnly && typeof saved?.[k] === 'string' ? saved[k] : original[k] ?? '';
     controls[k] = input;
     label.append(input);
     $(optional ? 'extra' : 'fields').append(label);
@@ -490,27 +571,56 @@ async function editor() {
     $('draft').textContent =
       '다른 편집이 승인돼 최신 문서를 열었습니다. 이전 초안은 자동으로 반영하지 않았어요.';
   else if (saved) $('draft').textContent = '이 탭에 저장했던 초안을 불러왔어요.';
+  let persisted = false;
   function save() {
     const data = snapshot();
-    sessionStorage.setItem(draftKey, JSON.stringify(data));
-    $('draft').textContent = '이 탭에 임시 저장됨 · 탭을 닫으면 사라져요.';
+    persisted = false;
+    try {
+      if (!draftKey || initialSession !== token()) throw Error('Draft storage unavailable');
+      const raw = Object.fromEntries(Object.entries(controls).map(([key, input]) => [key, input.value]));
+      sessionStorage.setItem(draftKey, JSON.stringify({ ...data, ...raw }));
+      persisted = true;
+      $('draft').textContent = '이 탭에 임시 저장됨 · 탭을 닫으면 사라져요.';
+    } catch {
+      $('draft').textContent = '임시 저장에 실패했어요. 화면을 떠나기 전에 작성한 내용을 복사해주세요.';
+    }
     return data;
   }
   form.oninput = save;
+  const beforeLogin = (event) => {
+    save();
+    if (persisted && remember()) {
+      try {
+        sessionStorage.setItem(transferKey, draftKey);
+        return true;
+      } catch {}
+    }
+    event.preventDefault();
+    $('feedback').textContent = '초안을 저장할 수 없어 입력 화면을 유지했어요. 내용을 복사하고 브라우저 저장 공간을 확인해주세요.';
+    return false;
+  };
+  if (!token()) {
+    $('account').addEventListener('click', beforeLogin);
+    $('signup').addEventListener('click', beforeLogin);
+  }
   $('submit').disabled = false;
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const data = save();
+    if ($('submit').disabled) return;
+    if (token() !== initialSession) return refreshAccount();
     if (!token()) {
-      location.assign(login);
+      if (beforeLogin(e)) location.assign(login);
       return;
     }
+    const data = save();
     $('submit').disabled = true;
     $('feedback').textContent = '심사 요청 중…';
     try {
       const result = await api(people + (id ? '/' + id + '/review' : '/'), data, true);
-      sessionStorage.removeItem(draftKey);
-      sessionStorage.removeItem('hipo.writeReturn');
+      try {
+        if (draftKey) sessionStorage.removeItem(draftKey);
+        sessionStorage.removeItem('hipo.writeReturn');
+      } catch {}
       $('editor').replaceChildren(
         empty(
           '심사 요청이 접수됐어요',
@@ -523,11 +633,7 @@ async function editor() {
       $('feedback').textContent = err.status
         ? err.message
         : '연결을 확인하세요. 다시 제출하기 전에 내 신청 내역을 확인해 주세요.';
-      if (err.status === 401) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        location.assign(login);
-      }
+      if (err.signIn && beforeLogin(e)) location.assign(login);
       $('submit').disabled = false;
     }
   };
@@ -549,8 +655,10 @@ async function start() {
       const q = $('search').elements[0].value.trim();
       history.replaceState(null,'',q ? '/?q=' + encodeURIComponent(q) : '/');
       search(q);
-      if (quoteFilter === 'watch') $('filters').querySelector('button').click();
-      loadQuotes(q);
+      if (quoteFilter === 'watch') {
+        quoteQuery = q;
+        $('filters').querySelector('button').click();
+      } else loadQuotes(q);
       const dest = 'quotes';
       $(dest).scrollIntoView({ behavior: 'smooth' });
     };
@@ -563,9 +671,11 @@ async function start() {
     const initial = (params.get('q') || '').trim().slice(0,80);
     $('search').elements[0].value = initial;
     quoteQuery = initial;
-    search(initial);
+    const page = Number(params.get('page'));
+    const start = Number.isSafeInteger(page) && page > 1 && page <= 100001 ? (page - 1) * 100 : 0;
+    search(initial, start, start > 0);
     initQuotes();
-    if (initial) $('quotes').scrollIntoView();
+    if (initial && !start) $('quotes').scrollIntoView();
     api(people + '/pulse', undefined, true)
       .then(({ pages, records }) => {
         const box = $('pulseNews');

@@ -33,6 +33,7 @@ const accounts = batch(async (ids) => {
     return { user, restricted: denied.has(id) && user?.role !== 'admin' };
   });
 });
+const current = (user, version = 0) => user && !user.closedAt && user.sessionVersion === version;
 async function authenticateToken(req, res, next) {
   try {
     const authHeader = req.headers['authorization'];
@@ -47,20 +48,20 @@ async function authenticateToken(req, res, next) {
     // 사용자 조회
     const { user, restricted } = await accounts(decoded.userId);
 
-    if (!user) {
+    if (!current(user, decoded.version)) {
       return res.status(401).json({ error: '유효하지 않은 토큰입니다' });
     }
 
     // request에 사용자 정보 추가
-    if (restricted) return res.status(403).json({ error: '이용이 제한된 계정입니다.' });
+    if (restricted) return res.status(403).json({ code: 'ACCOUNT_RESTRICTED', error: '이용이 제한된 계정입니다.' });
     req.user = user;
     next();
   } catch (error) {
     if (error.name === 'JsonWebTokenError') {
-      return res.status(403).json({ error: '유효하지 않은 토큰입니다' });
+      return res.status(403).json({ code: 'INVALID_TOKEN', error: '유효하지 않은 토큰입니다' });
     }
     if (error.name === 'TokenExpiredError') {
-      return res.status(403).json({ error: '토큰이 만료되었습니다' });
+      return res.status(403).json({ code: 'TOKEN_EXPIRED', error: '토큰이 만료되었습니다' });
     }
     return res.status(500).json({ error: '인증 처리 중 오류가 발생했습니다' });
   }
@@ -77,7 +78,7 @@ async function optionalAuth(req, res, next) {
         const decoded = verify(token);
         const { user, restricted } = await accounts(decoded.userId);
 
-        if (user && !restricted) {
+        if (current(user, decoded.version) && !restricted) {
           req.user = user;
         }
       } catch (error) {
@@ -116,3 +117,9 @@ module.exports = authenticateToken;
 module.exports.authenticateToken = authenticateToken;
 module.exports.optionalAuth = optionalAuth;
 module.exports.isAdmin = isAdmin;
+module.exports.socketSession = async (token) => {
+  const { userId, exp, version } = verify(token);
+  if (!userId) return null;
+  const { user, restricted } = await accounts(userId);
+  return current(user, version) && !restricted ? { userId: user.id, username: user.username, expiresAt: exp && exp * 1000 } : null;
+};

@@ -1,0 +1,48 @@
+{
+  "started": "2026-12-29T03:05:18.668Z",
+  "population": 100000,
+  "node": "v24.20.0",
+  "phases": [
+    {
+      "label": "login-burst",
+      "parallel": 24,
+      "done": 96,
+      "failed": 0,
+      "errors": {},
+      "seconds": 6.5,
+      "rps": 15,
+      "p50ms": 1628,
+      "p95ms": 1810,
+      "p99ms": 2647,
+      "maxms": 2647,
+      "rssMB": 136
+    },
+    {
+      "label": "mixed-wallet-sessions",
+      "parallel": 24,
+      "done": 10000,
+      "failed": 0,
+      "errors": {},
+      "seconds": 28.86,
+      "rps": 347,
+      "p50ms": 78,
+      "p95ms": 117,
+      "p99ms": 151,
+      "maxms": 624,
+      "rssMB": 236
+    }
+  ],
+  "seed": {
+    "users": 100000,
+    "wallets": 100000,
+    "grants": 100000,
+    "po": 1000000000
+  },
+  "deadlineMs": 10000,
+  "audit": {
+    "users": 100000,
+    "po": 1000000000,
+    "drift": 0
+  },
+  "finished": "2026-12-29T03:06:03.466Z"
+}

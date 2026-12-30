@@ -11,7 +11,7 @@ import {
   Pressable,
 } from 'react-native';
 import ExchangeChart from '../components/ExchangeChart';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAuth } from '../contexts/AuthContext';
 import { getSavedUser } from '../api/auth';
 import { getUserProfile, followUser } from '../api/users';
 import api from '../api/client';
@@ -20,6 +20,7 @@ import Button from '../components/Button';
 import { SectionCard, ListItem, StatsCard } from '../components/Card';
 
 export default function ProfileScreen({ navigation, route }) {
+  const { logout } = useAuth();
   const [user, setUser] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,18 +38,15 @@ export default function ProfileScreen({ navigation, route }) {
   const loadProfile = async () => {
     try {
       setLoading(true);
+      setUser(null);
+      setPosts([]);
       const currentUserData = await getSavedUser();
       setCurrentUser(currentUserData);
 
-      const targetUserId = userId && userId !== currentUserData.id ? userId : currentUserData.id;
-
-      if (targetUserId === userId) {
-        const profileData = await getUserProfile(userId);
-        setUser(profileData.user);
-      } else {
-        setUser(currentUserData);
-      }
-
+      const targetUserId = userId || currentUserData?.id;
+      if (!targetUserId) return;
+      const profileData = await getUserProfile(targetUserId);
+      setUser(profileData.user);
       await loadUserPosts(targetUserId, 1);
     } catch (error) {
       console.error('Profile load error:', error);
@@ -90,7 +88,7 @@ export default function ProfileScreen({ navigation, route }) {
       setUser({
         ...user,
         isFollowing: result.isFollowing,
-        followersCount: result.isFollowing ? user.followersCount + 1 : user.followersCount - 1,
+        followersCount: Math.max(0, user.followersCount + Number(result.isFollowing) - Number(user.isFollowing)),
       });
     } catch (error) {
       console.error('Follow error:', error);
@@ -106,19 +104,14 @@ export default function ProfileScreen({ navigation, route }) {
       {
         text: '확인',
         onPress: async () => {
-          await AsyncStorage.removeItem('token');
-          await AsyncStorage.removeItem('user');
-          if (Platform.OS === 'web') {
-            window.location.href = '/';
-          } else {
-            navigation.replace('Auth');
-          }
+          if (!await logout()) return;
+          if (Platform.OS === 'web') window.location.href = '/';
         },
       },
     ]);
   };
 
-  if (loading || !user) {
+  if (loading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={theme.colors.primary} />
@@ -126,7 +119,17 @@ export default function ProfileScreen({ navigation, route }) {
     );
   }
 
-  const isOwnProfile = !userId || userId === currentUser?.id;
+  if (!user) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Text>프로필을 불러올 수 없어요.</Text>
+        <Pressable accessibilityRole="button" onPress={loadProfile} hitSlop={12}>
+          <Text>다시 시도</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  const isOwnProfile = user.id === currentUser?.id;
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Profile Header */}
@@ -145,7 +148,7 @@ export default function ProfileScreen({ navigation, route }) {
 
           <View style={styles.profileInfo}>
             <Text style={styles.username}>{user.username}</Text>
-            <Text style={styles.email}>{user.email}</Text>
+            {isOwnProfile && !!user.email && <Text style={styles.email}>{user.email}</Text>}
           </View>
         </View>
 
@@ -188,11 +191,11 @@ export default function ProfileScreen({ navigation, route }) {
         )}
       </SectionCard>
       {/* Asset Info */}
-      <SectionCard title="자산 정보">
-        <ListItem
+      <SectionCard title={isOwnProfile ? "자산 정보" : "신뢰 정보"}>
+        {isOwnProfile && user.poBalance != null && <ListItem
           title="PO 잔액"
-          right={<Text style={styles.assetValue}>{(user.poBalance || 0).toLocaleString()} P</Text>}
-        />
+          right={<Text style={styles.assetValue}>{user.poBalance.toLocaleString()} P</Text>}
+        />}
         <ListItem
           title="신뢰도"
           right={

@@ -48,19 +48,25 @@ export default function ShareholderCommunityScreen({ route, navigation }) {
 
   const flatListRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const selectedRoom = useRef({ id: null, vip: false });
+  const messageRequest = useRef(0);
 
   // 소켓 연결 및 이벤트 설정
   useEffect(() => {
     let cleanupFunctions = [];
+    let disposed = false;
 
     const setupSocket = async () => {
       try {
         await shareholderSocketService.connect();
+        if (disposed) return;
         setSocketConnected(true);
 
         // 새 메시지 리스너
         const removeNewMessage = shareholderSocketService.addListener('new_message', (message) => {
-          setMessages(prev => [...prev, message]);
+          const { id, vip } = selectedRoom.current;
+          if (message.communityId !== id || !!message.isVipRoom !== vip) return;
+          loadMessages(id, vip);
           setTimeout(() => {
             flatListRef.current?.scrollToEnd({ animated: true });
           }, 100);
@@ -127,17 +133,20 @@ export default function ShareholderCommunityScreen({ route, navigation }) {
     setupSocket();
 
     return () => {
+      disposed = true;
+      messageRequest.current++;
+      clearTimeout(typingTimeoutRef.current);
       cleanupFunctions.forEach(fn => fn());
-      shareholderSocketService.leaveCommunity();
+      shareholderSocketService.disconnect();
     };
   }, []);
 
   // 커뮤니티 로드 후 소켓 방 참여
   useEffect(() => {
-    if (community && userInfo?.isMember && socketConnected) {
+    if (community && userInfo?.isMember && socketConnected && ['chat', 'vip'].includes(activeTab)) {
       const isVipRoom = activeTab === 'vip';
       shareholderSocketService.joinCommunity(community.id, isVipRoom);
-    }
+    } else shareholderSocketService.leaveCommunity();
   }, [community, userInfo?.isMember, socketConnected, activeTab]);
 
   useEffect(() => {
@@ -163,7 +172,10 @@ export default function ShareholderCommunityScreen({ route, navigation }) {
         setUserInfo(communityData.data.userInfo);
 
         if (communityData.data.userInfo?.canAccess) {
-          await loadMessages(communityData.data.community.id);
+          const id = communityData.data.community.id;
+          const vip = selectedRoom.current.id === id && selectedRoom.current.vip;
+          selectedRoom.current = { id, vip };
+          await loadMessages(id, vip);
           await loadNotices(communityData.data.community.id);
           await loadMembers(communityData.data.community.id);
         }
@@ -177,10 +189,13 @@ export default function ShareholderCommunityScreen({ route, navigation }) {
   };
 
   const loadMessages = async (communityId, isVipRoom = false) => {
+    if (selectedRoom.current.id !== communityId || selectedRoom.current.vip !== isVipRoom) return;
+    const request = ++messageRequest.current;
     try {
       const response = await shareholderCommunityAPI.getMessages(communityId, { isVipRoom: isVipRoom ? 'true' : 'false' });
-      setMessages(response.data || []);
+      if (request === messageRequest.current) setMessages(response.data || []);
     } catch (error) {
+      if (request === messageRequest.current) setMessages([]);
       console.error('Load messages error:', error);
     }
   };
@@ -210,6 +225,10 @@ export default function ShareholderCommunityScreen({ route, navigation }) {
   }, []);
 
   const handleTabChange = async (tab) => {
+    selectedRoom.current = { id: community.id, vip: tab === 'vip' };
+    messageRequest.current++;
+    setMessages([]);
+    setTypingUsers([]);
     setActiveTab(tab);
 
     if (tab === 'chat' || tab === 'vip') {
@@ -218,11 +237,6 @@ export default function ShareholderCommunityScreen({ route, navigation }) {
       // 이전 메시지 로드
       await loadMessages(community.id, isVipRoom);
 
-      // 소켓 방 변경
-      if (socketConnected) {
-        shareholderSocketService.leaveCommunity();
-        shareholderSocketService.joinCommunity(community.id, isVipRoom);
-      }
     }
   };
 
@@ -293,25 +307,8 @@ export default function ShareholderCommunityScreen({ route, navigation }) {
       setSending(true);
       const isVipRoom = activeTab === 'vip';
 
-      // 소켓으로 실시간 전송
-      const sent = shareholderSocketService.sendMessage(
-        content,
-        {
-          username: user?.username,
-          displayName: user?.displayName || user?.username,
-          profileImage: user?.profileImage
-        },
-        userInfo?.tier,
-        userInfo?.tierBadge,
-        userInfo?.tierColor,
-        userInfo?.shares
-      );
-
-      // 소켓 전송 실패 시 API로 전송
-      if (!sent) {
-        await shareholderCommunityAPI.sendMessage(community.id, content, isVipRoom);
-        await loadMessages(community.id, isVipRoom);
-      }
+      await shareholderCommunityAPI.sendMessage(community.id, content, isVipRoom);
+      await loadMessages(community.id, isVipRoom);
 
       setTimeout(() => {
         flatListRef.current?.scrollToEnd({ animated: true });

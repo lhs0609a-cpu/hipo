@@ -1,0 +1,363 @@
+[
+  {
+    "phase": "baseline",
+    "report": {
+      "started": "2026-12-29T06:16:57.631Z",
+      "population": 100000,
+      "node": "v24.20.0",
+      "phases": [
+        {
+          "label": "read",
+          "count": 61792,
+          "p95ms": 72,
+          "p99ms": 239,
+          "maxms": 10253
+        },
+        {
+          "label": "login-session",
+          "count": 111,
+          "p95ms": 943,
+          "p99ms": 1565,
+          "maxms": 1610
+        },
+        {
+          "label": "order-cancel",
+          "count": 277,
+          "p95ms": 1054,
+          "p99ms": 2785,
+          "maxms": 4811
+        }
+      ],
+      "seed": {
+        "users": 100000,
+        "wallets": 100000,
+        "grants": 100000,
+        "po": 1000000000
+      },
+      "durationMs": 300000,
+      "deadlineMs": 10000,
+      "seconds": 310,
+      "calls": 63376,
+      "distinctReadUsers": 61792,
+      "failed": 9,
+      "errors": {
+        "order-cancel buy HTTP 500": 5,
+        "order-cancel cancel HTTP 500": 3,
+        "read ETIMEDOUT": 1
+      },
+      "audit": {
+        "users": 100000,
+        "po": 999999460,
+        "drift": 3
+      },
+      "inventory": {
+        "openOffers": 0,
+        "openBids": 3,
+        "reservedShares": 0,
+        "reservationMismatch": 0,
+        "invalidOpenOrders": 0,
+        "orphanPositions": 0,
+        "walletMismatch": 0,
+        "missingWallet": 0,
+        "unclaimedShares": 0,
+        "shareMismatch": 0,
+        "reservedPO": "540",
+        "platformPO": "0",
+        "escrowPO": "0",
+        "dialect": "sqlite",
+        "pages": 1,
+        "legacy": 0,
+        "legacyIssued": 0,
+        "linkedOwners": 0,
+        "missingExpiry": 0,
+        "overAllocated": 0,
+        "invalidPositions": 0,
+        "legacyOpen": 0,
+        "negativePO": 0,
+        "virtualPO": "999999460",
+        "poolPO": "0"
+      }
+    },
+    "reopenedCopy": {
+      "before": {
+        "openOffers": 0,
+        "openBids": 3,
+        "reservedShares": 0,
+        "reservationMismatch": 0,
+        "invalidOpenOrders": 0,
+        "orphanPositions": 0,
+        "walletMismatch": 0,
+        "missingWallet": 0,
+        "unclaimedShares": 0,
+        "shareMismatch": 0,
+        "reservedPO": "540",
+        "platformPO": "0",
+        "escrowPO": "0",
+        "dialect": "sqlite",
+        "pages": 1,
+        "legacy": 0,
+        "legacyIssued": 0,
+        "linkedOwners": 0,
+        "missingExpiry": 0,
+        "overAllocated": 0,
+        "invalidPositions": 0,
+        "legacyOpen": 0,
+        "negativePO": 0,
+        "virtualPO": "999999460",
+        "poolPO": "0"
+      },
+      "after": {
+        "openOffers": 0,
+        "openBids": 0,
+        "reservedShares": 0,
+        "reservationMismatch": 0,
+        "invalidOpenOrders": 0,
+        "orphanPositions": 0,
+        "walletMismatch": 0,
+        "missingWallet": 0,
+        "unclaimedShares": 0,
+        "shareMismatch": 0,
+        "reservedPO": "0",
+        "platformPO": "0",
+        "escrowPO": "0",
+        "dialect": "sqlite",
+        "pages": 1,
+        "legacy": 0,
+        "legacyIssued": 0,
+        "linkedOwners": 0,
+        "missingExpiry": 0,
+        "overAllocated": 0,
+        "invalidPositions": 0,
+        "legacyOpen": 0,
+        "negativePO": 0,
+        "virtualPO": "1000000000",
+        "poolPO": "0"
+      },
+      "accounts": {
+        "checked": 100000,
+        "correct": 100000
+      },
+      "duplicateCancelPairs": 3
+    }
+  },
+  {
+    "phase": "immediate",
+    "report": {
+      "started": "2026-12-29T06:17:44.959Z",
+      "population": 100000,
+      "node": "v24.20.0",
+      "phases": [
+        {
+          "label": "read",
+          "count": 49058,
+          "p95ms": 83,
+          "p99ms": 277,
+          "maxms": 15512
+        },
+        {
+          "label": "login-session",
+          "count": 94,
+          "p95ms": 1836,
+          "p99ms": 11872,
+          "maxms": 11872
+        },
+        {
+          "label": "order-cancel",
+          "count": 229,
+          "p95ms": 1403,
+          "p99ms": 5900,
+          "maxms": 11129
+        }
+      ],
+      "seed": {
+        "users": 100000,
+        "wallets": 100000,
+        "grants": 100000,
+        "po": 1000000000
+      },
+      "durationMs": 300000,
+      "deadlineMs": 10000,
+      "seconds": 284,
+      "calls": 50382,
+      "distinctReadUsers": 49058,
+      "failed": 13,
+      "errors": {
+        "order-cancel ETIMEDOUT": 2,
+        "read ETIMEDOUT": 10,
+        "login-session ETIMEDOUT": 1
+      },
+      "audit": {
+        "users": 100000,
+        "po": 999999820,
+        "drift": 1
+      },
+      "inventory": {
+        "openOffers": 0,
+        "openBids": 2,
+        "reservedShares": 0,
+        "reservationMismatch": 0,
+        "invalidOpenOrders": 0,
+        "orphanPositions": 0,
+        "walletMismatch": 0,
+        "missingWallet": 0,
+        "unclaimedShares": 0,
+        "shareMismatch": 0,
+        "reservedPO": "360",
+        "platformPO": "0",
+        "escrowPO": "0",
+        "dialect": "sqlite",
+        "pages": 1,
+        "legacy": 0,
+        "legacyIssued": 0,
+        "linkedOwners": 0,
+        "missingExpiry": 0,
+        "overAllocated": 0,
+        "invalidPositions": 0,
+        "legacyOpen": 0,
+        "negativePO": 0,
+        "virtualPO": "999999640",
+        "poolPO": "0"
+      }
+    },
+    "reopenedCopy": {
+      "before": {
+        "openOffers": 0,
+        "openBids": 2,
+        "reservedShares": 0,
+        "reservationMismatch": 0,
+        "invalidOpenOrders": 0,
+        "orphanPositions": 0,
+        "walletMismatch": 0,
+        "missingWallet": 0,
+        "unclaimedShares": 0,
+        "shareMismatch": 0,
+        "reservedPO": "360",
+        "platformPO": "0",
+        "escrowPO": "0",
+        "dialect": "sqlite",
+        "pages": 1,
+        "legacy": 0,
+        "legacyIssued": 0,
+        "linkedOwners": 0,
+        "missingExpiry": 0,
+        "overAllocated": 0,
+        "invalidPositions": 0,
+        "legacyOpen": 0,
+        "negativePO": 0,
+        "virtualPO": "999999640",
+        "poolPO": "0"
+      },
+      "after": {
+        "openOffers": 0,
+        "openBids": 0,
+        "reservedShares": 0,
+        "reservationMismatch": 0,
+        "invalidOpenOrders": 0,
+        "orphanPositions": 0,
+        "walletMismatch": 0,
+        "missingWallet": 0,
+        "unclaimedShares": 0,
+        "shareMismatch": 0,
+        "reservedPO": "0",
+        "platformPO": "0",
+        "escrowPO": "0",
+        "dialect": "sqlite",
+        "pages": 1,
+        "legacy": 0,
+        "legacyIssued": 0,
+        "linkedOwners": 0,
+        "missingExpiry": 0,
+        "overAllocated": 0,
+        "invalidPositions": 0,
+        "legacyOpen": 0,
+        "negativePO": 0,
+        "virtualPO": "1000000000",
+        "poolPO": "0"
+      },
+      "accounts": {
+        "checked": 100000,
+        "correct": 100000
+      },
+      "duplicateCancelPairs": 2
+    }
+  },
+  {
+    "phase": "immediateWithLoopTimer",
+    "report": {
+      "started": "2026-12-29T06:23:36.612Z",
+      "population": 100000,
+      "node": "v24.20.0",
+      "phases": [
+        {
+          "label": "read",
+          "count": 11750,
+          "p95ms": 937,
+          "p99ms": 1845,
+          "maxms": 4511
+        },
+        {
+          "label": "login-session",
+          "count": 82,
+          "p95ms": 3003,
+          "p99ms": 4443,
+          "maxms": 4443
+        },
+        {
+          "label": "order-cancel",
+          "count": 103,
+          "p95ms": 5621,
+          "p99ms": 10863,
+          "maxms": 12970
+        }
+      ],
+      "seed": {
+        "users": 100000,
+        "wallets": 100000,
+        "grants": 100000,
+        "po": 1000000000
+      },
+      "durationMs": 300000,
+      "deadlineMs": 10000,
+      "seconds": 304,
+      "calls": 12429,
+      "distinctReadUsers": 11750,
+      "failed": 0,
+      "errors": {},
+      "maxLoopDelayMs": 1170,
+      "audit": {
+        "users": 100000,
+        "po": 1000000000,
+        "drift": 0
+      },
+      "inventory": {
+        "openOffers": 0,
+        "openBids": 0,
+        "reservedShares": 0,
+        "reservationMismatch": 0,
+        "invalidOpenOrders": 0,
+        "orphanPositions": 0,
+        "walletMismatch": 0,
+        "missingWallet": 0,
+        "unclaimedShares": 0,
+        "shareMismatch": 0,
+        "reservedPO": "0",
+        "platformPO": "0",
+        "escrowPO": "0",
+        "dialect": "sqlite",
+        "pages": 1,
+        "legacy": 0,
+        "legacyIssued": 0,
+        "linkedOwners": 0,
+        "missingExpiry": 0,
+        "overAllocated": 0,
+        "invalidPositions": 0,
+        "legacyOpen": 0,
+        "negativePO": 0,
+        "virtualPO": "1000000000",
+        "poolPO": "0"
+      },
+      "finished": "2026-12-29T06:29:16.173Z"
+    },
+    "reopenedCopy": null
+  }
+]

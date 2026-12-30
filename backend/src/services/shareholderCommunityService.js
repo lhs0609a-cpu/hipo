@@ -44,6 +44,27 @@ const TIER_BADGES = {
 };
 
 class ShareholderCommunityService {
+  async restoreExpired(communityId, userId) {
+    const where = { communityId, userId, isBanned: true, bannedUntil: { [Op.lte]: new Date() } };
+    if (!await CommunityMember.findOne({ where, attributes: ['id'] })) return;
+    const transaction = await require('./tradingTransaction')();
+    try {
+      const active = await CommunityBan.count({
+        where: { communityId, userId, bannedUntil: { [Op.gt]: new Date() } }, transaction,
+      });
+      if (!active) {
+        const [changed] = await CommunityMember.update({ isBanned: false, bannedUntil: null, warningCount: 0 }, { where, transaction });
+        if (changed) {
+          const count = await CommunityMember.count({ where: { communityId, isBanned: false }, transaction });
+          await ShareholderCommunity.update({ memberCount: count, totalShareholders: count }, { where: { id: communityId }, transaction });
+        }
+      }
+      await transaction.commit();
+    } catch (error) {
+      if (!transaction.finished) await transaction.rollback();
+      throw error;
+    }
+  }
   /**
    * 사용자의 특정 주식 보유량 조회
    */
@@ -58,6 +79,7 @@ class ShareholderCommunityService {
    * 사용자의 주주 등급 계산
    */
   async getUserTier(userId, community) {
+    if (community.creatorId === userId) return SHAREHOLDER_TIERS.VIP;
     const shares = await this.getUserShareholding(userId, community.stockId);
 
     if (shares >= community.vipMinShares) {
@@ -131,6 +153,7 @@ class ShareholderCommunityService {
    * 커뮤니티 상세 조회 (사용자 등급 포함)
    */
   async getCommunityDetail(communityId, userId) {
+    if (userId) await this.restoreExpired(communityId, userId);
     const community = await ShareholderCommunity.findByPk(communityId, {
       include: [
         { model: User, as: 'creator', attributes: ['id', 'username', 'profileImage', 'displayName'] },
@@ -158,9 +181,10 @@ class ShareholderCommunityService {
         tier,
         tierBadge: TIER_BADGES[tier],
         tierColor: TIER_COLORS[tier],
-        isMember: !!membership,
-        canAccess: tier !== SHAREHOLDER_TIERS.NONE,
-        canAccessVipRoom: tier === SHAREHOLDER_TIERS.VIP,
+        isMember: userId === community.creatorId || (!!membership && !membership.isBanned),
+        canAccess: community.isActive && !membership?.isBanned &&
+          (userId === community.creatorId || shares >= community.minSharesRequired),
+        canAccessVipRoom: community.vipRoomEnabled && !membership?.isBanned && tier === SHAREHOLDER_TIERS.VIP,
         membership
       };
     }
@@ -181,6 +205,7 @@ class ShareholderCommunityService {
    * 커뮤니티 가입
    */
   async joinCommunity(communityId, userId) {
+    await this.restoreExpired(communityId, userId);
     const community = await ShareholderCommunity.findByPk(communityId);
     if (!community) {
       throw new Error('커뮤니티를 찾을 수 없습니다');
@@ -253,8 +278,7 @@ class ShareholderCommunityService {
     await member.destroy();
 
     // 멤버 수 업데이트
-    await community.decrement('memberCount');
-    await community.decrement('totalShareholders');
+    if (!member.isBanned) await community.decrement(['memberCount', 'totalShareholders']);
     if (tier === SHAREHOLDER_TIERS.VIP) {
       await community.decrement('vipCount');
     }
@@ -331,32 +355,37 @@ class ShareholderCommunityService {
   /**
    * 메시지 전송
    */
+  async roomAccess(communityId, userId, isVipRoom, write = false, notices = false) {
+    const deny = (message) => { throw Object.assign(new Error(message), { status: 403 }); };
+    if (!userId || typeof isVipRoom !== 'boolean') deny('채팅방을 확인해 주세요.');
+    const community = await ShareholderCommunity.findByPk(communityId);
+    if (!community) throw Object.assign(new Error('커뮤니티를 찾을 수 없습니다.'), { status: 404 });
+    if (!community.isActive || (!notices && !community.chatEnabled) || (isVipRoom && !community.vipRoomEnabled))
+      deny('현재 이용할 수 없는 채팅방입니다.');
+    const isCreator = community.creatorId === userId;
+    const [member, ban, shares] = await Promise.all([
+      CommunityMember.findOne({ where: { communityId, userId } }),
+      CommunityBan.findOne({ where: { communityId, userId, bannedUntil: { [Op.gt]: new Date() } } }),
+      community.stockId ? this.getUserShareholding(userId, community.stockId)
+        : require('../utils/shareholderHelper').getShareholding(userId, community.creatorId),
+    ]);
+    if (!ban && member?.isBanned && member.bannedUntil && member.bannedUntil <= new Date()) {
+      await this.restoreExpired(communityId, userId);
+      await member.reload();
+    }
+    if (!isCreator && (ban || member?.isBanned || (write && !member) || shares < community.minSharesRequired))
+      deny('이 채팅방의 참여 조건을 확인해 주세요.');
+    const tier = isCreator || shares >= community.vipMinShares ? SHAREHOLDER_TIERS.VIP
+      : shares >= community.premiumMinShares ? SHAREHOLDER_TIERS.PREMIUM : SHAREHOLDER_TIERS.REGULAR;
+    if (isVipRoom && tier !== SHAREHOLDER_TIERS.VIP) deny('VIP 채팅방은 VIP 등급만 이용 가능합니다');
+    return { community, member, tier, shares };
+  }
+
   async sendMessage(communityId, userId, content, options = {}) {
     const { isVipRoom = false } = options;
-
-    const community = await ShareholderCommunity.findByPk(communityId);
-    if (!community) {
-      throw new Error('커뮤니티를 찾을 수 없습니다');
-    }
-
-    if (!community.chatEnabled) {
-      throw new Error('채팅이 비활성화되어 있습니다');
-    }
-
-    // 멤버 확인 (크리에이터는 항상 허용)
-    const isCreator = community.creatorId === userId;
-    const member = await CommunityMember.findOne({
-      where: { communityId, userId, isBanned: false }
-    });
-    if (!member && !isCreator) {
-      throw new Error('커뮤니티 멤버가 아닙니다');
-    }
-
-    // VIP룸 접근 권한 확인 (크리에이터는 항상 VIP 접근 가능)
-    const tier = isCreator ? SHAREHOLDER_TIERS.VIP : await this.getUserTier(userId, community);
-    if (isVipRoom && tier !== SHAREHOLDER_TIERS.VIP) {
-      throw new Error('VIP 채팅방은 VIP 등급만 이용 가능합니다');
-    }
+    const { community, member, tier, shares } = await this.roomAccess(communityId, userId, isVipRoom, true);
+    if (typeof content !== 'string' || !content.trim() || content.length > 2000)
+      throw new Error('메시지를 1~2000자로 입력해 주세요.');
 
     // 슬로우 모드 확인
     if (community.slowModeSeconds > 0) {
@@ -379,12 +408,11 @@ class ShareholderCommunityService {
       throw new Error('이 커뮤니티에서는 링크를 포함할 수 없습니다');
     }
 
-    const shares = await this.getUserShareholding(userId, community.stockId);
-
     const message = await CommunityMessage.create({
       communityId,
       userId,
-      content,
+      isVipRoom,
+      content: content.trim(),
       shareholding: shares
     });
 
@@ -417,20 +445,8 @@ class ShareholderCommunityService {
   async getMessages(communityId, userId, options = {}) {
     const { limit = 50, before, isVipRoom = false } = options;
 
-    const community = await ShareholderCommunity.findByPk(communityId);
-    if (!community) {
-      throw new Error('커뮤니티를 찾을 수 없습니다');
-    }
-
-    // VIP룸 접근 권한 확인
-    if (isVipRoom) {
-      const tier = await this.getUserTier(userId, community);
-      if (tier !== SHAREHOLDER_TIERS.VIP) {
-        throw new Error('VIP 채팅방은 VIP 등급만 이용 가능합니다');
-      }
-    }
-
-    const whereClause = { communityId };
+    const { community } = await this.roomAccess(communityId, userId, isVipRoom);
+    const whereClause = { communityId, isVipRoom };
     if (before) {
       whereClause.createdAt = { [Op.lt]: before };
     }
@@ -449,7 +465,7 @@ class ShareholderCommunityService {
     // 각 메시지에 등급 정보 추가
     const messagesWithTier = messages.map(msg => {
       let tier;
-      if (msg.shareholding >= community.vipMinShares) {
+      if (msg.userId === community.creatorId || msg.shareholding >= community.vipMinShares) {
         tier = SHAREHOLDER_TIERS.VIP;
       } else if (msg.shareholding >= community.premiumMinShares) {
         tier = SHAREHOLDER_TIERS.PREMIUM;
@@ -477,7 +493,7 @@ class ShareholderCommunityService {
       throw new Error('메시지를 찾을 수 없습니다');
     }
 
-    const community = await ShareholderCommunity.findByPk(message.communityId);
+    const { community } = await this.roomAccess(message.communityId, userId, message.isVipRoom);
     if (community.creatorId !== userId && community.currentAdminId !== userId) {
       throw new Error('메시지 고정 권한이 없습니다');
     }
@@ -489,9 +505,10 @@ class ShareholderCommunityService {
   /**
    * 고정 메시지 조회
    */
-  async getPinnedMessages(communityId) {
+  async getPinnedMessages(communityId, userId, isVipRoom = false) {
+    await this.roomAccess(communityId, userId, isVipRoom);
     return await CommunityMessage.findAll({
-      where: { communityId, isPinned: true },
+      where: { communityId, isVipRoom, isPinned: true },
       include: [{
         model: User,
         as: 'author',
@@ -530,8 +547,7 @@ class ShareholderCommunityService {
   async getNotices(communityId, userId, options = {}) {
     const { limit = 20, offset = 0 } = options;
 
-    const community = await ShareholderCommunity.findByPk(communityId);
-    const tier = userId ? await this.getUserTier(userId, community) : SHAREHOLDER_TIERS.NONE;
+    const { tier } = await this.roomAccess(communityId, userId, false, false, true);
 
     // 등급에 따른 공지 필터링
     const tierOrder = ['REGULAR', 'PREMIUM', 'VIP'];
@@ -542,7 +558,7 @@ class ShareholderCommunityService {
       where: {
         communityId,
         isActive: true,
-        minTierToView: { [Op.in]: allowedTiers.length > 0 ? allowedTiers : ['REGULAR'] }
+        minTierToView: { [Op.in]: allowedTiers }
       },
       include: [{
         model: User,
@@ -559,78 +575,61 @@ class ShareholderCommunityService {
    * 멤버 경고
    */
   async warnMember(communityId, targetUserId, adminId, reason) {
-    const community = await ShareholderCommunity.findByPk(communityId);
-    if (community.creatorId !== adminId && community.currentAdminId !== adminId) {
-      throw new Error('경고 권한이 없습니다');
-    }
-
-    const member = await CommunityMember.findOne({
-      where: { communityId, userId: targetUserId }
-    });
-    if (!member) {
-      throw new Error('해당 멤버를 찾을 수 없습니다');
-    }
-
-    await CommunityWarning.create({
-      communityId,
-      userId: targetUserId,
-      adminId,
-      reason
-    });
-
-    await member.increment('warningCount');
-
-    // 3회 경고 시 자동 퇴장
-    if (member.warningCount + 1 >= 3) {
-      await this.banMember(communityId, targetUserId, adminId, '경고 3회 누적', 48);
-    }
-
-    return { warningCount: member.warningCount + 1 };
+    return this.moderateMember(communityId, targetUserId, adminId, reason, true, 48);
   }
 
-  /**
-   * 멤버 퇴장 (밴)
-   */
   async banMember(communityId, targetUserId, adminId, reason, hours = 48) {
-    const community = await ShareholderCommunity.findByPk(communityId);
-    if (community.creatorId !== adminId && community.currentAdminId !== adminId) {
-      throw new Error('퇴장 권한이 없습니다');
+    return this.moderateMember(communityId, targetUserId, adminId, reason, false, hours);
+  }
+
+  async moderateMember(communityId, userId, adminId, reason, warning, hours) {
+    if (typeof reason !== 'string' || !reason.trim()) throw new Error('사유를 입력해 주세요.');
+    if (!Number.isSafeInteger(hours) || hours < 1 || !Number.isFinite(new Date(Date.now() + hours * 3600000).getTime()))
+      throw new Error('이용 제한 시간을 확인해 주세요.');
+    const reasonDetail = reason.trim();
+    const category = ['PROFANITY', 'SPAM', 'FRAUD', 'DEFAMATION'].includes(reasonDetail) ? reasonDetail : 'OTHER';
+    const transaction = await require('./tradingTransaction')();
+    const opt = { transaction };
+    try {
+      const community = await ShareholderCommunity.findByPk(communityId, opt);
+      if (!community || ![community.creatorId, community.currentAdminId].includes(adminId))
+        throw new Error('관리 권한이 없습니다.');
+      if (community.creatorId === userId || adminId === userId) throw new Error('처리할 수 없는 대상입니다.');
+      const member = await CommunityMember.findOne({ where: { communityId, userId }, ...opt });
+      if (!member || member.isBanned) throw new Error('활동 중인 멤버가 아닙니다.');
+      const warningCount = member.warningCount + (warning ? 1 : 0);
+      if (warning) {
+        await CommunityWarning.create({ communityId, userId, issuedBy: adminId, reason: category, reasonDetail }, opt);
+        await member.update({ warningCount }, opt);
+      }
+      const result = { warningCount };
+      if (!warning || warningCount >= 3) {
+        const bannedUntil = new Date(Date.now() + hours * 3600000);
+        await CommunityBan.create({
+          communityId, userId, bannedBy: adminId, bannedUntil,
+          reason: warning ? 'REPEATED_WARNINGS' : category,
+          reasonDetail: warning ? '경고 3회 누적' : reasonDetail,
+        }, opt);
+        await member.update({ isBanned: true, bannedUntil }, opt);
+        const count = await CommunityMember.count({ where: { communityId, isBanned: false }, ...opt });
+        await community.update({ memberCount: count, totalShareholders: count }, opt);
+        result.bannedUntil = bannedUntil;
+      }
+      await transaction.commit();
+      return result;
+    } catch (error) {
+      if (!transaction.finished) await transaction.rollback();
+      throw error;
     }
-
-    // 크리에이터는 밴 불가
-    if (targetUserId === community.creatorId) {
-      throw new Error('커뮤니티 소유자는 퇴장시킬 수 없습니다');
-    }
-
-    const member = await CommunityMember.findOne({
-      where: { communityId, userId: targetUserId }
-    });
-    if (!member) {
-      throw new Error('해당 멤버를 찾을 수 없습니다');
-    }
-
-    const bannedUntil = new Date();
-    bannedUntil.setHours(bannedUntil.getHours() + hours);
-
-    await CommunityBan.create({
-      communityId,
-      userId: targetUserId,
-      adminId,
-      reason,
-      bannedUntil
-    });
-
-    await member.update({ isBanned: true, bannedUntil });
-    await community.decrement('memberCount');
-
-    return { bannedUntil };
   }
 
   /**
    * 멤버 보유량 업데이트 (정기 실행)
    */
-  async updateMemberShareholdings(communityId) {
+  async updateMemberShareholdings(communityId, actor) {
     const community = await ShareholderCommunity.findByPk(communityId);
+    if (!actor?.id || (actor.role !== 'admin' && actor.id !== community.creatorId && actor.id !== community.currentAdminId))
+      throw Object.assign(new Error('관리 권한이 없습니다.'), { status: 403 });
     const members = await CommunityMember.findAll({
       where: { communityId, isBanned: false }
     });
@@ -641,9 +640,9 @@ class ShareholderCommunityService {
     for (const member of members) {
       const shares = await this.getUserShareholding(member.userId, community.stockId);
 
-      // 최소 보유량 미달 시 자동 퇴장
-      if (shares < community.minSharesRequired) {
-        await member.update({ isBanned: true });
+      // Access follows current holdings. Selling shares is not a disciplinary ban.
+      if (member.userId !== community.creatorId && shares < community.minSharesRequired) {
+        await member.update({ currentShareholding: shares });
         removedCount++;
         continue;
       }

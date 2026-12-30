@@ -16,7 +16,7 @@ export const useNotifications = () => {
 };
 
 export const NotificationProvider = ({ children }) => {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, sessionVersion } = useAuth();
   const [pushToken, setPushToken] = useState(null);
   const [permissionGranted, setPermissionGranted] = useState(false);
   const [badgeCount, setBadgeCount] = useState(0);
@@ -24,100 +24,92 @@ export const NotificationProvider = ({ children }) => {
   const [registrationError, setRegistrationError] = useState('');
   const appState = useRef(AppState.currentState);
 
+  const generation = useRef(0);
   useEffect(() => {
-    if (!isAuthenticated) { setPushToken(null); return; }
-    initializeNotifications();
-
-    // App state listener
-    const subscription = AppState.addEventListener('change', handleAppStateChange);
-
+    const current = ++generation.current;
+    setPushToken(null);
+    setPermissionGranted(false);
+    setLastNotification(null);
+    setRegistrationError('');
+    setBadgeCount(0);
+    if (!isAuthenticated || !user?.id) return;
+    const active = () => generation.current === current;
+    const refresh = async () => {
+      const status = await notificationService.getPermissionStatus();
+      if (!active()) return;
+      setPermissionGranted(status === 'granted');
+      if (status === 'granted') await requestPermission();
+      else {
+        setPushToken(null);
+        if (status === 'denied') await notificationService.unregister(user.id);
+      }
+      const count = await notificationService.getBadgeCount();
+      if (active()) setBadgeCount(count);
+    };
+    notificationService.setupNotificationListeners(
+      notification => { if (active()) handleNotificationReceived(notification); },
+      response => { if (active()) handleNotificationTapped(response, active); },
+      user.id,
+    );
+    const check = () => refresh().catch(() => {
+      if (active()) setRegistrationError('알림 상태를 확인하지 못했습니다.');
+    });
+    check();
+    const subscription = AppState.addEventListener('change', next => {
+      const previous = appState.current;
+      appState.current = next;
+      if (next === 'active' && /inactive|background/.test(previous || '')) check();
+    });
     return () => {
+      generation.current++;
       subscription.remove();
       notificationService.removeNotificationListeners();
     };
-  }, [isAuthenticated, user?.id]);
-
-  const handleAppStateChange = async (nextAppState) => {
-    if (appState.current.match(/inactive|background/) && nextAppState === 'active') {
-      // App came to foreground - update badge count
-      const count = await notificationService.getBadgeCount();
-      setBadgeCount(count);
-    }
-    appState.current = nextAppState;
-  };
-
-  const initializeNotifications = async () => {
-    try {
-      // Check permission status
-      const status = await notificationService.getPermissionStatus();
-      setPermissionGranted(status === 'granted');
-
-      if (status === 'granted') {
-        // Register for push notifications
-        const token = await notificationService.registerForPushNotifications();
-        if (token) {
-          // Send token to backend
-          await notificationService.sendTokenToBackend(token);
-          setPushToken(token);
-          setRegistrationError('');
-        }
-        else setRegistrationError(notificationService.getRegistrationError() || '');
-      }
-
-      // Setup listeners
-      notificationService.setupNotificationListeners(
-        handleNotificationReceived,
-        handleNotificationTapped
-      );
-
-      // Get initial badge count
-      const count = await notificationService.getBadgeCount();
-      setBadgeCount(count);
-    } catch (error) {
-      console.error('Error initializing notifications:', error);
-      setRegistrationError(notificationService.getRegistrationError() || '알림 등록을 완료하지 못했습니다.');
-    }
-  };
+  }, [isAuthenticated, user?.id, sessionVersion]);
 
   const handleNotificationReceived = (notification) => {
-    console.log('Notification received in context:', notification);
     setLastNotification(notification);
 
     // Update badge count
     setBadgeCount(prev => prev + 1);
   };
 
-  const handleNotificationTapped = (response) => {
-    console.log('Notification tapped in context:', response);
+  const handleNotificationTapped = (response, active) => {
     const { notification } = response;
     setLastNotification(notification);
 
     // Handle navigation based on notification data
     if (notification.request.content.data) {
-      handleNotificationAction(notification.request.content.data);
+      openNotification(notification.request.content.data, active);
     }
   };
 
-  const handleNotificationAction = (data) => {
-    // Handle different notification types
-    console.log('Handling notification action:', data);
-
-    openNotification(data);
-  };
-
+  const registering = useRef(null);
   const requestPermission = async () => {
+    const current = generation.current;
+    if (!isAuthenticated || !user?.id || registering.current === current) return false;
+    registering.current = current;
     try {
       const token = await notificationService.registerForPushNotifications();
-      setPermissionGranted((await notificationService.getPermissionStatus()) === 'granted');
-      if (token) {
-        await notificationService.sendTokenToBackend(token);
+      const status = await notificationService.getPermissionStatus();
+      if (current !== generation.current) return false;
+      setPermissionGranted(status === 'granted');
+      if (token && status === 'granted') {
+        await notificationService.sendTokenToBackend(token, user.id);
+        if (current !== generation.current) return false;
         setPushToken(token);
         setRegistrationError('');
         return true;
       }
-    } catch (_) { /* Show registration failure separately from OS permission. */ }
-    setPushToken(null);
-    setRegistrationError(notificationService.getRegistrationError() || '알림 등록을 완료하지 못했습니다.');
+    } catch (_) {
+      // The service provides a user-facing failure reason.
+    } finally {
+      if (registering.current === current) registering.current = null;
+    }
+    if (current === generation.current) {
+      setPushToken(null);
+      setRegistrationError(notificationService.getRegistrationError() || '알림 등록을 완료하지 못했습니다.');
+    }
     return false;
   };
 
@@ -134,7 +126,8 @@ export const NotificationProvider = ({ children }) => {
       return null;
     }
 
-    return await notificationService.scheduleLocalNotification(title, body, data, seconds);
+    if (!user?.id || !isAuthenticated) return null;
+    return await notificationService.scheduleLocalNotification(title, body, { ...data, recipientId: user.id }, seconds);
   };
 
   const clearBadge = async () => {

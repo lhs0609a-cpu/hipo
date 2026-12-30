@@ -27,6 +27,8 @@ module.exports = (sequelize) => {
       type: DataTypes.STRING(255),
       allowNull: false
     },
+    sessionVersion: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0, field: 'session_version' },
+    closedAt: { type: DataTypes.DATE, field: 'closed_at' },
     profileImage: {
       type: DataTypes.STRING(255),
       field: 'profile_image'

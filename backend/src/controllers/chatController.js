@@ -1,5 +1,4 @@
-const { ChatMessage, CommunityMember, UserLevel, User, ShareholderCommunity, ChatReport, SuspiciousActivity, ViceAdmin } = require('../models');
-const { sequelize } = require('../config/database');
+const { ChatMessage, UserLevel, User, ShareholderCommunity, ChatReport, SuspiciousActivity, ViceAdmin } = require('../models');
 const { Op } = require('sequelize');
 const { getIO, sendLevelUpNotification } = require('../config/socket');
 
@@ -11,7 +10,7 @@ const FINANCIAL_SCAM_KEYWORDS = [
 ];
 
 // 외부 링크 패턴
-const EXTERNAL_LINK_PATTERN = /https?:\/\/[^\s]+/gi;
+const EXTERNAL_LINK_PATTERN = /https?:\/\/[^\s]+/i;
 
 // AI 필터링 함수
 function detectSuspiciousContent(content) {
@@ -35,20 +34,20 @@ function detectSuspiciousContent(content) {
 
 // 메시지 전송 (Socket.IO에서 호출됨)
 exports.sendMessage = async (req, res) => {
-  const transaction = await sequelize.transaction();
+  const transaction = await require('../services/tradingTransaction')();
 
   try {
-    const { communityId, content, messageType = 'TEXT', mediaUrl, replyToId } = req.body;
+    const { communityId } = req.params;
+    const { content, messageType = 'TEXT', mediaUrl, replyToId } = req.body;
     const userId = req.user.id;
 
-    // 커뮤니티 멤버 확인
-    const member = await CommunityMember.findOne({
-      where: { communityId, userId, isBanned: false }
-    });
-
-    if (!member) {
+    if (messageType === 'TEXT' && (typeof content !== 'string' || !content.trim() || content.length > 500)) {
       await transaction.rollback();
-      return res.status(403).json({ error: '해당 커뮤니티의 멤버가 아니거나 강퇴된 상태입니다' });
+      return res.status(400).json({ error: '메시지를 1~500자로 입력해 주세요.' });
+    }
+    if (replyToId && !await ChatMessage.findOne({ where: { id: replyToId, communityId, isDeleted: false }, transaction })) {
+      await transaction.rollback();
+      return res.status(404).json({ error: '이 방에서 답장할 메시지를 찾을 수 없습니다.' });
     }
 
     // AI 필터링
@@ -82,7 +81,7 @@ exports.sendMessage = async (req, res) => {
 
     // 유저 레벨 업데이트 (1 메시지 = 1 XP)
     let userLevel = await UserLevel.findOne({
-      where: { communityId, userId }
+      where: { communityId, userId }, transaction
     });
 
     if (!userLevel) {
@@ -94,7 +93,7 @@ exports.sendMessage = async (req, res) => {
       }, { transaction });
     } else {
       userLevel.messageCount += 1;
-      const levelUpResult = await userLevel.addExperience(1);
+      const levelUpResult = await userLevel.addExperience(1, { transaction });
 
       // 레벨업 알림
       if (levelUpResult.leveledUp) {
@@ -107,8 +106,8 @@ exports.sendMessage = async (req, res) => {
         });
 
         // 커뮤니티 내 레벨업 이벤트도 전송
-        const io = getIO();
-        io.to(`community:${communityId}`).emit('user_level_up', {
+        const io = getIO(true);
+        io?.to(`community:${communityId}`).emit('user_level_up', {
           userId,
           oldLevel: levelUpResult.oldLevel,
           newLevel: levelUpResult.newLevel,
@@ -121,10 +120,9 @@ exports.sendMessage = async (req, res) => {
       }
     }
 
-    await transaction.commit();
-
     // 메시지 상세 정보 로드
     const fullMessage = await ChatMessage.findByPk(message.id, {
+      transaction,
       include: [
         {
           model: User,
@@ -143,7 +141,8 @@ exports.sendMessage = async (req, res) => {
       ]
     });
 
-    // Socket.IO로 실시간 브로드캐스트 (socket.js에서 처리)
+    await transaction.commit();
+    require('../config/socket').refreshChat(communityId);
     res.json({
       message: fullMessage,
       levelInfo: {
@@ -155,7 +154,7 @@ exports.sendMessage = async (req, res) => {
     });
 
   } catch (error) {
-    await transaction.rollback();
+    if (!transaction.finished) await transaction.rollback();
     console.error('메시지 전송 오류:', error);
     res.status(500).json({ error: '메시지 전송에 실패했습니다' });
   }
@@ -168,22 +167,13 @@ exports.getMessages = async (req, res) => {
     const { limit = 50, before } = req.query; // before: 이 메시지 ID 이전 메시지들
     const userId = req.user.id;
 
-    // 멤버 확인
-    const member = await CommunityMember.findOne({
-      where: { communityId, userId }
-    });
-
-    if (!member) {
-      return res.status(403).json({ error: '해당 커뮤니티의 멤버가 아닙니다' });
-    }
-
     const whereClause = {
       communityId,
       isDeleted: false
     };
 
     if (before) {
-      const beforeMessage = await ChatMessage.findByPk(before);
+      const beforeMessage = await ChatMessage.findOne({ where: { id: before, communityId, isDeleted: false } });
       if (beforeMessage) {
         whereClause.createdAt = { [Op.lt]: beforeMessage.createdAt };
       }
@@ -200,6 +190,8 @@ exports.getMessages = async (req, res) => {
         {
           model: ChatMessage,
           as: 'replyTo',
+          where: { communityId, isDeleted: false },
+          required: false,
           include: [{
             model: User,
             as: 'sender',
@@ -208,7 +200,7 @@ exports.getMessages = async (req, res) => {
         }
       ],
       order: [['createdAt', 'DESC']],
-      limit: parseInt(limit)
+      limit: Math.min(100, Math.max(1, parseInt(limit, 10) || 50))
     });
 
     res.json({ messages: messages.reverse() });
@@ -247,8 +239,8 @@ exports.pinMessage = async (req, res) => {
     await message.update({ isPinned: !message.isPinned });
 
     // 실시간 알림
-    const io = getIO();
-    io.to(`community:${message.communityId}`).emit('message_pinned', {
+    const io = getIO(true);
+    io?.to(`community:${message.communityId}`).emit('message_pinned', {
       messageId: message.id,
       isPinned: message.isPinned
     });
@@ -297,8 +289,8 @@ exports.deleteMessage = async (req, res) => {
     }
 
     // 실시간 알림
-    const io = getIO();
-    io.to(`community:${message.communityId}`).emit('message_deleted', {
+    const io = getIO(true);
+    io?.to(`community:${message.communityId}`).emit('message_deleted', {
       messageId: message.id
     });
 
@@ -312,13 +304,13 @@ exports.deleteMessage = async (req, res) => {
 
 // 메시지 좋아요
 exports.likeMessage = async (req, res) => {
-  const transaction = await sequelize.transaction();
+  const transaction = await require('../services/tradingTransaction')();
 
   try {
     const { messageId } = req.params;
     const userId = req.user.id;
 
-    const message = await ChatMessage.findByPk(messageId);
+    const message = await ChatMessage.findOne({ where: { id: messageId, isDeleted: false }, transaction });
     if (!message) {
       await transaction.rollback();
       return res.status(404).json({ error: '메시지를 찾을 수 없습니다' });
@@ -331,12 +323,12 @@ exports.likeMessage = async (req, res) => {
 
     // 메시지 작성자 경험치 증가 (1 좋아요 = 5 XP)
     const senderLevel = await UserLevel.findOne({
-      where: { communityId: message.communityId, userId: message.userId }
+      where: { communityId: message.communityId, userId: message.userId }, transaction
     });
 
     if (senderLevel) {
       senderLevel.likesReceived += 1;
-      const levelUpResult = await senderLevel.addExperience(5);
+      const levelUpResult = await senderLevel.addExperience(5, { transaction });
 
       // 레벨업 알림
       if (levelUpResult.leveledUp) {
@@ -349,8 +341,8 @@ exports.likeMessage = async (req, res) => {
         });
 
         // 커뮤니티 내 레벨업 이벤트도 전송
-        const io = getIO();
-        io.to(`community:${message.communityId}`).emit('user_level_up', {
+        const io = getIO(true);
+        io?.to(`community:${message.communityId}`).emit('user_level_up', {
           userId: message.userId,
           oldLevel: levelUpResult.oldLevel,
           newLevel: levelUpResult.newLevel
@@ -361,8 +353,8 @@ exports.likeMessage = async (req, res) => {
     await transaction.commit();
 
     // 실시간 업데이트
-    const io = getIO();
-    io.to(`community:${message.communityId}`).emit('message_liked', {
+    const io = getIO(true);
+    io?.to(`community:${message.communityId}`).emit('message_liked', {
       messageId: message.id,
       likeCount: message.likeCount
     });
@@ -370,7 +362,7 @@ exports.likeMessage = async (req, res) => {
     res.json({ likeCount: message.likeCount });
 
   } catch (error) {
-    await transaction.rollback();
+    if (!transaction.finished) await transaction.rollback();
     console.error('메시지 좋아요 오류:', error);
     res.status(500).json({ error: '좋아요 처리에 실패했습니다' });
   }

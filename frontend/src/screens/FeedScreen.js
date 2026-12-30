@@ -1,3 +1,4 @@
+import usePostReactions from '../api/usePostReactions';
 import {ClayEmoji} from '../components/Clay';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -120,38 +121,9 @@ const FeedScreen = ({ navigation }) => {
     }
   };
 
-  const handleLike = async (postId, isLiked) => {
-    if (!isAuthenticated) {
-      Alert.alert('로그인 필요', '좋아요를 하려면 로그인이 필요합니다.', [
-        { text: '취소', style: 'cancel' },
-        { text: '로그인', onPress: () => navigation.navigate('Login') },
-      ]);
-      return;
-    }
-
-    try {
-      if (isLiked) {
-        await postAPI.unlike(postId);
-      } else {
-        await postAPI.like(postId);
-      }
-      // Update local state
-      setPosts(
-        posts.map((post) => {
-          if (post.id === postId) {
-            return {
-              ...post,
-              isLiked: !isLiked,
-              likeCount: isLiked ? post.likeCount - 1 : post.likeCount + 1,
-            };
-          }
-          return post;
-        }),
-      );
-    } catch (error) {
-      console.error('Error toggling like:', error);
-    }
-  };
+  const reactions = usePostReactions((id, patch) => {
+    setPosts(rows => rows.map(row => row.id === id ? { ...row, ...patch } : row));
+  });
 
   const renderPostItem = ({ item }) => {
     const authorName = item.author?.displayName || item.author?.username || '익명';
@@ -174,9 +146,9 @@ const FeedScreen = ({ navigation }) => {
         {item.image && <Image source={{ uri: item.image }} style={styles.postImage} />}
 
         <View style={styles.postActions}>
-          <TouchableOpacity style={styles.actionButton} onPress={() => handleLike(item.id, item.isLiked)}>
+          <TouchableOpacity style={styles.actionButton} {...reactions.button(item, 'like')}>
             <Text style={styles.actionIcon}>{item.isLiked ? '❤️' : '🤍'}</Text>
-            <Text style={styles.actionText}>{item.likeCount || 0}</Text>
+            <Text style={styles.actionText}>{item.likesCount ?? item.likeCount ?? 0}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -266,6 +238,7 @@ const FeedScreen = ({ navigation }) => {
         </View>
       )}
 
+      {!!reactions.error && <Text accessibilityRole="alert" style={{ padding: 12, color: '#AA2235' }}>{reactions.error}</Text>}
       {!!shareNote && (
         <Text accessibilityLiveRegion="polite" style={{ padding: 10 }}>
           {shareNote}

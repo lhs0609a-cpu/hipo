@@ -1,6 +1,8 @@
 import {Clay} from '../components/Clay';
-import React, { useEffect, useState } from 'react';
-import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
 import { walletAPI } from '../services/api';
@@ -18,24 +20,29 @@ const Item = ({ icon, title, sub, onPress, accent = '#EFF3F8', color = '#59687C'
 
 export default function MenuScreen({ navigation }) {
   const { user, isAuthenticated, logout } = useAuth();
-  const [balance, setBalance] = useState(Number(user?.poBalance || 0));
+  const [balance, setBalance] = useState(null);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!isAuthenticated) return;
-    walletAPI.getBalance().then(r => setBalance(Number(r.data.availableBalance ?? r.data.balance ?? 0))).catch(() => {});
-  }, [isAuthenticated]);
+    let current = true;
+    setBalance(null);
+    walletAPI.getBalance().then(({ data }) => {
+      if (current) setBalance(Number.isFinite(data.availableBalance) ? data.availableBalance : 'error');
+    }).catch(() => { if (current) setBalance('error'); });
+    return () => { current = false; };
+  }, [isAuthenticated, user?.id]));
 
   const signOut = async () => {
-    await logout();
+    if (!await logout()) return;
     navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
   };
 
   if (!isAuthenticated) {
-    return <SafeAreaView style={styles.safe}><View style={styles.guestPage}><Text style={styles.wordmark}>HIPO.</Text><Image source={growth} style={styles.guestImage} resizeMode="contain" /><Text style={styles.guestTitle}>나만의 발견을{`\n`}저장해보세요</Text><Text style={styles.guestBody}>관심 있는 사람, 포트폴리오, 커뮤니티 소식을{`\n`}한곳에서 이어볼 수 있어요.</Text><Pressable style={styles.primary} onPress={() => navigation.navigate('Register')}><Text style={styles.primaryText}>무료로 시작하기</Text></Pressable><Pressable style={styles.loginLink} onPress={() => navigation.navigate('Login')}><Text style={styles.loginLinkText}>이미 계정이 있어요</Text></Pressable></View></SafeAreaView>;
+    return <SafeAreaView edges={['top']} style={styles.safe}><View style={styles.guestPage}><Text style={styles.wordmark}>HIPO.</Text><Image source={growth} style={styles.guestImage} resizeMode="contain" /><Text style={styles.guestTitle}>나만의 발견을{`\n`}저장해보세요</Text><Text style={styles.guestBody}>관심 있는 사람, 포트폴리오, 커뮤니티 소식을{`\n`}한곳에서 이어볼 수 있어요.</Text><Pressable style={styles.primary} onPress={() => navigation.navigate('Register')}><Text style={styles.primaryText}>무료로 시작하기</Text></Pressable><Pressable style={styles.loginLink} onPress={() => navigation.navigate('Login')}><Text style={styles.loginLinkText}>이미 계정이 있어요</Text></Pressable></View></SafeAreaView>;
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView edges={['top']} style={styles.safe}>
       <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
         <View style={styles.shell}>
           <View style={styles.header}><View><Text style={styles.headerEyebrow}>MY HIPO</Text><Text style={styles.headerTitle}>내 HIPO</Text></View><Pressable style={styles.settings} onPress={() => navigation.navigate('NotificationSettings')}><Ionicons name="settings-outline" size={21} color="#425169" /></Pressable></View>
@@ -46,7 +53,7 @@ export default function MenuScreen({ navigation }) {
           </Pressable>
 
           <Pressable style={styles.wallet} onPress={() => navigation.navigate('Wallet')}>
-            <View><Text style={styles.walletLabel}>바로 쓸 수 있는 PO</Text><Text style={styles.walletValue}>{balance.toLocaleString()} <Text style={styles.walletUnit}>PO</Text></Text><View style={styles.walletLink}><Text style={styles.walletLinkText}>내역과 예약금 보기</Text><Ionicons name="arrow-forward" size={13} color="#AABDE9" /></View></View><Image source={growth} style={styles.walletImage} resizeMode="contain" />
+            <View><Text style={styles.walletLabel}>바로 쓸 수 있는 PO</Text><Text style={styles.walletValue}>{balance === null ? '조회 중…' : balance === 'error' ? '조회 실패' : balance.toLocaleString('ko-KR') + ' PO'}</Text><View style={styles.walletLink}><Text style={styles.walletLinkText}>내역과 예약금 보기</Text><Ionicons name="arrow-forward" size={13} color="#AABDE9" /></View></View><Image source={growth} style={styles.walletImage} resizeMode="contain" />
           </Pressable>
 
           <View style={styles.quickRow}>
@@ -56,7 +63,7 @@ export default function MenuScreen({ navigation }) {
           <Text style={styles.sectionTitle}>투자와 성장</Text>
           <View style={styles.group}>
             <Item icon="pie-chart-outline" title="내 포트폴리오" sub="보유한 사람과 수익 흐름" color="#7656D6" accent="#F2EEFF" onPress={() => navigation.navigate('Portfolio')} />
-            <Item icon="rocket-outline" title="공개 전 기회" sub="IPO와 Pre-IPO 한눈에" color="#F06D55" accent="#FFF0ED" badge="NEW" onPress={() => navigation.navigate('IPOList')} />
+            <Item icon="rocket-outline" title="인물 사전" sub="관심 인물과 거래 가능 여부 확인" color="#F06D55" accent="#FFF0ED" onPress={() => navigation.navigate('People')} />
             <Item icon="analytics-outline" title="포트폴리오 분석" sub="내 응원과 자산의 균형" color="#15A06D" accent="#EAF8F3" onPress={() => navigation.navigate('PortfolioAnalysis')} />
           </View>
 
@@ -70,6 +77,8 @@ export default function MenuScreen({ navigation }) {
           <Text style={styles.sectionTitle}>설정과 안내</Text>
           <View style={styles.group}>
             <Item icon="shield-checkmark-outline" title="보안과 인증" sub="로그인 기록·본인 인증 관리" onPress={() => navigation.navigate('SecuritySettings')} />
+            <Item icon="person-outline" title="프로필 수정" sub="사진·사용자명·소개" onPress={() => navigation.navigate('EditProfile')} />
+            <Item icon="key-outline" title="계정 관리" sub="복구 코드 발급·계정 탈퇴" onPress={() => navigation.navigate('AccountAccess')} />
             <Item icon="notifications-outline" title="알림 설정" sub="원하는 소식만 받아보기" onPress={() => navigation.navigate('NotificationSettings')} />
             <Item icon="document-text-outline" title="약관과 개인정보" sub="서비스 정책 확인" onPress={() => navigation.navigate('Terms')} />
           </View>

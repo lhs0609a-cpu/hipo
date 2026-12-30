@@ -57,16 +57,46 @@
     reportTarget,
     restoreVersion,
     draft;
-  const storage = 'hipo.edit.' + slug;
+  const initialSession = token();
+  const guestDraft = 'hipo.edit.guest.' + slug;
+  const transfer = 'hipo.edit.login';
+  let storage = guestDraft;
+  if (initialSession) {
+    try {
+      const owner = JSON.parse(localStorage.getItem('user') || 'null')?.id;
+      if (!owner) throw Error('Missing account');
+      storage = 'hipo.edit.user.' + encodeURIComponent(owner) + '.' + slug;
+      if (sessionStorage.getItem(transfer) === guestDraft) {
+        sessionStorage.removeItem(transfer);
+        const raw = sessionStorage.getItem(guestDraft);
+        if (raw && !sessionStorage.getItem(storage)) {
+          sessionStorage.setItem(storage, raw);
+          sessionStorage.removeItem(guestDraft);
+        }
+      }
+    } catch {
+      storage = null;
+    }
+  }
+  function refreshAccount() {
+    if (initialSession !== token()) {
+      mount.replaceChildren();
+      location.reload();
+    }
+  }
+  window.addEventListener('storage', refreshAccount);
+  window.addEventListener('pageshow', e => { if (e.persisted) refreshAccount(); });
   function feedback(msg) {
     status.textContent = msg;
     status.scrollIntoView({ block: 'nearest' });
   }
   function login() {
+    if (!initialSession && mode === 'edit') sessionStorage.setItem(transfer, guestDraft);
     sessionStorage.setItem('hipo.wikiReturn', '/records/' + slug + '.html#contribute');
     location.assign('/app?target=login&return=wiki');
   }
   async function request(path = '', body) {
+    if (initialSession !== token()) throw Error('계정이 변경되었습니다. 새로고침해주세요.');
     const headers = {};
     if (token()) headers.Authorization = 'Bearer ' + token();
     if (body) headers['Content-Type'] = 'application/json';
@@ -78,6 +108,7 @@
       signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
+    if (initialSession !== token()) throw Error('계정이 변경되었습니다. 새로고침해주세요.');
     if (!res.ok) {
       if (res.status === 401 && body) {
         login();
@@ -99,7 +130,7 @@
     const result = await request('/' + path, data);
     if (!result) return;
     if (path === 'suggest') {
-      sessionStorage.removeItem(storage);
+      if (storage) sessionStorage.removeItem(storage);
       draft = null;
       restoreVersion = null;
     }
@@ -182,6 +213,7 @@
     body.append(el('h2', restoreVersion ? '이전 판 복구 제안' : types[kind] + (old?.id ? ' 수정' : ' 추가')));
     const [f, send] = form(body, state.member ? '심사 요청' : '로그인 후 심사 요청', async (values) => {
       remember();
+      if (!state.member && !saved) return;
       if (!state.member) return login();
       if (!preview.childElementCount) return feedback('변경 비교를 먼저 확인해 주세요.');
       await submit('suggest', {
@@ -220,13 +252,21 @@
       );
     field(f, 'reason', '수정 이유', data.reason, 200);
     const preview = el('div');
+    let saved = false;
     function remember() {
+      saved = false;
       const data = Object.fromEntries(new FormData(f));
       if (kind === 'related') data.title = registry[data.related];
-      sessionStorage.setItem(
-        storage,
-        JSON.stringify({ version: state.version, blockId: old?.id, kind, restoreVersion, data }),
-      );
+      try {
+        if (!storage || initialSession !== token()) throw Error('Draft storage unavailable');
+        sessionStorage.setItem(
+          storage,
+          JSON.stringify({ version: state.version, blockId: old?.id, kind, restoreVersion, data }),
+        );
+        saved = true;
+      } catch {
+        feedback('이 계정의 초안을 저장할 수 없어요. 화면을 떠나기 전에 복사해주세요.');
+      }
       return data;
     }
     f.oninput = () => {
@@ -634,7 +674,7 @@
       throw Error('자료를 갱신하지 못했습니다.');
     if (location.hash === '#contribute' && !mount.children.length) {
       try {
-        draft = JSON.parse(sessionStorage.getItem(storage));
+        if (storage) draft = JSON.parse(sessionStorage.getItem(storage));
       } catch {}
       if (draft && !state.locked && draft.version === state.version) {
         restoreVersion = draft.restoreVersion;

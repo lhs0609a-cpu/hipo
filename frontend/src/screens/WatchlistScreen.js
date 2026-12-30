@@ -14,13 +14,16 @@ import {
 } from 'react-native';
 import { Ionicons } from '../components/Clay';
 import { watchlistAPI } from '../services/api';
+import { watchlistCategories } from './watchlistCategories';
 
 const WatchlistScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [watchlist, setWatchlist] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [activeCategory, setActiveCategory] = useState('all');
+  const [loadError, setLoadError] = useState(false);
+  const [selectedCategory, setActiveCategory] = useState('all');
+  const categories = React.useMemo(() => watchlistCategories(watchlist), [watchlist]);
+  const activeCategory = categories.some(c => c.id === selectedCategory) ? selectedCategory : 'all';
   const [alertModalVisible, setAlertModalVisible] = useState(false);
   const [selectedStock, setSelectedStock] = useState(null);
   const [alertPrice, setAlertPrice] = useState('');
@@ -32,14 +35,12 @@ const WatchlistScreen = ({ navigation }) => {
 
   const fetchData = async () => {
     try {
-      const [watchlistRes, categoriesRes] = await Promise.all([
-        watchlistAPI.getAll(),
-        watchlistAPI.getCategories(),
-      ]);
-      setWatchlist(watchlistRes.data.watchlist || []);
-      setCategories(categoriesRes.data.categories || []);
-    } catch (error) {
-      console.error('Error fetching watchlist:', error);
+      const { data } = await watchlistAPI.getAll();
+      if (!Array.isArray(data.watchlist)) throw new Error('Invalid watchlist');
+      setWatchlist(data.watchlist);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -208,6 +209,11 @@ const WatchlistScreen = ({ navigation }) => {
         </TouchableOpacity>
       </View>
 
+      {loadError && (
+        <TouchableOpacity accessibilityRole="button" onPress={onRefresh} disabled={refreshing}>
+          <Text style={styles.emptySubtext}>관심종목을 불러오지 못했어요. 다시 시도</Text>
+        </TouchableOpacity>
+      )}
       {/* 카테고리 필터 */}
       <FlatList
         horizontal
@@ -221,14 +227,14 @@ const WatchlistScreen = ({ navigation }) => {
 
       {/* 관심종목 목록 */}
       <FlatList
-        data={watchlist.filter(item => activeCategory === 'all' || item.category === activeCategory)}
+        data={watchlist.filter(item => activeCategory === 'all' || (item.category || 'other') === activeCategory)}
         renderItem={renderWatchlistItem}
         keyExtractor={item => item.stockId}
         contentContainerStyle={styles.listContent}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
-        ListEmptyComponent={
+        ListEmptyComponent={!loadError && (
           <View style={styles.emptyContainer}>
             <Ionicons name="star-outline" size={64} color="#ddd" />
             <Text style={styles.emptyText}>관심종목이 없습니다</Text>
@@ -236,7 +242,7 @@ const WatchlistScreen = ({ navigation }) => {
               주식 상세 페이지에서 관심종목을 추가해보세요
             </Text>
           </View>
-        }
+        )}
       />
 
       {/* 알림 설정 모달 */}

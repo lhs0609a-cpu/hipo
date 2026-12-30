@@ -43,7 +43,6 @@ async function createMentionNotifications(usernames, actorId, data, models) {
       });
 
       if (!user) {
-        console.log(`User not found: ${username}`);
         continue;
       }
 
@@ -54,9 +53,8 @@ async function createMentionNotifications(usernames, actorId, data, models) {
 
       // 멘션 알림 생성
       await createNotification(user.id, actorId, 'mention', data);
-      console.log(`Mention notification created for @${username}`);
     } catch (error) {
-      console.error(`Failed to create mention notification for @${username}:`, error);
+      console.error('Mention notification failed', error.name);
     }
   }
 }

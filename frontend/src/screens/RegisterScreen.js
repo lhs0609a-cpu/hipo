@@ -1,8 +1,10 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {Clay} from '../components/Clay';
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
+import useAuthSubmission from '../contexts/useAuthSubmission';
 
 const notify = (title, message) => Platform.OS === 'web' ? window.alert(`${title}\n${message}`) : Alert.alert(title, message);
 
@@ -23,17 +25,17 @@ export default function RegisterScreen({ navigation }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [agreed, setAgreed] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const { loading, run } = useAuthSubmission(navigation);
 
-  const valid = useMemo(() => /^\S+@\S+\.\S+$/.test(email.trim()) && username.trim().length >= 3 && password.length >= 6 && password === confirm && agreed, [email, username, password, confirm, agreed]);
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const nameOk = username.trim().length >= 3 && username.trim().length <= 20;
+  const valid = emailOk && nameOk && password.length >= 6 && password === confirm && agreed;
 
   const submit = async () => {
+    if (loading) return;
     if (!valid) return notify('조금만 더 확인해주세요', '입력 조건과 필수 약관 동의를 확인해주세요.');
-    setLoading(true);
-    const result = await register({ email: email.trim().toLowerCase(), username: username.trim(), password });
-    setLoading(false);
-    if (!result.success) return notify('가입을 완료하지 못했어요', result.error);
-    navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
+    const result = await run(signal => register({ email: email.trim().toLowerCase(), username: username.trim(), password }, signal));
+    if (result && !result.success) return notify('가입을 완료하지 못했어요', result.error);
   };
 
   return (
@@ -46,15 +48,18 @@ export default function RegisterScreen({ navigation }) {
             <View style={styles.intro}><Clay name="face3" size={76} style={{marginBottom:10}}/><Text style={styles.title}>새로운 가능성을{`\n`}만날 준비가 됐나요?</Text><Text style={styles.subtitle}>간단한 정보만 입력하면 10,000 PO로{`\n`}바로 시작할 수 있어요.</Text></View>
 
             <View style={styles.form}>
-              <Field label="이메일" icon="mail-outline" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" hint={/^\S+@\S+\.\S+$/.test(email) ? '사용할 수 있는 이메일이에요' : '이메일 형식을 확인해주세요'} ok={/^\S+@\S+\.\S+$/.test(email)} />
-              <Field label="활동 이름" icon="person-outline" value={username} onChangeText={setUsername} placeholder="3~20자로 입력" hint={username.trim().length >= 3 ? '좋아요. 이 이름으로 활동해요' : '3자 이상 입력해주세요'} ok={username.trim().length >= 3} />
-              <Field label="비밀번호" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="6자 이상 입력" secureTextEntry hint={password.length >= 6 ? '안전하게 설정됐어요' : `현재 ${password.length}자 · 6자 이상 필요`} ok={password.length >= 6} />
+              <Field label="이메일" icon="mail-outline" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" hint={emailOk ? '이메일 형식이 맞아요' : '이메일 형식을 확인해주세요'} ok={emailOk} />
+              <Field label="활동 이름" icon="person-outline" value={username} onChangeText={setUsername} placeholder="3~20자로 입력" hint={nameOk ? '활동 이름 길이가 맞아요' : '3~20자로 입력해주세요'} ok={nameOk} />
+              <Field label="비밀번호" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="6자 이상 입력" secureTextEntry hint={password.length >= 6 ? '최소 길이를 충족했어요' : `현재 ${password.length}자 · 6자 이상 필요`} ok={password.length >= 6} />
               <Field label="비밀번호 확인" icon="checkmark-circle-outline" value={confirm} onChangeText={setConfirm} placeholder="한 번 더 입력" secureTextEntry hint={password === confirm && confirm ? '비밀번호가 같아요' : '비밀번호가 일치하지 않아요'} ok={password === confirm && !!confirm} />
 
-              <Pressable style={styles.agreement} onPress={() => setAgreed(v => !v)}>
+              <View style={styles.agreement}>
+                <Pressable accessibilityRole="link" onPress={() => navigation.navigate('Terms')}><Text style={styles.loginStrong}>이용약관 보기</Text></Pressable>
+                <Pressable accessibilityRole="link" onPress={() => navigation.navigate('PrivacyPolicy')}><Text style={styles.loginStrong}>개인정보 처리방침 보기</Text></Pressable>
+              </View>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{checked: agreed}} style={styles.agreement} onPress={() => setAgreed(v => !v)}>
                 <View style={[styles.checkbox, agreed && styles.checkboxOn]}>{agreed && <Ionicons name="checkmark" size={15} color="#FFFFFF" />}</View>
                 <Text style={styles.agreementText}><Text style={styles.required}>[필수]</Text> 이용약관과 개인정보 처리방침에 동의해요</Text>
-                <Ionicons name="chevron-forward" size={16} color="#A1AAB7" />
               </Pressable>
 
               <Pressable style={({ pressed }) => [styles.primary, !valid && styles.disabled, pressed && styles.pressed]} disabled={!valid || loading} onPress={submit}>

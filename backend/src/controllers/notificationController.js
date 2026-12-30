@@ -1,4 +1,6 @@
-const { Notification, User, Post, Comment } = require('../models');
+const postAccess = require('../services/postAccess');
+const { Notification, User, Post } = require('../models');
+const { Op } = require('sequelize');
 const { sendNotificationToUser } = require('../config/socket');
 
 // 소셜 알림 타입별 제목/본문 템플릿
@@ -25,15 +27,19 @@ const SOCIAL_TEMPLATES = {
 /**
  * 알림 생성 헬퍼 함수
  */
-exports.createNotification = async (userId, actorId, type, data = {}) => {
+exports.createNotification = async (userId, actorId, type, data = {}, transaction) => {
   try {
     // 자기 자신에게는 알림을 보내지 않음
     if (userId === actorId) {
       return null;
     }
 
+    if (data.postId && type === 'mention') {
+      const post = await Post.findByPk(data.postId);
+      if (!post || !await postAccess(post, userId)) return null;
+    }
     const actor = actorId
-      ? await User.findByPk(actorId, { attributes: ['id', 'username', 'profileImage'] })
+      ? await User.findByPk(actorId, { transaction, attributes: ['id', 'username', 'profileImage'] })
       : null;
 
     const template = SOCIAL_TEMPLATES[type];
@@ -49,21 +55,26 @@ exports.createNotification = async (userId, actorId, type, data = {}) => {
       commentId: data.commentId || null,
       relatedId: data.relatedId || null,
       data: data.data || null
-    });
+    }, { transaction });
 
     // 실시간 푸시
-    sendNotificationToUser(userId, {
+    const publish = () => sendNotificationToUser(userId, {
       id: notification.id,
       type: notification.type,
       title: notification.title,
       message: notification.message,
       postId: notification.postId,
+      relatedId: notification.relatedId,
       commentId: notification.commentId,
       actor: actor ? { id: actor.id, username: actor.username, profileImage: actor.profileImage } : null,
       isRead: false,
       createdAt: notification.createdAt
     });
 
+    if (transaction) transaction.afterCommit(() => {
+      try { publish(); } catch (error) { console.error('Notification delivery failed', error.name); }
+    });
+    else publish();
     return notification;
   } catch (error) {
     console.error('알림 생성 오류:', error);
@@ -77,40 +88,56 @@ exports.createNotification = async (userId, actorId, type, data = {}) => {
 exports.getNotifications = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { page = 1, limit = 20 } = req.query;
-    const offset = (page - 1) * limit;
-
+    const { page = '1', limit = '20', before } = req.query;
+    if (![page, limit].every(v => typeof v === 'string' && /^[1-9]\d{0,6}$/.test(v)) || +limit > 100) {
+      return res.status(400).json({ error: '페이지 범위를 확인해주세요' });
+    }
+    const where = { userId };
+    if (before !== undefined) {
+      if (typeof before !== 'string' || !/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(before)) {
+        return res.status(400).json({ error: '잘못된 알림 번호입니다' });
+      }
+      const anchor = await Notification.findOne({ where: { userId, id: before }, attributes: ['id', 'createdAt'] });
+      if (!anchor) return res.status(400).json({ error: '목록을 새로고침해주세요' });
+      where[Op.or] = [
+        { createdAt: { [Op.lt]: anchor.createdAt } },
+        { createdAt: anchor.createdAt, id: { [Op.lt]: anchor.id } }
+      ];
+    }
+    // 게시물과 댓글 본문은 해당 상세 API에서 현재 접근 권한을 확인한 뒤 제공한다.
     const notifications = await Notification.findAll({
-      where: { userId },
-      include: [
-        {
-          model: User,
-          as: 'actor',
-          attributes: ['id', 'username', 'profileImage']
-        },
-        {
-          model: Post,
-          as: 'post',
-          attributes: ['id', 'content', 'imageUrl']
-        },
-        {
-          model: Comment,
-          as: 'comment',
-          attributes: ['id', 'content']
-        }
-      ],
-      order: [['created_at', 'DESC']],
-      limit: parseInt(limit),
-      offset: parseInt(offset)
+      where,
+      include: [{ model: User, as: 'actor', attributes: ['id', 'username', 'profileImage'] }],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
+      limit: +limit + 1,
+      offset: before ? 0 : (page - 1) * limit
     });
+    const hasMore = notifications.length > +limit;
+    if (hasMore) notifications.pop();
 
+    // Preserve pagination and read receipts without returning a stale destination.
+    const ids = [...new Set(notifications.map(n => n.postId).filter(Boolean))];
+    const posts = ids.length ? await Post.findAll({
+      where: { id: ids }, attributes: ['id', 'userId', 'visibilityType', 'minimumShares'],
+    }) : [];
+    const allowed = new Set();
+    await Promise.all(posts.map(async post => {
+      if (await postAccess(post, userId)) allowed.add(post.id);
+    }));
+    const visible = notifications.map(n => {
+      if (n.postId ? allowed.has(n.postId) : !['mention', 'like', 'comment'].includes(n.type)) return n;
+      return { id: n.id, type: 'system', title: '열 수 없는 게시물', isRead: n.isRead,
+        message: '게시물이 삭제되었거나 공개 범위가 바뀌었어요.', createdAt: n.createdAt };
+    });
+    res.set('Cache-Control', 'private, no-store');
     // 읽지 않은 알림 개수
     const unreadCount = await Notification.count({
       where: { userId, isRead: false }
     });
 
     res.json({
-      notifications,
+      notifications: visible,
+      hasMore,
       unreadCount
     });
   } catch (error) {

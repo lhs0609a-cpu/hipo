@@ -1,0 +1,83 @@
+const request = require('supertest');
+const db = require('../src/models');
+const app = require('../server');
+const { socketSession } = require('../src/middleware/auth');
+const credentials = { email: 'recovery@example.test', username: 'recovery', password: 'Old-password42' };
+const newPassword = 'Replacement-2026';
+const post = (path, body, token) => {
+  const r = request(app).post('/api/auth/' + path);
+  if (token) r.set('Authorization', 'Bearer ' + token);
+  return r.send(body);
+};
+const me = token => request(app).get('/api/auth/me').set('Authorization', 'Bearer ' + token);
+const reset = recoveryCode => post('account/reset', { recoveryCode, newPassword });
+beforeAll(async () => {
+  expect(db.sequelize.options.storage).toBe(':memory:');
+  await db.sequelize.sync();
+});
+afterAll(() => db.sequelize.close());
+
+test('one-use recovery revokes HTTP, socket and pending two-factor sessions even under concurrent submission', async () => {
+  const { token, user } = (await post('register', credentials).expect(201)).body;
+  const issue = password => post('account/recovery-code', { password }, token);
+  await issue('incorrect').expect(400);
+  const obsolete = (await issue(credentials.password).expect(200)).body.code;
+  const code = (await issue(credentials.password).expect(200)).body.code;
+  expect((await db.AccountRecovery.findByPk(user.id)).digest).not.toBe(code.replaceAll('-', ''));
+  await reset(obsolete).expect(400);
+  const row = await db.User.findByPk(user.id);
+  const otp = require('speakeasy');
+  await row.update({ twoFactorEnabled: true, twoFactorSecret: otp.generateSecret().base32 });
+  await issue(credentials.password).expect(400);
+  const challenge = (await post('login', credentials).expect(202)).body.challenge;
+  const replies = await Promise.all([reset(code), reset(code)]);
+  expect(replies.map(r => r.status).sort()).toEqual([200, 400]);
+  await me(token).expect(401);
+  expect(await socketSession(token)).toBeNull();
+  await post('login', credentials).expect(401);
+  const totp = otp.totp({ secret: row.twoFactorSecret, encoding: 'base32' });
+  await post('login/verify', { challenge, code: totp }).expect(401);
+  const next = (await post('login', { ...credentials, password: newPassword }).expect(202)).body;
+  const session = (await post('login/verify', { challenge: next.challenge, code: totp }).expect(200)).body;
+  await me(session.token).expect(200);
+  expect((await socketSession(session.token)).userId).toBe(user.id);
+});
+
+test('closure requires explicit confirmation, rejects unsettled accounts and clears identity and recovery data', async () => {
+  const profile = { ...credentials, email: 'close@example.test', username: 'close-me' };
+  const { token, user } = (await post('register', profile).expect(201)).body;
+  const close = confirmation => post('account/close', { password: profile.password, accountId: user.id, confirmation }, token);
+  const issue = () => post('account/recovery-code', { password: profile.password }, token);
+  const expired = (await issue().expect(200)).body.code;
+  await db.AccountRecovery.update({ expiresAt: new Date(0) }, { where: { userId: user.id } });
+  await reset(expired).expect(400);
+  const code = (await issue().expect(200)).body.code;
+  await close('').expect(400);
+  const row = await db.User.findByPk(user.id);
+  await row.update({ balance: 7, pushToken: 'test', bio: 'private' });
+  await db.Verification.create({ userId: user.id, verificationType: 'other', realName: 'Test', occupation: 'Test' });
+  const claim = await db.PersonReview.create({ authorId: user.id, pageId: require('node:crypto').randomUUID(),
+    kind: 'claim', data: { challenge: 'pending', proofUrl: 'https://example.test/owner' } });
+  await close('탈퇴').expect(409);
+  expect((await claim.reload()).state).toBe('pending');
+  await me(token).expect(200);
+  await row.update({ balance: 0 });
+  const funded = await db.FundingEntry.create({ userId: user.id, kind: 'convert', requestKey: 'test-closure', paidPO: 10 });
+  await close('탈퇴').expect(409);
+  expect((await row.reload()).closedAt).toBeNull();
+  await funded.destroy();
+  await close('탈퇴').expect(200);
+  await me(token).expect(401);
+  await reset(code).expect(400);
+  await post('login', profile).expect(401);
+  expect(await socketSession(token)).toBeNull();
+  await row.reload();
+  expect(row.closedAt).toBeTruthy();
+  expect(row.email).not.toBe(profile.email);
+  expect(row.bio).toBeNull();
+  expect(row.pushToken).toBeNull();
+  expect((await claim.reload()).state).toBe('rejected');
+  expect(claim.data).toEqual({});
+  expect(await db.Verification.count({ where: { userId: user.id } })).toBe(0);
+  expect(await db.AccountRecovery.findByPk(user.id)).toBeNull();
+});

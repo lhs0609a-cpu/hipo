@@ -41,3 +41,9 @@ yarn-error.*
 /android
 
 .vercel
+
+# Native credentials and Firebase client configuration
+google-services.json
+GoogleService-Info.plist
+credentials.json
+*.keystore

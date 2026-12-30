@@ -210,10 +210,10 @@ window.openFanHome = async function (root) {
     const { page } = await api(people + '/' + id);
     box(
       page.name + ' · 공식 프로필 신청',
-      '인물 페이지에서 본인 인증 신청을 선택하고 공식 채널을 통한 확인을 진행하세요. 심사 후 콘텐츠 운영에 동의하면 팬 투표와 소식을 관리할 수 있습니다. 거래는 별도 계약과 심사가 필요합니다.',
+      '로그인 후 본인 인증을 신청하고 공식 채널에 인증 코드를 게시하세요. 심사 후 콘텐츠 운영에 동의하면 팬 투표와 소식을 관리할 수 있습니다. 거래는 별도 계약과 심사가 필요합니다.',
     ).append(
       row(
-        link('인물 페이지에서 신청하기', '/app?person=' + id, 'fh-active'),
+        link(page.verified ? '공식 인물 페이지 보기' : '본인 인증 시작하기', '/app?person=' + id + (page.verified ? '' : '&tab=claim'), 'fh-active'),
         action('크리에이터 초대 링크 공유', () =>
           share(href('creator') + '&personId=' + id + '&src=invite', page.name + ' · 히포 공식 프로필 초대'),
         ),

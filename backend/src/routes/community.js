@@ -2,6 +2,18 @@ const express = require('express');
 const router = express.Router();
 const communityController = require('../controllers/communityController');
 const auth = require('../middleware/auth');
+async function roomAccess(req, res, next) {
+  try {
+    const { communityId } = req.params;
+    const chat = require('../services/shareholderCommunityService');
+    await chat.roomAccess(communityId, req.user.id, false, req.method === 'POST');
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    next(error);
+  }
+}
 
 // 커뮤니티 생성 (인플루언서 전용)
 router.post('/', auth, communityController.createCommunity);
@@ -19,10 +31,10 @@ router.get('/creator/:creatorId', auth, communityController.getCommunityByCreato
 router.patch('/:communityId', auth, communityController.updateCommunity);
 
 // 커뮤니티 메시지 전송
-router.post('/:communityId/messages', auth, communityController.sendMessage);
+router.post('/:communityId/messages', auth, roomAccess, communityController.sendMessage);
 
 // 커뮤니티 메시지 조회
-router.get('/:communityId/messages', auth, communityController.getMessages);
+router.get('/:communityId/messages', auth, roomAccess, communityController.getMessages);
 
 // 메시지 고정/해제 (커뮤니티 소유자 전용)
 router.patch('/messages/:messageId/pin', auth, communityController.togglePinMessage);

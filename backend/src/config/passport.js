@@ -23,10 +23,16 @@ if (googleOAuthEnabled) {
       {
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        passReqToCallback: true,
         callbackURL: process.env.GOOGLE_CALLBACK_URL,
       },
-      async (accessToken, refreshToken, profile, done) => {
-        try { done(null, await require('../services/googleIdentity')(profile)); }
+      async (req, accessToken, refreshToken, profile, done) => {
+        try {
+          const result = req.googleReauth
+            ? await require('../services/googleReauth').confirm(req.googleReauth, profile)
+            : await require('../services/googleIdentity')(profile);
+          done(null, result);
+        }
         catch (error) { done(error); }
       }
 

@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "HIPO",
-    "slug": "hipo-app",
+    "slug": "hipo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/brand/app-icon-v2.png",
@@ -17,6 +17,7 @@
       "bundleIdentifier": "com.hipo.app"
     },
     "android": {
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/app-icon-v2.png",
         "backgroundColor": "#2F6BFF"
@@ -49,8 +50,9 @@
       ]
     ],
     "extra": {
+      "firebaseProjectId": "hipo-98f62",
       "eas": {
-        "projectId": ""
+        "projectId": "2c28cb41-a586-46b8-b295-55347477f96d"
       }
     }
   }

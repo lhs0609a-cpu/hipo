@@ -1,9 +1,9 @@
-import { rememberPerson } from '../navigation/personResume';
+import { rememberPerson, confirmation, takePerson } from '../navigation/personResume';
 import { Intro, Clay } from '../components/Clay';
 import { DiscoveryHub, Growth } from '../components/Discovery';
 import { useSocket } from '../contexts/SocketContext';
 import { MarketClock, Book, Studio, DailyFan, BenefitPreview } from '../components/PersonMarket';
-import { Share, Platform } from 'react-native';
+import { Share, Platform, AppState } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import React, { useState, useRef, useEffect } from 'react';
 import {
@@ -435,6 +435,8 @@ export default function PeopleScreen({ navigation, route }) {
   const [query, setQuery] = useState('');
   const [busy, loading] = useState(false);
   const [notice, tell] = useState('');
+  const [retry, setRetry] = useState(null);
+  const [stalePage, setStalePage] = useState(null);
   const [form, update] = useState({});
   const [mode, choose] = useState('마켓');
   const ref = useRef(null),
@@ -444,25 +446,31 @@ export default function PeopleScreen({ navigation, route }) {
   const position = detail?.position;
   const unreserved = (position?.shares || 0) - (position?.reserved || 0);
   const top = () => ref.current?.scrollTo({ y: 0, animated: false });
-  const requireUser = (fn) => {
+  const [intent, setIntent] = useState(null);
+  const prompt = intent && view === 'detail' && page?.id === intent.id && confirmation(intent.action, detail);
+  const requireUser = (fn, action) => {
     if (isAuthenticated) return fn();
-    if (page?.id) rememberPerson(page.id);
+    if (page?.id) rememberPerson(page.id, action);
     navigation.navigate('Login');
   };
-  const go = async (next = 'list', id = page?.id, message = '', params = {}) => {
+  const go = async (next = 'list', id = page?.id, message = '', params = {}, resume = null, section = null) => {
     if (!isAuthenticated && ['new', 'admin', 'mine'].includes(next)) return navigation.navigate('Login');
     const current = ++serial.current;
+    setRetry(null);
+    setIntent(null);
     loading(true);
     tell(message);
 
     try {
       if (next === 'detail') {
         const canonical = await api.get(path + '/' + id + '/canonical');
+        if (current !== serial.current) return;
         id = canonical.data.id;
       }
       const url = { list: '/', admin: '/review', mine: '/portfolio', detail: '/' + id }[next];
       const data = url
-        ? (await api.get(path + url, { params: next === 'list' ? { q: query.trim(), ...params } : params }))
+        ? (await api.get(path + url, { params: next === 'list' ? { q: query.trim(), ...params }
+          : next === 'detail' && isAuthenticated ? { ...params, myClaim: 1 } : params }))
             .data
         : null;
       if (current !== serial.current) return;
@@ -474,11 +482,19 @@ export default function PeopleScreen({ navigation, route }) {
       }
       if (next === 'detail') {
         setDetail(data);
+        setStalePage(null);
         if (isAuthenticated) api.post(path + '/pulse/track', { kind: 'visit', pageId: id }).catch(() => {});
-        if (route?.params?.resume) tell('로그인했어요. 원하는 참여 버튼을 한 번 더 눌러 확인하세요.');
+        if (resume && isAuthenticated) {
+          if (resume.kind === 'claim' && id === route.params.pageId && !data.page.verified)
+            tell('로그인했어요. 본인 공식 계정을 확인한 뒤 직접 신청해 주세요.');
+          else if (id === route.params.pageId && confirmation(resume, data))
+            setIntent({ id, action: resume });
+          else tell('로그인했어요. 최신 참여 상태를 확인해 주세요.');
+        }
         update({});
 
         choose(
+          section === 'claim' || (id === route?.params?.pageId && (resume?.kind === 'claim' || route?.params?.section === 'claim')) ? '인증·신고' :
           route?.params?.section==='holders' && data.benefits && data.benefits.policy.lounge!=='off' ? '주주라운지' :
           route?.params?.section==='studio' && data.owner && (data.page.contentConsent || data.page.marketAccess) ? '스튜디오' :
           route?.params?.news && (data.page.contentConsent || data.page.marketAccess) ? '공식소식' : '마켓',
@@ -489,6 +505,12 @@ export default function PeopleScreen({ navigation, route }) {
       if (next === 'new') update({});
       setView(next);
     } catch (e) {
+      if (current !== serial.current) return;
+      if (!e.response || e.response.status >= 500) {
+        // Retry only the read, even if the preceding action was an order or a claim.
+        setRetry({ next, id, message, params, resume, section });
+        if (next === 'detail' && page?.id === id) setStalePage(id);
+      }
       tell(
         [message, e.response?.data?.error || '연결에 실패했어요. 다시 시도해 주세요.']
           .filter(Boolean)
@@ -504,13 +526,14 @@ export default function PeopleScreen({ navigation, route }) {
   useEffect(() => {
     if (route?.params?.mine) go('mine');
     else if (route?.params?.hub) go('hub', null);
-    else if (route?.params?.pageId) go('detail', route.params.pageId);
+    else if (route?.params?.pageId) go('detail', route.params.pageId, '', {}, route.params.resume);
     else go();
     return () => {
       serial.current++;
     };
   }, [
     route?.params?.pageId,
+    route?.params?.resume,
     route?.params?.hub,
     route?.params?.mine,
     route?.params?.directory,
@@ -518,26 +541,39 @@ export default function PeopleScreen({ navigation, route }) {
     route?.params?.section,
   ]);
   useEffect(() => {
+    // Returning to the guest screen means login was cancelled.
+    if (focused && !isAuthenticated) takePerson();
+  }, [focused, isAuthenticated]);
+  useEffect(() => {
     if (!focused || view !== 'detail' || !page?.id) return;
     let stop = false,
       running = false;
     const reload = async () => {
-      if (running || lock.current) return;
+      if (running || lock.current || (AppState.currentState && AppState.currentState !== 'active')) return;
       running = true;
       const rev = serial.current;
       try {
-        const result = await api.get(path + '/' + page.id);
-        if (!stop && rev === serial.current && !lock.current) setDetail(result.data);
+        const result = await api.get(path + '/' + page.id, {
+          params: isAuthenticated && !page.verified ? { myClaim: 1 } : {},
+        });
+        if (!stop && rev === serial.current && !lock.current) {
+          setDetail(result.data);
+          setStalePage(null);
+        }
       } catch (e) {
-        if (!stop && e.response?.status === 404) {
+        if (stop || rev !== serial.current || lock.current) return;
+        if ([403, 404].includes(e.response?.status)) {
           setDetail(null);
           go('list', null, '현재 비공개 상태입니다.');
-        }
+        } else setStalePage(page.id);
       } finally {
         running = false;
       }
     };
-    const t = setInterval(reload, mode === '마켓' ? 2500 : 12000);
+    const t = setInterval(reload, mode === '마켓' && page.marketAccess ? 2500 : 30000);
+    const state = AppState.addEventListener('change', value => {
+      if (value === 'active') reload();
+    });
     const subscribe = () => socket?.emit('person:watch', page.id);
     const changed = (id) => {
       if (id === page.id) reload();
@@ -548,11 +584,12 @@ export default function PeopleScreen({ navigation, route }) {
     return () => {
       stop = true;
       clearInterval(t);
+      state.remove();
       socket?.off('connect', subscribe);
       socket?.off('person:changed', changed);
       socket?.emit('person:watch', null);
     };
-  }, [focused, view, page?.id, mode, socket]);
+  }, [focused, view, page?.id, page?.marketAccess, page?.verified, mode, socket, isAuthenticated]);
   async function share() {
     const origin = Platform.OS === 'web' ? window.location.origin : process.env.EXPO_PUBLIC_APP_URL;
     const message =
@@ -581,6 +618,7 @@ export default function PeopleScreen({ navigation, route }) {
   }
   async function send(url, data, next = 'detail') {
     if (lock.current) return;
+    setIntent(null);
     lock.current = true;
     loading(true);
     try {
@@ -589,9 +627,21 @@ export default function PeopleScreen({ navigation, route }) {
           return api.get(path+url.replace(/\/(buy|offer)$/,'/order-result/')+data.key);
         throw e;
       });
-      await go(next, page?.id, result.data.message);
+      await go(next, page?.id, result.data.message, {}, null, data?.kind === 'claim' ? 'claim' : null);
     } catch (e) {
-      tell(e.response?.data?.error || '결과 확인이 필요합니다. 다시 주문하기 전에 내 기록을 확인하세요.');
+      if (url.endsWith('/cancel') && (data?.bidId || data?.offerId) &&
+          (!e.response || e.response.status >= 500 || e.response.status === 409)) {
+        // A lost response can follow a successful refund. Refresh without resubmitting.
+        await go(next, page?.id, '취소 요청 결과를 확인해 주세요. 미체결 주문과 잔액을 다시 조회합니다.');
+        return;
+      }
+      if (data?.kind === 'claim' && (e.response?.status === 409 || !e.response || e.response.status >= 500)) {
+        await go('detail', page.id, e.response?.data?.error || '신청 상태를 다시 확인해 주세요.', {}, null, 'claim');
+        return;
+      }
+      tell(e.response?.data?.error || (/\/(buy|offer)$/.test(url)
+        ? '결과 확인이 필요합니다. 다시 주문하기 전에 내 기록을 확인하세요.'
+        : '처리 결과를 확인하지 못했어요. 새로고침 후 참여 상태를 확인해 주세요.'));
       top();
     } finally {
       lock.current = false;
@@ -755,6 +805,29 @@ export default function PeopleScreen({ navigation, route }) {
         >
           {notice}
         </Text>
+      )}
+      {!!retry && (
+        <Button label="다시 불러오기" disabled={busy}
+          onPress={() => go(retry.next, retry.id, retry.message, retry.params, retry.resume, retry.section)} />
+      )}
+      {view === 'detail' && page?.id && stalePage === page.id && (
+        <View style={s.card}>
+          <Text style={s.body} accessibilityLiveRegion="polite">
+            {page.marketAccess ? '시세를 갱신하지 못해 새 주문을 잠시 중단했어요. 내 기록에서 기존 주문을 확인하거나 취소할 수 있어요.' : '최신 정보를 가져오지 못했어요. 이전 기록을 표시하고 있어요.'}
+          </Text>
+          {!retry && <Button label="다시 불러오기" disabled={busy} onPress={() => go('detail', page.id)} />}
+        </View>
+      )}
+      {prompt && (
+        <View style={s.card}>
+          <Text style={s.bold}>{page.name} · {prompt.label}</Text>
+          <Text style={s.hint}>로그인 전에 선택했어요. 지금 참여할까요?</Text>
+          <View style={s.row}>
+            <Button label="참여 확인" primary disabled={busy}
+              onPress={() => send('/' + page.id + prompt.path, prompt.body)} />
+            <Button label="취소" onPress={() => setIntent(null)} />
+          </View>
+        </View>
       )}
       {busy && <ActivityIndicator />}
       {view === 'hub' && (
@@ -1024,8 +1097,8 @@ export default function PeopleScreen({ navigation, route }) {
                 <Text style={{ fontSize: 30, fontWeight: '800', color: '#152238' }}>
                   {fmt(page.price)} PO
                 </Text>
-                <Text style={s.hint}>최근 재판매 체결가 · 거래 전 기본가 100 PO</Text>
-                {mode === '마켓' && <MarketClock detail={detail} />}
+                <Text style={s.hint}>{stalePage === page.id ? '연결 중단 전 마지막 가격' : '최근 재판매 체결가 · 거래 전 기본가 100 PO'}</Text>
+                {stalePage !== page.id && <MarketClock detail={detail} />}
                 <Button label={page.verified ? '친구에게 공유' : '당사자에게 공유하기'} onPress={share} />
                 {!page.verified && (
                   <Button label={'제가 ' + page.name + '입니다'} onPress={() => choose('인증·신고')} />
@@ -1090,6 +1163,7 @@ export default function PeopleScreen({ navigation, route }) {
                   onPress={() =>
                     requireUser(() =>
                       send('/' + page.id + '/fans', { kind: 'interest', enabled: !detail.fans.following }),
+                      { kind: 'interest' }
                     )
                   }
                 />
@@ -1107,6 +1181,7 @@ export default function PeopleScreen({ navigation, route }) {
                       onPress={() =>
                         requireUser(() =>
                           send('/' + page.id + '/fans', { kind: 'invite', enabled: !detail.fans.requested }),
+                          { kind: 'invite' }
                         )
                       }
                     />
@@ -1160,7 +1235,7 @@ export default function PeopleScreen({ navigation, route }) {
             <>
               <Button label="팬 공간 · 퀴즈, 채팅, 사진첩, 내 카드" onPress={() => openClub(page.id)} />
               <BenefitPreview benefits={detail.benefits} />
-              <DailyFan daily={detail.daily} vote={vote => requireUser(() => send('/' + page.id + '/daily', vote))} />
+              <DailyFan daily={detail.daily} vote={vote => requireUser(() => send('/' + page.id + '/daily', vote), { kind: 'daily', ...vote })} />
             </>
           )}
           {mode === '마켓' && page.marketAccess && (
@@ -1183,12 +1258,12 @@ export default function PeopleScreen({ navigation, route }) {
                   </Text>
                 )}
               </View>
-              <Book
+              {stalePage !== page.id && <Book
                 key={page.id + ':' + serial.current + detail.phase}
                 detail={detail}
                 send={send}
                 requireUser={requireUser}
-              />
+              />}
             </>
           )}
           {(page.marketAccess || page.contentConsent) &&
@@ -1264,21 +1339,37 @@ export default function PeopleScreen({ navigation, route }) {
           {mode === '인증·신고' && (
             <View style={s.card}>
               <Link title={page.catalogCode ? '등록 근거' : '공식 채널'} url={page.handle} />
-              {!page.verified && (
+              {!page.verified && detail.myClaim?.state === 'pending' && (
                 <>
+                  <Text style={s.title}>본인 인증 심사 중</Text>
+                  <Text style={s.body}>아래 코드를 신청한 공식 계정 소개에 게시하고 심사가 끝날 때까지 유지해 주세요. 다른 사람이 보낸 코드는 게시하지 마세요.</Text>
+                  {!!detail.myClaim.proofUrl && <Link title="신청한 공식 계정 열기" url={detail.myClaim.proofUrl} />}
+                  <Text selectable style={s.bold}>{detail.myClaim.challenge}</Text>
+                  <Button label="심사 상태 새로고침" disabled={busy}
+                    onPress={() => go('detail', page.id, '', {}, null, 'claim')} />
+                </>
+              )}
+              {!page.verified && detail.myClaim?.state !== 'pending' && (
+                <>
+                  {detail.myClaim?.state === 'rejected' && (
+                    <Text style={s.bold}>인증 반려 · {detail.myClaim.note || '신청 정보를 확인해 주세요.'}</Text>
+                  )}
                   <Text style={s.body}>
-                    본인이라면 신청 후 공식 계정에 인증 코드를 게시하세요. 승인 후 별도 계약 확인이 필요해요.
+                    신청 후 내 신청 내역에서 인증 코드를 확인해 공식 계정에 게시하세요.
+                    인증 후 콘텐츠 운영에 동의하면 소식과 투표를 올릴 수 있어요. 모의 거래는 별도 계약과 심사를 거쳐요.
                     코드는 이 화면에서 직접 신청한 경우에만 게시하세요. 다른 사람이 보낸 코드는 게시하지
                     마세요.
                   </Text>
-                  {!!page.catalogCode &&
+                  {isAuthenticated && !!page.catalogCode &&
                     field('proofUrl', '인증 코드를 게시할 본인 공식 계정 주소 (https://)')}
                   <Button
-                    label="본인 인증 신청"
+                    label={!isAuthenticated ? '로그인하고 본인 인증 시작' : detail.myClaim?.state === 'rejected' ? '본인 인증 재신청' : '본인 인증 신청'}
                     primary
+                    disabled={busy}
                     onPress={() =>
                       requireUser(() =>
-                        send('/' + page.id + '/review', { kind: 'claim', proofUrl: form.proofUrl }, 'list'),
+                        send('/' + page.id + '/review', { kind: 'claim', proofUrl: form.proofUrl }),
+                        { kind: 'claim' }
                       )
                     }
                   />

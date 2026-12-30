@@ -1,4 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import PostPhoto from '../components/PostPhoto';
+import { useFocusEffect } from '@react-navigation/native';
+import { deletePost } from '../api/posts';
+import React, { useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -15,7 +18,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '../components/Clay';
 import { useAuth } from '../contexts/AuthContext';
-import api, { bookmarkAPI } from '../services/api';
+import usePostReactions from '../api/usePostReactions';
+import api from '../services/api';
 import { COLORS } from '../constants/colors';
 
 export default function PostDetailScreen({ route, navigation }) {
@@ -26,50 +30,74 @@ export default function PostDetailScreen({ route, navigation }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [comment, setComment] = useState('');
+  const [replyAction, setReplyAction] = useState(null);
+  const [replyError, setReplyError] = useState('');
+  const replyLock = useRef(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const generation = useRef(0);
+  const deleting = useRef(false);
+  const [confirm, setConfirm] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const remove = async () => {
+    if (deleting.current || post?.userId !== user?.id) return;
+    deleting.current = true;
+    setDeleteError('');
+    try {
+      await deletePost(postId);
+      if (navigation.isFocused()) navigation.goBack();
+    } catch (error) {
+      setDeleteError(error.response?.data?.error || '삭제 결과를 확인하지 못했어요. 피드에서 확인해 주세요.');
+    } finally { deleting.current = false; }
+  };
+
   const fetchPost = useCallback(async () => {
+    const version = ++generation.current;
     try {
       setLoading(true);
       setError(null);
       const response = await api.get(`/posts/${postId}`);
-      setPost(response.data);
+      if (version === generation.current) setPost(response.data);
     } catch (err) {
-      console.error('포스트 로드 오류:', err);
+      if (version !== generation.current) return;
       setError('포스트를 불러오는데 실패했습니다');
     } finally {
-      setLoading(false);
+      if (version === generation.current) setLoading(false);
     }
-  }, [postId]);
+  }, [postId, user?.id]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
+    setReplyAction(null);
+    setReplyError('');
+    setConfirm(false);
+    setDeleteError('');
     fetchPost();
-  }, [fetchPost]);
+    return () => { generation.current++; setPost(null); };
+  }, [fetchPost]));
 
-  const handleLike = async () => {
+  const reactions = usePostReactions((id, patch) => {
+    setPost(prev => prev?.id === id ? { ...prev, ...patch } : prev);
+  }, postId);
+
+  const handleComment = async (action = null) => {
+    const content = action ? action.text?.trim() : comment.trim();
+    if (replyLock.current || (!content && action?.mode !== 'delete')) return;
+    replyLock.current = true;
+    const version = generation.current;
+    setSubmitting(true);
+    setReplyError('');
     try {
-      await api.post(`/posts/${postId}/like`);
-      setPost(prev => ({
-        ...prev,
-        isLiked: !prev.isLiked,
-        likesCount: prev.isLiked ? prev.likesCount - 1 : prev.likesCount + 1
-      }));
+      if (action?.mode === 'delete') await api.delete('/posts/comments/' + action.id);
+      else if (action) await api.put('/posts/comments/' + action.id, { content });
+      else await api.post('/posts/' + postId + '/comments', { content, accountId: user.id });
+      if (version !== generation.current) return;
+      if (!action) setComment('');
+      setReplyAction(null);
+      await fetchPost();
     } catch (err) {
-      Alert.alert('오류', '좋아요 처리에 실패했습니다');
-    }
-  };
-
-  const handleComment = async () => {
-    if (!comment.trim()) return;
-
-    try {
-      setSubmitting(true);
-      await api.post(`/posts/${postId}/comments`, { content: comment });
-      setComment('');
-      fetchPost();
-    } catch (err) {
-      Alert.alert('오류', '댓글 작성에 실패했습니다');
+      if (version === generation.current) setReplyError(err.response?.data?.error || '댓글 처리 결과를 확인하지 못했어요.');
     } finally {
+      replyLock.current = false;
       setSubmitting(false);
     }
   };
@@ -94,7 +122,7 @@ export default function PostDetailScreen({ route, navigation }) {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={24} color={COLORS.white} />
+            <Ionicons name="arrow-back" size={24} color={COLORS.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>포스트</Text>
           <View style={{ width: 24 }} />
@@ -111,7 +139,7 @@ export default function PostDetailScreen({ route, navigation }) {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={24} color={COLORS.white} />
+            <Ionicons name="arrow-back" size={24} color={COLORS.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>포스트</Text>
           <View style={{ width: 24 }} />
@@ -133,7 +161,7 @@ export default function PostDetailScreen({ route, navigation }) {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={COLORS.white} />
+          <Ionicons name="arrow-back" size={24} color={COLORS.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>포스트</Text>
         <View style={{ width: 24 }} />
@@ -143,7 +171,22 @@ export default function PostDetailScreen({ route, navigation }) {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
       >
-        <ScrollView style={styles.scrollView}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.scrollView}>
+          {user?.id === post.userId && <View style={styles.manage}>
+            {confirm ? <>
+              <Text style={{ color: COLORS.textPrimary }}>글과 사진을 삭제하면 복구할 수 없어요.</Text>
+              <TouchableOpacity onPress={() => { setConfirm(false); setDeleteError(''); }}>
+                <Text style={styles.manageText}>삭제 취소</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={remove}><Text style={[styles.manageText, styles.danger]}>영구 삭제</Text></TouchableOpacity>
+            </> : <>
+              <TouchableOpacity onPress={() => navigation.navigate('CreatePost', { edit: {
+                id: post.id, userId: post.userId, content: post.content, imageUrl: post.imageUrl,
+              } })}><Text style={styles.manageText}>게시물 수정</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => setConfirm(true)}><Text style={[styles.manageText, styles.danger]}>게시물 삭제</Text></TouchableOpacity>
+            </>}
+            {!!deleteError && <Text accessibilityRole="alert" style={styles.danger}>{deleteError}</Text>}
+          </View>}
           {/* Author Info */}
           <TouchableOpacity
             style={styles.authorSection}
@@ -165,13 +208,13 @@ export default function PostDetailScreen({ route, navigation }) {
           <View style={styles.contentSection}>
             <Text style={styles.content}>{post.content}</Text>
             {post.imageUrl && (
-              <Image source={{ uri: post.imageUrl }} style={styles.postImage} />
+              <PostPhoto url={post.imageUrl} style={styles.postImage} />
             )}
           </View>
 
           {/* Actions */}
           <View style={styles.actionsSection}>
-            <TouchableOpacity style={styles.actionButton} onPress={handleLike}>
+            <TouchableOpacity style={styles.actionButton} {...reactions.button(post, 'like')}>
               <Ionicons
                 name={post.isLiked ? 'heart' : 'heart-outline'}
                 size={24}
@@ -183,12 +226,7 @@ export default function PostDetailScreen({ route, navigation }) {
               <Ionicons name="chatbubble-outline" size={24} color={COLORS.textSecondary} />
               <Text style={styles.actionText}>{post.commentsCount || 0}</Text>
             </View>
-            <TouchableOpacity style={styles.actionButton} onPress={async()=>{
-              try {
-                const {data}=await bookmarkAPI.toggle(postId);
-                setPost(prev=>({...prev,isBookmarked:data.isBookmarked}));
-              } catch {Alert.alert('북마크 변경 실패');}
-            }}>
+            <TouchableOpacity style={styles.actionButton} {...reactions.button(post, 'bookmark')}>
               <Ionicons
                 name={post.isBookmarked ? 'bookmark' : 'bookmark-outline'}
                 size={24}
@@ -197,6 +235,7 @@ export default function PostDetailScreen({ route, navigation }) {
             </TouchableOpacity>
           </View>
 
+          {!!reactions.error && <Text accessibilityRole="alert" style={{ padding: 12, color: '#AA2235' }}>{reactions.error}</Text>}
           {/* Comments */}
           <View style={styles.commentsSection}>
             <Text style={styles.commentsTitle}>댓글 {post.comments?.length || 0}개</Text>
@@ -210,26 +249,55 @@ export default function PostDetailScreen({ route, navigation }) {
                   <Text style={styles.commentAuthor}>{comment.author?.username}</Text>
                   <Text style={styles.commentText}>{comment.content}</Text>
                   <Text style={styles.commentDate}>{formatDate(comment.createdAt)}</Text>
+                  {comment.userId === user?.id && (replyAction?.id === comment.id ? <>
+                    {replyAction.mode === 'delete'
+                      ? <Text style={styles.commentText}>이 댓글을 삭제할까요?</Text>
+                      : <TextInput accessibilityLabel="수정할 댓글" style={styles.replyEdit} multiline
+                          editable={!submitting} value={replyAction.text}
+                          onChangeText={text => setReplyAction(prev => ({ ...prev, text }))} />}
+                    <View style={styles.replyActions}>
+                      <TouchableOpacity disabled={submitting} onPress={() => { setReplyAction(null); setReplyError(''); }}>
+                        <Text style={styles.manageText}>취소</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity disabled={submitting || (replyAction.mode === 'edit' && !replyAction.text.trim())}
+                        onPress={() => handleComment(replyAction)}>
+                        <Text style={[styles.manageText, replyAction.mode === 'delete' && styles.danger]}>
+                          {replyAction.mode === 'edit' ? '댓글 저장' : '댓글 삭제 확정'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </> : <View style={styles.replyActions}>
+                    <TouchableOpacity disabled={submitting || !!replyAction} onPress={() => {
+                      setReplyError(''); setReplyAction({ mode: 'edit', id: comment.id, text: comment.content });
+                    }}><Text style={styles.manageText}>댓글 수정</Text></TouchableOpacity>
+                    <TouchableOpacity disabled={submitting || !!replyAction} onPress={() => {
+                      setReplyError(''); setReplyAction({ mode: 'delete', id: comment.id });
+                    }}><Text style={[styles.manageText, styles.danger]}>댓글 삭제</Text></TouchableOpacity>
+                  </View>)}
+
                 </View>
               </View>
             ))}
           </View>
         </ScrollView>
 
+        {!!replyError && <Text accessibilityRole="alert" style={[styles.danger, { padding: 12 }]}>{replyError}</Text>}
         {/* Comment Input */}
         <View style={styles.commentInputSection}>
           <TextInput
             style={styles.commentInput}
             placeholder="댓글을 입력하세요..."
             placeholderTextColor={COLORS.textSecondary}
+            editable={!submitting && !replyAction}
             value={comment}
             onChangeText={setComment}
             multiline
           />
           <TouchableOpacity
             style={[styles.sendButton, !comment.trim() && styles.sendButtonDisabled]}
-            onPress={handleComment}
-            disabled={!comment.trim() || submitting}
+            accessibilityRole="button" accessibilityLabel="댓글 보내기"
+            onPress={() => handleComment()}
+            disabled={!comment.trim() || submitting || !!replyAction}
           >
             {submitting ? (
               <ActivityIndicator size="small" color={COLORS.white} />
@@ -244,6 +312,12 @@ export default function PostDetailScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
+  replyActions: { flexDirection: 'row', flexWrap: 'wrap' },
+  replyEdit: { marginTop: 8, minHeight: 55, borderWidth: 1, borderRadius: 10, padding: 12,
+    borderColor: COLORS.border, color: COLORS.textPrimary, backgroundColor: COLORS.surface, fontSize: 16 },
+  manage: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 16 },
+  manageText: { padding: 12, fontSize: 15, fontWeight: '700', color: COLORS.primaryDark },
+  danger: { color: '#B62735' },
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -260,7 +334,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: COLORS.white,
+    color: COLORS.textPrimary,
   },
   keyboardView: {
     flex: 1,
@@ -312,7 +386,7 @@ const styles = StyleSheet.create({
   authorName: {
     fontSize: 16,
     fontWeight: '600',
-    color: COLORS.white,
+    color: COLORS.textPrimary,
   },
   postDate: {
     fontSize: 12,
@@ -325,7 +399,7 @@ const styles = StyleSheet.create({
   },
   content: {
     fontSize: 16,
-    color: COLORS.white,
+    color: COLORS.textPrimary,
     lineHeight: 24,
   },
   postImage: {
@@ -359,7 +433,7 @@ const styles = StyleSheet.create({
   commentsTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: COLORS.white,
+    color: COLORS.textPrimary,
     marginBottom: 16,
   },
   commentItem: {
@@ -381,7 +455,7 @@ const styles = StyleSheet.create({
   commentAuthor: {
     fontSize: 13,
     fontWeight: '600',
-    color: COLORS.white,
+    color: COLORS.textPrimary,
   },
   commentText: {
     fontSize: 14,
@@ -407,7 +481,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    color: COLORS.white,
+    color: COLORS.textPrimary,
     maxHeight: 100,
   },
   sendButton: {

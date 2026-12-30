@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
   Alert,
@@ -9,7 +11,6 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
@@ -32,7 +33,9 @@ const txMeta = {
   transfer: ['PO 송금', 'paper-plane', '#2F6BFF', '#EAF1FF'],
 };
 
-export default function WalletScreen({ navigation }) {
+export default function WalletScreen({ navigation, route }) {
+  const ledger = route.params?.ledger === true;
+  const openLedger = () => navigation.push('Wallet', { ledger: true });
   const { isAuthenticated } = useAuth();
   const [balance, setBalance] = useState(0);
   const [available, setAvailable] = useState(0);
@@ -55,6 +58,10 @@ export default function WalletScreen({ navigation }) {
   } = funded;
   const [cash, setCash] = useState(0);
   const [transactions, setTransactions] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [paging, setPaging] = useState(false);
+  const [pageError, setPageError] = useState(false);
+  const pageLock = useRef(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -65,35 +72,73 @@ export default function WalletScreen({ navigation }) {
   const [accountHolder, setAccountHolder] = useState('');
   const [processing, setProcessing] = useState(false);
 
-  const load = async () => {
+  const revision = useRef(0);
+  const load = useCallback(async () => {
+    const version = ++revision.current;
+    setPageError(false);
     if (!isAuthenticated) {
       setLoading(false);
       return;
     }
     try {
-      const [balanceRes, txRes] = await Promise.all([walletAPI.getBalance(), walletAPI.getTransactions()]);
-      setBalance(Number(balanceRes.data.totalBalance ?? balanceRes.data.balance ?? 0));
-      setAvailable(Number(balanceRes.data.availableBalance || 0));
-      setReserved(Number(balanceRes.data.reservedBalance || 0));
+      const [balanceRes, txRes] = await Promise.all([
+        ledger ? null : walletAPI.getBalance(),
+        walletAPI.getTransactions({ limit: ledger ? 20 : 5 }),
+      ]);
+      if (version !== revision.current) return;
+      if (!Array.isArray(txRes.data.transactions)) throw new Error('Invalid history');
+      setTransactions(txRes.data.transactions);
+      setTotal(txRes.data.pagination?.total ?? txRes.data.transactions.length);
+      if (ledger) {
+        setError('');
+        return;
+      }
+      const { totalBalance, availableBalance, reservedBalance } = balanceRes.data;
+      if (![totalBalance, availableBalance, reservedBalance].every(Number.isFinite)) throw new Error('Invalid wallet response');
+      setBalance(totalBalance);
+      setAvailable(availableBalance);
+      setReserved(reservedBalance);
       setCash(Number(balanceRes.data.cashBalance || 0));
       setFunded(balanceRes.data.funded || {});
-      setTransactions(txRes.data.transactions || []);
       setError('');
     } catch (e) {
-      setError(e.response?.data?.message || '지갑 정보를 불러오지 못했어요.');
+      if (version === revision.current) setError('지갑 정보를 불러오지 못했어요.');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (version === revision.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, [isAuthenticated, ledger]);
+  const more = async () => {
+    if (pageLock.current || refreshing) return;
+    const version = revision.current;
+    pageLock.current = true;
+    setPaging(true);
+    setPageError(false);
+    try {
+      const { data } = await walletAPI.getTransactions({ limit: 20, offset: transactions.length });
+      if (version !== revision.current) return;
+      const seen = new Set(transactions.map(item => item.id));
+      const rows = data.transactions.filter(item => !seen.has(item.id));
+      if (rows.length !== data.transactions.length || !rows.length) throw new Error('History changed');
+      setTransactions(previous => previous.concat(rows));
+      setTotal(data.pagination.total);
+    } catch {
+      if (version === revision.current) setPageError(true);
+    } finally {
+      pageLock.current = false;
+      setPaging(false);
     }
   };
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     load();
-    return navigation.addListener('focus', load);
-  }, [isAuthenticated, navigation]);
+    return () => { revision.current++; };
+  }, [load]));
   const refresh = useCallback(() => {
     setRefreshing(true);
     load();
-  }, []);
+  }, [load]);
 
   const resetSheet = () => {
     setModalType(null);
@@ -183,7 +228,27 @@ export default function WalletScreen({ navigation }) {
       '#59687C',
       '#EFF3F8',
     ];
-    const positive = Number(item.amount) > 0 || ['deposit', 'sell', 'dividend'].includes(item.type);
+    const positive = Number(item.amount) > 0;
+    if (ledger) {
+      const date = new Date(item.createdAt || item.created_at);
+      const when = date.toLocaleString('ko-KR', {
+        year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+      });
+      return (
+        <View style={styles.ledgerRow} accessible>
+          <View style={styles.ledgerLine}>
+            <Text style={styles.ledgerName}>{item.description || fallback}</Text>
+            <Text style={[styles.ledgerAmount, positive && { color: '#087650' }]}>
+              {positive ? '+' : ''}{number(item.amount)} PO
+            </Text>
+          </View>
+          <View style={styles.ledgerLine}>
+            <Text style={styles.ledgerDetail}>{when}</Text>
+            {item.balanceAfter != null && <Text style={styles.ledgerDetail}>거래 후 {number(item.balanceAfter)} PO</Text>}
+          </View>
+        </View>
+      );
+    }
     return (
       <View style={styles.txRow}>
         <View style={[styles.txIcon, { backgroundColor: tint }]}>
@@ -199,7 +264,7 @@ export default function WalletScreen({ navigation }) {
           </Text>
         </View>
         <Text style={[styles.txAmount, { color: positive ? '#15A06D' : '#273447' }]}>
-          {positive ? '+' : '-'}
+          {positive ? '+' : Number(item.amount) < 0 ? '-' : ''}
           {number(Math.abs(Number(item.amount || 0)))} PO
         </Text>
       </View>
@@ -210,22 +275,36 @@ export default function WalletScreen({ navigation }) {
     <SafeAreaView style={styles.safe}>
       <View style={styles.shell}>
         <View style={styles.header}>
-          <Pressable testID="wallet-back" style={styles.headerButton} onPress={() => navigation.goBack()}>
+          <Pressable accessibilityRole="button" accessibilityLabel="뒤로 가기" testID="wallet-back" style={styles.headerButton} onPress={() => navigation.goBack()}>
             <Ionicons name="arrow-back" size={22} color="#273447" />
           </Pressable>
-          <Text style={styles.headerTitle}>내 지갑</Text>
-          <Pressable style={styles.headerButton} onPress={() => navigation.navigate('TransactionHistory')}>
+          <Text style={styles.headerTitle}>{ledger ? 'PO 전체 내역' : '내 지갑'}</Text>
+          {ledger ? <View style={styles.headerButton} /> : <Pressable accessibilityRole="button" accessibilityLabel="PO 전체 내역" style={styles.headerButton} onPress={openLedger}>
             <Ionicons name="receipt-outline" size={21} color="#273447" />
-          </Pressable>
+          </Pressable>}
         </View>
-        <FlatList
+        {error ? (
+          <View style={styles.center}>
+            <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>
+            <Pressable accessibilityRole="button" style={styles.primary} onPress={refresh} disabled={refreshing}>
+              <Text style={styles.primaryText}>{refreshing ? '조회 중…' : '지갑 다시 불러오기'}</Text>
+            </Pressable>
+          </View>
+        ) : <FlatList
           data={transactions}
           renderItem={renderTransaction}
           keyExtractor={(item, index) => String(item.id || index)}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#2F6BFF" />}
           contentContainerStyle={styles.page}
-          ListHeaderComponent={
+          ListHeaderComponent={ledger ? (
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>전체 {number(total)}건</Text>
+              <Pressable accessibilityRole="button" onPress={() => navigation.navigate('TransactionHistory')}>
+                <Text style={styles.more}>주식 매매 내역</Text>
+              </Pressable>
+            </View>
+          ) :
             <>
               <View style={styles.balanceCard}>
                 <View style={styles.cardGlow} />
@@ -324,16 +403,9 @@ export default function WalletScreen({ navigation }) {
                   </Pressable>
                 ))}
               </View>
-              {!!error && (
-                <Pressable style={styles.error} onPress={load}>
-                  <Ionicons name="cloud-offline-outline" size={18} color="#F06D55" />
-                  <Text style={styles.errorText}>{error}</Text>
-                  <Text style={styles.retry}>다시 시도</Text>
-                </Pressable>
-              )}
               <View style={styles.sectionHead}>
-                <Text style={styles.sectionTitle}>모의 거래 내역</Text>
-                <Pressable onPress={() => navigation.navigate('TransactionHistory')}>
+                <Text style={styles.sectionTitle}>최근 PO 내역</Text>
+                <Pressable accessibilityRole="button" onPress={openLedger}>
                   <Text style={styles.more}>전체보기</Text>
                 </Pressable>
               </View>
@@ -346,14 +418,19 @@ export default function WalletScreen({ navigation }) {
               <Text style={styles.emptyText}>첫 번째 사람을 발견하거나 출석하고 PO를 받아보세요.</Text>
             </View>
           }
-          ListFooterComponent={
+          ListFooterComponent={ledger && transactions.length < total ? (
+            <Pressable accessibilityRole="button" style={styles.primary} disabled={paging || refreshing}
+              onPress={pageError ? refresh : more}>
+              <Text style={styles.primaryText}>{paging || refreshing ? '조회 중…' : pageError ? '내역 처음부터 새로고침' : '이전 내역 더 보기'}</Text>
+            </Pressable>
+          ) :
             <Text style={styles.notice}>
               {REAL_MONEY_ENABLED
                 ? '지급이 거절되면 예약한 유료 PO가 돌아와요. 별도 납부는 없어요.'
                 : 'PO는 가상 거래용 포인트이며 현금·실물 자산으로 교환되지 않습니다.'}
             </Text>
           }
-        />
+        />}
 
         <Modal visible={!!modalType} transparent animationType="slide" onRequestClose={closeSheet}>
           <KeyboardAvoidingView
@@ -526,6 +603,11 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { color: '#273447', fontSize: 18, fontWeight: '900' },
   more: { color: '#7A8799', fontSize: 12, fontWeight: '700' },
+  ledgerRow: { padding: 15, borderRadius: 16, backgroundColor: '#FFF', marginBottom: 8, gap: 8 },
+  ledgerLine: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6, alignItems: 'baseline' },
+  ledgerName: { color: '#243349', fontWeight: '700', fontSize: 15, flexShrink: 1 },
+  ledgerAmount: { color: '#19243A', fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  ledgerDetail: { color: '#53647B', fontSize: 12, lineHeight: 18 },
   txRow: {
     minHeight: 75,
     paddingHorizontal: 15,
@@ -553,7 +635,7 @@ const styles = StyleSheet.create({
     padding: 13,
     marginTop: 12,
   },
-  errorText: { flex: 1, color: '#8F6159', fontSize: 12 },
+  errorText: { color: '#7F3427', fontSize: 16, marginBottom: 16 },
   retry: { color: '#F06D55', fontSize: 12, fontWeight: '800' },
   overlay: { flex: 1, backgroundColor: 'rgba(18,25,38,0.48)', justifyContent: 'flex-end' },
   sheet: {

@@ -1,5 +1,6 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import React from 'react';
-import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '../components/Clay';
 
@@ -17,7 +18,7 @@ export default function WelcomeScreen({ navigation }) {
 
           <View style={styles.copy}>
             <Text style={styles.eyebrow}>DISCOVER PEOPLE EARLY</Text>
-            <Text style={styles.title}>내가 먼저 발견한{`\n`}사람의 성장을 기록해요</Text>
+            <Text style={styles.title}>좋아하는 사람의{`\n`}성장을 기록해요</Text>
             <Text style={styles.body}>좋아하는 크리에이터의{`\n`}소식을 구독하고 활동 기록을 채워보세요.</Text>
           </View>
 
@@ -68,7 +69,7 @@ const styles = StyleSheet.create({
   pillText: { fontSize: 12, fontWeight: '700', color: '#536071' },
   copy: { marginTop: 42 },
   eyebrow: { color: '#2767ec', fontSize: 12, fontWeight: '900', letterSpacing: 1.3, marginBottom: 13 },
-  title: { color: '#121926', fontSize: 35, lineHeight: 44, fontWeight: '900', letterSpacing: -1.3 },
+  title: { color: '#121926', fontSize: 31, lineHeight: 40, fontWeight: '900', letterSpacing: -1.3 },
   body: { color: '#6B7684', fontSize: 16, lineHeight: 25, fontWeight: '500', marginTop: 14 },
   visual: { height: 310, borderRadius: 32, marginTop: 28, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   hero: { width: '100%', height: '109%', marginTop: -12 },

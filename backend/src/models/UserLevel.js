@@ -113,7 +113,7 @@ module.exports = (sequelize) => {
   };
 
   // 경험치 추가 및 레벨업 체크
-  UserLevel.prototype.addExperience = async function(xp) {
+  UserLevel.prototype.addExperience = async function(xp, options = {}) {
     const oldLevel = this.level;
     this.experiencePoints += xp;
 
@@ -135,7 +135,7 @@ module.exports = (sequelize) => {
       }
     }
 
-    await this.save();
+    await this.save(options);
 
     return {
       leveledUp: newLevel > oldLevel,

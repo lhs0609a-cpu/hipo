@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { handleAuthError } from './session';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config';
 
@@ -14,6 +15,7 @@ const api = axios.create({
 // 요청 인터셉터 - 토큰 자동 추가
 api.interceptors.request.use(
   async (config) => {
+    if (['/auth/login', '/auth/register'].includes(config.url)) return config;
     const token = await AsyncStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -28,14 +30,7 @@ api.interceptors.request.use(
 // 응답 인터셉터 - 에러 처리
 api.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    if (error.response?.status === 401) {
-      // 토큰 만료 시 로그아웃
-      await AsyncStorage.removeItem('token');
-      await AsyncStorage.removeItem('user');
-    }
-    return Promise.reject(error);
-  }
+  handleAuthError
 );
 
 export default api;

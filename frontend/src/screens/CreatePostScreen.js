@@ -13,28 +13,39 @@ import {
   Platform,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { createPost, uploadImage } from '../api/posts';
+import { useAuth } from '../contexts/AuthContext';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import PostPhoto from '../components/PostPhoto';
+import { createPost, updatePost, uploadImage } from '../api/posts';
 import { COLORS } from '../constants/colors';
 
-export default function CreatePostScreen({ navigation }) {
-  const [content, setContent] = useState('');
+export default function CreatePostScreen({ navigation, route }) {
+  const { user } = useAuth();
+  const lock = React.useRef(false);
+  const original = route.params?.edit;
+  const editing = !!original;
+  const [retained, setRetained] = useState(original?.imageUrl || null);
+  const [content, setContent] = useState(original?.content || '');
+  const [errorText, setErrorText] = useState('');
+  const author = React.useRef(user?.id);
   const [image, setImage] = useState(null);
   const [visibilityType, setVisibilityType] = useState('PUBLIC');
   const [minimumShares, setMinimumShares] = useState('');
   const [loading, setLoading] = useState(false);
 
+  if (!user?.id || author.current !== user.id || (editing && original.userId !== user.id)) return null;
   const handlePickImage = async () => {
     try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (status !== 'granted') {
-        const message = '갤러리 접근 권한이 필요합니다';
-        Platform.OS === 'web' ? alert(message) : Alert.alert('권한 필요', message);
-        return;
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          Alert.alert('권한 필요', '갤러리 접근 권한이 필요합니다');
+          return;
+        }
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.8,
@@ -44,90 +55,69 @@ export default function CreatePostScreen({ navigation }) {
         setImage(result.assets[0]);
       }
     } catch (error) {
-      console.error('이미지 선택 오류:', error);
+      setErrorText('사진을 열지 못했어요. 접근 권한을 확인해 주세요.');
     }
   };
 
   const handlePost = async () => {
-    if (!content && !image) {
+    if (!content.trim() && !image && !retained) {
       const message = '내용 또는 이미지를 입력해주세요';
       Platform.OS === 'web' ? alert(message) : Alert.alert('알림', message);
       return;
     }
 
-    if (visibilityType === 'MINIMUM_SHARES' && (!minimumShares || parseInt(minimumShares) <= 0)) {
+    if (visibilityType === 'MINIMUM_SHARES' && (!/^[1-9]\d*$/.test(minimumShares) || Number(minimumShares) > 2147483647)) {
       const message = '최소 보유 주식 수를 입력해주세요';
       Platform.OS === 'web' ? alert(message) : Alert.alert('알림', message);
       return;
     }
 
+    if (lock.current) return;
+    lock.current = true;
+    setErrorText('');
     setLoading(true);
     try {
-      let imageUrl = null;
-
-      // 이미지 업로드
-      if (image) {
-        const formData = new FormData();
-        const imageFile = {
-          uri: image.uri,
-          type: image.type || 'image/jpeg',
-          name: image.fileName || 'post-image.jpg',
-        };
-
-        // 웹에서는 blob으로 처리
-        if (Platform.OS === 'web') {
-          const response = await fetch(image.uri);
-          const blob = await response.blob();
-          formData.append('image', blob, 'post-image.jpg');
-        } else {
-          formData.append('image', imageFile);
-        }
-
-        const uploadResponse = await uploadImage(formData);
-        imageUrl = uploadResponse.imageUrl;
+      const imageUrl = image ? (await uploadImage(image, 'post', user.id)).imageUrl : retained;
+      if (!navigation.isFocused()) return;
+      if (editing) await updatePost(original.id, content, imageUrl);
+      else await createPost(content, imageUrl, visibilityType,
+        visibilityType === 'MINIMUM_SHARES' ? Number(minimumShares) : 0, user.id);
+      if (!navigation.isFocused()) return;
+      if (!editing) {
+        const message = '게시글이 작성되었습니다';
+        Platform.OS === 'web' ? alert(message) : Alert.alert('성공', message);
       }
-
-      // 포스트 생성
-      await createPost(
-        content,
-        imageUrl,
-        visibilityType,
-        visibilityType === 'MINIMUM_SHARES' ? parseInt(minimumShares) : 0
-      );
-
-      const message = '게시글이 작성되었습니다';
-      Platform.OS === 'web' ? alert(message) : Alert.alert('성공', message);
       navigation.goBack();
     } catch (error) {
-      console.error('게시글 작성 오류:', error);
-      const message = error.response?.data?.error || '게시글 작성 중 오류가 발생했습니다';
-      Platform.OS === 'web' ? alert(message) : Alert.alert('오류', message);
+      setErrorText(error.response?.data?.error || '저장 결과를 확인하지 못했어요. 피드에서 먼저 확인해 주세요.');
     } finally {
+      lock.current = false;
       setLoading(false);
     }
   };
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
       {/* 헤더 */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
           <Text style={styles.cancelButton}>취소</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>새 게시물</Text>
+        <Text style={styles.headerTitle}>{editing ? '게시물 수정' : '새 게시물'}</Text>
         <TouchableOpacity onPress={handlePost} disabled={loading}>
           <Text style={[styles.postButton, loading && styles.postButtonDisabled]}>
-            {loading ? '작성 중...' : '작성'}
+            {loading ? '저장 중…' : editing ? '수정 저장' : '작성'}
           </Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      {!!errorText && <Text accessibilityRole="alert" style={{ color: '#AF1B35', padding: 16 }}>{errorText}</Text>}
+      <ScrollView keyboardShouldPersistTaps="handled" style={styles.content} showsVerticalScrollIndicator={false}>
         {/* 이미지 선택 */}
         <TouchableOpacity style={styles.imagePickerButton} onPress={handlePickImage}>
           {image ? (
-            <Image source={{ uri: image.uri }} style={styles.selectedImage} />
-          ) : (
+            <Image accessibilityLabel="선택한 게시물 사진" source={{ uri: image.uri }} style={styles.selectedImage} />
+          ) : retained ? <PostPhoto url={retained} style={styles.selectedImage} /> : (
             <View style={styles.imagePlaceholder}>
               <ClayEmoji style={styles.imagePlaceholderIcon}>📷</ClayEmoji>
               <Text style={styles.imagePlaceholderText}>사진 추가</Text>
@@ -135,6 +125,12 @@ export default function CreatePostScreen({ navigation }) {
           )}
         </TouchableOpacity>
 
+        {!!(image || retained) && <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
+          <TouchableOpacity disabled={loading} onPress={handlePickImage}><Text style={styles.change}>사진 교체</Text></TouchableOpacity>
+          <TouchableOpacity disabled={loading} onPress={() => { setImage(null); setRetained(null); }}>
+            <Text style={[styles.change, { color: '#B62735' }]}>사진 제거</Text>
+          </TouchableOpacity>
+        </View>}
         {/* 내용 입력 */}
         <TextInput
           style={styles.contentInput}
@@ -147,6 +143,7 @@ export default function CreatePostScreen({ navigation }) {
         />
 
         {/* 공개 범위 설정 */}
+        {editing ? <Text style={{ padding: 20, color: COLORS.textSecondary }}>저장해도 기존 공개 범위는 유지돼요.</Text> :
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>공개 범위</Text>
 
@@ -160,6 +157,19 @@ export default function CreatePostScreen({ navigation }) {
             <View style={styles.optionContent}>
               <Text style={styles.optionTitle}>전체 공개</Text>
               <Text style={styles.optionDescription}>모든 사용자가 볼 수 있습니다</Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.optionCard, visibilityType === 'FOLLOWERS_ONLY' && styles.optionCardSelected]}
+            onPress={() => setVisibilityType('FOLLOWERS_ONLY')}
+          >
+            <View style={styles.radioButton}>
+              {visibilityType === 'FOLLOWERS_ONLY' && <View style={styles.radioButtonSelected} />}
+            </View>
+            <View style={styles.optionContent}>
+              <Text style={styles.optionTitle}>팔로워 전용</Text>
+              <Text style={styles.optionDescription}>나를 팔로우하는 사람만 볼 수 있습니다</Text>
             </View>
           </TouchableOpacity>
 
@@ -202,7 +212,7 @@ export default function CreatePostScreen({ navigation }) {
               <Text style={styles.sharesInputUnit}>주 이상</Text>
             </View>
           )}
-        </View>
+        </View>}
       </ScrollView>
 
       {loading && (
@@ -210,11 +220,12 @@ export default function CreatePostScreen({ navigation }) {
           <ActivityIndicator size="large" color={COLORS.primary} />
         </View>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  change: { padding: 14, color: COLORS.primaryDark, fontSize: 16, fontWeight: '700' },
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
